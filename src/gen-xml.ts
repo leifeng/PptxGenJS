@@ -467,7 +467,10 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         strSlideXml += '<p:sp>';
 
         // B: The addition of the "txBox" attribute is the sole determiner of if an object is a shape or textbox
-        strSlideXml += `<p:nvSpPr><p:cNvPr id="${idx + 2}" name="${slideItemObj.options.objectName}">`;
+        const shapeId = slideItemObj.options.id
+          ? encodeXmlEntities(slideItemObj.options.id)
+          : String(idx + 2);
+        strSlideXml += `<p:nvSpPr><p:cNvPr id="${shapeId}" name="${slideItemObj.options.objectName}">`;
         // <Hyperlink>
         if (slideItemObj.options.hyperlink?.url) {
           strSlideXml += `<a:hlinkClick r:id="rId${slideItemObj.options.hyperlink._rId}" tooltip="${slideItemObj.options.hyperlink.tooltip ? encodeXmlEntities(slideItemObj.options.hyperlink.tooltip) : ''}"/>`;
@@ -648,7 +651,10 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
       case SLIDE_OBJECT_TYPES.image:
         strSlideXml += '<p:pic>';
         strSlideXml += '  <p:nvPicPr>';
-        strSlideXml += `<p:cNvPr id="${idx + 2}" name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(
+        const imageId = slideItemObj.options.id
+          ? encodeXmlEntities(slideItemObj.options.id)
+          : String(idx + 2);
+        strSlideXml += `<p:cNvPr id="${imageId}" name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(
           slideItemObj.options.altText || slideItemObj.image,
         )}">`;
         if (slideItemObj.hyperlink?.url) {
@@ -802,7 +808,10 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
       case SLIDE_OBJECT_TYPES.chart:
         strSlideXml += '<p:graphicFrame>';
         strSlideXml += ' <p:nvGraphicFramePr>';
-        strSlideXml += `   <p:cNvPr id="${idx + 2}" name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(slideItemObj.options.altText || '')}"/>`;
+        const chartId = slideItemObj.options.id
+          ? encodeXmlEntities(slideItemObj.options.id)
+          : String(idx + 2);
+        strSlideXml += `   <p:cNvPr id="${chartId}" name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(slideItemObj.options.altText || '')}"/>`;
         strSlideXml += '   <p:cNvGraphicFramePr/>';
         strSlideXml += `   <p:nvPr>${genXmlPlaceholder(placeholderObj)}</p:nvPr>`;
         strSlideXml += ' </p:nvGraphicFramePr>';
