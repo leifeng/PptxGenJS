@@ -1973,6 +1973,11 @@ export interface PresSlide extends SlideBaseProps {
    * Slide number options
    */
   slideNumber?: SlideNumberProps;
+  /**
+   * 自定义 ID，供后端实现动画使用
+   * @example 'slide1'
+   */
+  id?: string;
 }
 export interface AddSlideProps {
   masterName?: string; // TODO: 20200528: rename to "masterTitle" (createMaster uses `title` so lets be consistent)

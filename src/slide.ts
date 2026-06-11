@@ -47,6 +47,8 @@ export default class Slide {
   public _slideObjects: ISlideObject[];
   public _newAutoPagedSlides: PresSlide[];
 
+  private _id: string;
+
   constructor(params: {
     addSlide: (options?: AddSlideProps) => PresSlide;
     getSlide: (slideNum: number) => PresSlide;
@@ -70,6 +72,7 @@ export default class Slide {
     this._slideLayout = params.slideLayout || null;
     this._slideNum = params.slideNumber;
     this._slideObjects = [];
+    this._id = undefined;
     /** NOTE: Slide Numbers: In order for Slide Numbers to function they need to be in all 3 files: master/layout/slide
      * `defineSlideMaster` and `addNewSlide.slideNumber` will add {slideNumber} to `this.masterSlide` and `this.slideLayouts`
      * so, lastly, add to the Slide now.
@@ -140,6 +143,18 @@ export default class Slide {
 
   public get hidden(): boolean {
     return this._hidden;
+  }
+
+  /**
+   * 自定义 ID，供后端实现动画使用
+   * @type {string}
+   */
+  public set id(value: string) {
+    this._id = value;
+  }
+
+  public get id(): string {
+    return this._id;
   }
 
   /**
