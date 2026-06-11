@@ -93,7 +93,10 @@ const ImageSizingXml = {
  * @return {string} XML string with <p:cSld> as the root
  */
 function slideObjectToXml(slide: PresSlide | SlideLayout): string {
-  let strSlideXml: string = slide._name ? '<p:cSld name="' + slide._name + '">' : '<p:cSld>';
+  let strSlideXml: string = '<p:cSld';
+  if (slide._name) strSlideXml += ' name="' + slide._name + '"';
+  if ((slide as PresSlide).id) strSlideXml += ' id="' + encodeXmlEntities((slide as PresSlide).id) + '"';
+  strSlideXml += '>';
   let intTableNum = 1;
 
   // STEP 1: Add background color/image (ensure only a single `<p:bg>` tag is created, ex: when master-baskground has both `color` and `path`)
