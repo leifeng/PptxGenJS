@@ -1443,9 +1443,9 @@ declare namespace PptxGenJS {
      */
     transparency?: number;
     outline?: {
-      color?: Color;
-      size?: number;
-      styles?: string;
+      size: number;
+      color: Color;
+      style?: 'solid' | 'dashed';
     };
   }
   /**
@@ -1606,8 +1606,11 @@ declare namespace PptxGenJS {
      */
     shapeName?: string;
     gradient?: {
+      type?: 'linear';
+      rotate?: number;
       colors: Array<{
         color: Color;
+        pos?: number;
         alpha: number;
       }>;
     };
