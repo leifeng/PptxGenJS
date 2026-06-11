@@ -1611,6 +1611,11 @@ declare namespace PptxGenJS {
         alpha: number;
       }>;
     };
+    /**
+     * 自定义 ID，供后端实现动画使用
+     * @example 'myShape'
+     */
+    id?: string;
   }
 
   // tables =========================================================================================
