@@ -1,9 +1,9 @@
 ---
-status: partial
+status: complete
 phase: 01-phase-1
 source: [.planning/phases/01-phase-1/01-01-SUMMARY.md]
 started: 2026-06-11T03:30:00Z
-updated: 2026-11-02T15:21:32.839Z
+updated: 2026-11-02T15:22:02.763Z
 ---
 
 ## Current Test
@@ -30,14 +30,14 @@ result: pass
 
 ### 5. XML Injection Prevention
 expected: Setting id with special chars like<script> outputs safely encoded entities
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 5
-passed: 4
+passed: 5
 issues: 0
-pending: 1
+pending: 0
 skipped: 0
 
 ## Gaps
