@@ -1616,6 +1616,8 @@ declare namespace PptxGenJS {
     };
     /**
      * 自定义 ID，供后端实现动画使用
+     * - 输出为形状的 `<p:cNvPr title="...">` 属性
+     * - NOTE: `<p:cNvPr id>` 必须是数字（ECMA-376 `ST_DrawingElementId`），否则 PowerPoint 会拒绝打开该文件
      * @example 'myShape'
      */
     id?: string;
@@ -1912,6 +1914,13 @@ declare namespace PptxGenJS {
     flipV?: boolean;
     glow?: TextGlowProps;
     hyperlink?: HyperlinkProps;
+    /**
+     * Custom ID, used by the backend to locate elements (ex: for animations)
+     * - output as the shape's `<p:cNvPr title="...">` attribute
+     * - NOTE: `<p:cNvPr id>` must be numeric (ECMA-376 `ST_DrawingElementId`), otherwise PowerPoint refuses to open the file
+     * @example 'myText'
+     */
+    id?: string;
     indentLevel?: number;
     isTextBox?: boolean;
     line?: ShapeLineProps;
@@ -2030,6 +2039,15 @@ declare namespace PptxGenJS {
   export interface TextProps {
     text?: string;
     options?: TextPropsOptions;
+    /**
+     * Custom ID, used by the backend to locate elements (ex: for animations)
+     * - all text items of one `addText()` belong to a single shape (a single `<p:cNvPr>`), so this ID
+     *   is output as the shape's `<p:cNvPr title="...">` attribute
+     * - a shape-level `options.id` takes precedence over the text item's `id`
+     * - NOTE: `<p:cNvPr id>` must be numeric (ECMA-376 `ST_DrawingElementId`), otherwise PowerPoint refuses to open the file
+     * @example 'myText'
+     */
+    id?: string;
   }
 
   // charts =========================================================================================
@@ -2675,6 +2693,12 @@ declare namespace PptxGenJS {
      * Slide number options
      */
     slideNumber?: SlideNumberProps;
+    /**
+     * Custom ID, used by the backend to locate elements (ex: for animations)
+     * - output as the slide's `<p:cSld id="...">` attribute
+     * @example 'slide1'
+     */
+    id?: string;
   }
   export interface AddSlideProps {
     masterName?: string; // TODO: 20200528: rename to "masterTitle" (createMaster uses `title` so lets be consistent)

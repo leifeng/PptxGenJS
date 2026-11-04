@@ -1260,6 +1260,17 @@ export function addTextDefinition(
     options: opts || {},
   };
 
+  // NOTE: All text items belong to a single shape (a single `<p:cNvPr>`), so a custom `id` set on a
+  //       text item (ex: `addText([{ id:'myText', text:'Hi' }])`) is carried into the shape options,
+  //       which is where the XML writer reads it from. Shape-level `options.id` takes precedence.
+  if (!newObject.options.id) {
+    const itemWithId = (newObject.text || []).find((item) => item && (item.id || item.options?.id));
+    if (itemWithId) {
+      // NOTE: copy (don't mutate) the options - the caller may reuse the same object across slides
+      newObject.options = { ...newObject.options, id: itemWithId.id || itemWithId.options?.id };
+    }
+  }
+
   function cleanOpts(itemOpts: ObjectOptions): TextPropsOptions {
     // STEP 1: Set some options
     {

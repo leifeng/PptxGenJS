@@ -200,7 +200,8 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         });
 
         // STEP 1: Start Table XML
-        // NOTE: Non-numeric cNvPr id values will trigger "presentation needs repair" type warning in MS-PPT-2013
+        // NOTE: `<p:cNvPr id>` must be numeric (ECMA-376 `ST_DrawingElementId`) - a non-numeric value makes
+        //       PowerPoint refuse to open the file, so a custom id is carried in the `title` attribute instead.
         strXml = `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="${intTableNum * slide._slideNum + 1}" name="${slideItemObj.options.objectName}"/>`;
         strXml +=
           '<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr>' +
@@ -482,10 +483,13 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         strSlideXml += '<p:sp>';
 
         // B: The addition of the "txBox" attribute is the sole determiner of if an object is a shape or textbox
-        const shapeId = slideItemObj.options.id
-          ? encodeXmlEntities(slideItemObj.options.id)
-          : String(idx + 2);
-        strSlideXml += `<p:nvSpPr><p:cNvPr id="${shapeId}" name="${slideItemObj.options.objectName}">`;
+        // NOTE: `<p:cNvPr id>` must be numeric (ECMA-376 `ST_DrawingElementId`) - a non-numeric value makes
+        //       PowerPoint refuse to open the file. A custom id is therefore carried in the `title` attribute.
+        const shapeId = String(idx + 2);
+        const shapeTitle = slideItemObj.options.id
+          ? ` title="${encodeXmlEntities(slideItemObj.options.id)}"`
+          : '';
+        strSlideXml += `<p:nvSpPr><p:cNvPr id="${shapeId}"${shapeTitle} name="${slideItemObj.options.objectName}">`;
         // <Hyperlink>
         if (slideItemObj.options.hyperlink?.url) {
           strSlideXml += `<a:hlinkClick r:id="rId${slideItemObj.options.hyperlink._rId}" tooltip="${slideItemObj.options.hyperlink.tooltip ? encodeXmlEntities(slideItemObj.options.hyperlink.tooltip) : ''}"/>`;
@@ -670,10 +674,11 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
       case SLIDE_OBJECT_TYPES.image:
         strSlideXml += '<p:pic>';
         strSlideXml += '  <p:nvPicPr>';
-        const imageId = slideItemObj.options.id
-          ? encodeXmlEntities(slideItemObj.options.id)
-          : String(idx + 2);
-        strSlideXml += `<p:cNvPr id="${imageId}" name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(
+        const imageId = String(idx + 2);
+        const imageTitle = slideItemObj.options.id
+          ? ` title="${encodeXmlEntities(slideItemObj.options.id)}"`
+          : '';
+        strSlideXml += `<p:cNvPr id="${imageId}"${imageTitle} name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(
           slideItemObj.options.altText || slideItemObj.image,
         )}">`;
         if (slideItemObj.hyperlink?.url) {
@@ -827,10 +832,11 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
       case SLIDE_OBJECT_TYPES.chart:
         strSlideXml += '<p:graphicFrame>';
         strSlideXml += ' <p:nvGraphicFramePr>';
-        const chartId = slideItemObj.options.id
-          ? encodeXmlEntities(slideItemObj.options.id)
-          : String(idx + 2);
-        strSlideXml += `   <p:cNvPr id="${chartId}" name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(slideItemObj.options.altText || '')}"/>`;
+        const chartId = String(idx + 2);
+        const chartTitle = slideItemObj.options.id
+          ? ` title="${encodeXmlEntities(slideItemObj.options.id)}"`
+          : '';
+        strSlideXml += `   <p:cNvPr id="${chartId}"${chartTitle} name="${slideItemObj.options.objectName}" descr="${encodeXmlEntities(slideItemObj.options.altText || '')}"/>`;
         strSlideXml += '   <p:cNvGraphicFramePr/>';
         strSlideXml += `   <p:nvPr>${genXmlPlaceholder(placeholderObj)}</p:nvPr>`;
         strSlideXml += ' </p:nvGraphicFramePr>';

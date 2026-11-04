@@ -790,6 +790,8 @@ export interface ShapeProps extends PositionProps, ObjectNameProps {
   };
   /**
    * 自定义 ID，供后端实现动画使用
+   * - 输出为形状的 `<p:cNvPr title="...">` 属性
+   * - NOTE: `<p:cNvPr id>` 必须是数字（ECMA-376 `ST_DrawingElementId`），否则 PowerPoint 会拒绝打开该文件
    * @example 'myShape'
    */
   id?: string;
@@ -1123,6 +1125,13 @@ export interface TextPropsOptions
   flipV?: boolean;
   glow?: TextGlowProps;
   hyperlink?: HyperlinkProps;
+  /**
+   * 自定义 ID，供后端实现动画使用
+   * - 输出为形状的 `<p:cNvPr title="...">` 属性
+   * - NOTE: `<p:cNvPr id>` 必须是数字（ECMA-376 `ST_DrawingElementId`），否则 PowerPoint 会拒绝打开该文件
+   * @example 'myText'
+   */
+  id?: string;
   indentLevel?: number;
   isTextBox?: boolean;
   line?: ShapeLineProps;
@@ -1241,6 +1250,15 @@ export interface TextPropsOptions
 export interface TextProps {
   text?: string;
   options?: TextPropsOptions;
+  /**
+   * 自定义 ID，供后端实现动画使用
+   * - 一个 `addText()` 的所有文本项属于同一个形状（一个 `<p:cNvPr>`），因此该 ID 会作为形状的
+   *   `<p:cNvPr title="...">` 属性输出
+   * - 形状级 `options.id` 优先于文本项的 `id`
+   * - NOTE: `<p:cNvPr id>` 必须是数字（ECMA-376 `ST_DrawingElementId`），否则 PowerPoint 会拒绝打开该文件
+   * @example 'myText'
+   */
+  id?: string;
 }
 
 // charts =========================================================================================
@@ -1975,6 +1993,7 @@ export interface PresSlide extends SlideBaseProps {
   slideNumber?: SlideNumberProps;
   /**
    * 自定义 ID，供后端实现动画使用
+   * - 输出为幻灯片的 `<p:cSld id="...">` 属性
    * @example 'slide1'
    */
   id?: string;
