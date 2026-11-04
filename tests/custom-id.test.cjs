@@ -114,6 +114,30 @@ async function main() {
     check('the table cNvPr id is numeric', /<p:cNvPr id="\d+" name="Table/.test(xml), true);
   }
 
+  // --- 6: images and charts carry a custom id too ---
+  //     (addImageDefinition rebuilds its options object field-by-field, so `id` must be
+  //      copied explicitly or it is silently dropped before reaching the XML)
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    const png =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    slide.addImage({ data: png, id: 'imageId', x: 1, y: 1, w: 1, h: 1 });
+    slide.addChart(pptx.ChartType.bar, [{ name: 'x', labels: ['a'], values: [1] }], {
+      id: 'chartId',
+      x: 3,
+      y: 1,
+      w: 3,
+      h: 2,
+    });
+
+    const xml = await slideXml(pptx);
+    const entries = cNvPrs(xml);
+    check('addImage id reaches the XML', entries.map((e) => e.title).includes('imageId'), true);
+    check('addChart id reaches the XML', entries.map((e) => e.title).includes('chartId'), true);
+    check('every @id is still numeric (image + chart)', entries.every((e) => /^\d+$/.test(e.id)), true);
+  }
+
   console.log(failures === 0 ? '\nALL CUSTOM-ID TESTS PASS' : `\n${failures} CUSTOM-ID TEST(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);
 }

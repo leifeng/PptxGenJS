@@ -538,6 +538,13 @@ export interface ImageProps extends PositionProps, DataOrPathProps, ObjectNamePr
   flipV?: boolean;
   hyperlink?: HyperlinkProps;
   /**
+   * 自定义 ID，供后端实现动画使用
+   * - 输出为图像的 `<p:cNvPr title="...">` 属性
+   * - NOTE: `<p:cNvPr id>` 必须是数字（ECMA-376 `ST_DrawingElementId`），否则 PowerPoint 会拒绝打开该文件
+   * @example 'myImage'
+   */
+  id?: string;
+  /**
    * Placeholder type
    * - values: 'body' | 'header' | 'footer' | 'title' | et. al.
    * @example 'body'
@@ -1371,6 +1378,13 @@ export interface IChartPropsBase {
   chartColorsOpacity?: number;
   dataBorder?: BorderProps;
   displayBlanksAs?: string;
+  /**
+   * 自定义 ID，供后端实现动画使用
+   * - 输出为图表的 `<p:cNvPr title="...">` 属性
+   * - NOTE: `<p:cNvPr id>` 必须是数字（ECMA-376 `ST_DrawingElementId`），否则 PowerPoint 会拒绝打开该文件
+   * @example 'myChart'
+   */
+  id?: string;
   invertedColors?: HexColor[];
   lang?: string;
   layout?: PositionProps;

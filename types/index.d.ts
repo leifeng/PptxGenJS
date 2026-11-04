@@ -1369,6 +1369,13 @@ declare namespace PptxGenJS {
     flipV?: boolean;
     hyperlink?: HyperlinkProps;
     /**
+     * Custom ID, used by the backend to locate elements (ex: for animations)
+     * - output as the image's `<p:cNvPr title="...">` attribute
+     * - NOTE: `<p:cNvPr id>` must be numeric (ECMA-376 `ST_DrawingElementId`), otherwise PowerPoint refuses to open the file
+     * @example 'myImage'
+     */
+    id?: string;
+    /**
      * Placeholder type
      * - values: 'body' | 'header' | 'footer' | 'title' | et. al.
      * @example 'body'
@@ -2156,6 +2163,13 @@ declare namespace PptxGenJS {
     chartColorsOpacity?: number;
     dataBorder?: BorderProps;
     displayBlanksAs?: string;
+    /**
+     * Custom ID, used by the backend to locate elements (ex: for animations)
+     * - output as the chart's `<p:cNvPr title="...">` attribute
+     * - NOTE: `<p:cNvPr id>` must be numeric (ECMA-376 `ST_DrawingElementId`), otherwise PowerPoint refuses to open the file
+     * @example 'myChart'
+     */
+    id?: string;
     invertedColors?: HexColor[];
     lang?: string;
     layout?: PositionProps;

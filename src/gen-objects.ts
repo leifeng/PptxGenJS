@@ -623,6 +623,9 @@ export function addImageDefinition(target: PresSlide, opt: ImageProps): void {
     w: intWidth || 1,
     h: intHeight || 1,
     altText: opt.altText || '',
+    // NOTE: the options object is rebuilt field-by-field here, so a custom `id` must be copied
+    //       explicitly - otherwise it is silently dropped and never reaches the XML.
+    id: opt.id || '',
     rounding: typeof opt.rounding === 'boolean' ? opt.rounding : false,
     sizing,
     placeholder: opt.placeholder,
