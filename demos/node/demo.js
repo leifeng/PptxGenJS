@@ -69,6 +69,7 @@ if (process.argv.length > 2) {
 	slide.addText(
 		[
 			{
+				id:"test",
 				text: "你好var a=1",
 				options: {
 					mathBlock: false,
