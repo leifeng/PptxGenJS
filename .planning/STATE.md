@@ -1,17 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: v1.0
-status: Awaiting next milestone
-last_updated: "2026-11-04T07:19:23.000Z"
+milestone: v1.1
+milestone_name: 库内动画支持
+status: planning
+last_updated: "2026-11-04T09:49:44.719Z"
 last_activity: 2026-11-04
-last_activity_desc: Milestone v1.0 completed, archived and tagged; retrospective written
-state_head: 027e5d03714a4a1cd72f0aad64ffb9f86f2b4e70
 progress:
-  total_phases: 1
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
-milestone_name: 自定义 ID 支持
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # 项目状态
@@ -105,10 +104,11 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: Milestone v1.0 complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-11-04 — Milestone v1.0 completed and archived
+Status: Defining requirements
+Last activity: 2026-11-04 — Milestone v1.1 started
+
 
 ## Operator Next Steps
 
