@@ -10,7 +10,7 @@ import {
   ONEPT,
   SLIDE_OBJECT_TYPES,
 } from './core-enums';
-import {
+import type {
   PresLayout,
   SlideLayout,
   TableCell,
@@ -20,7 +20,7 @@ import {
   TableCellProps,
 } from './core-interfaces';
 import { getSmartParseNumber, inch2Emu, rgbToHex, valToPts } from './gen-utils';
-import PptxGenJS from './pptxgen';
+import type PptxGenJS from './pptxgen';
 
 /**
  * Break cell text into lines based upon table column width (e.g.: Magic Happens Here(tm))
@@ -70,22 +70,20 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
    */
 
   // STEP 1: Ensure inputCells is an array of TableCells
-  if (cell.text && cell.text.toString().trim().length === 0) {
-    // Allow a single space/whitespace as cell text (user-requested feature)
-    inputCells.push({ _type: SLIDE_OBJECT_TYPES.tablecell, text: ' ' });
-  } else if (typeof cell.text === 'number' || typeof cell.text === 'string') {
-    inputCells.push({
-      _type: SLIDE_OBJECT_TYPES.tablecell,
-      text: (cell.text || '').toString().trim(),
-    });
-  } else if (Array.isArray(cell.text)) {
+  if (Array.isArray(cell.text)) {
     inputCells = cell.text;
+  } else if (typeof cell.text === 'number' || typeof cell.text === 'string') {
+    const txt = cell.text.toString().trim();
+    inputCells.push({ _type: SLIDE_OBJECT_TYPES.tablecell, text: txt.length === 0 ? ' ' : txt });
+  } else if (cell.text &&  String(cell.text).trim().length === 0) {
+    // 兜底：cell.text 可能是其他可字符串化的值
+    inputCells.push({ _type: SLIDE_OBJECT_TYPES.tablecell, text: ' ' });
   }
   if (verbose) {
     console.log('[1/4] inputCells');
-    inputCells.forEach((cell, idx) =>
-      console.log(`[1/4] [${idx + 1}] cell: ${JSON.stringify(cell)}`),
-    );
+    inputCells.forEach((cell, idx) => {
+      console.log(`[1/4] [${idx + 1}] cell: ${JSON.stringify(cell)}`);
+    });
     // console.log('...............................................\n\n')
   }
 
@@ -131,9 +129,9 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
   });
   if (verbose) {
     console.log(`[2/4] inputLines1 (${inputLines1.length})`);
-    inputLines1.forEach((line, idx) =>
-      console.log(`[2/4] [${idx + 1}] line: ${JSON.stringify(line)}`),
-    );
+    inputLines1.forEach((line, idx) => {
+      console.log(`[2/4] [${idx + 1}] line: ${JSON.stringify(line)}`);
+    });
     // console.log('...............................................\n\n')
   }
 
@@ -141,7 +139,7 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
   inputLines1.forEach((line) => {
     line.forEach((cell) => {
       const lineCells: TableCell[] = [];
-      const cellTextStr = String(cell.text); // force convert to string (compiled JS is better with this than a cast)
+      const cellTextStr = typeof cell.text === 'string' ? cell.text : ''; // force convert to string (compiled JS is better with this than a cast)
       const lineWords = cellTextStr.split(' ');
 
       lineWords.forEach((word, idx) => {
@@ -160,7 +158,9 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
   });
   if (verbose) {
     console.log(`[3/4] inputLines2 (${inputLines2.length})`);
-    inputLines2.forEach((line) => console.log(`[3/4] line: ${JSON.stringify(line)}`));
+    inputLines2.forEach((line) => {
+      console.log(`[3/4] line: ${JSON.stringify(line)}`);
+    });
     // console.log('...............................................\n\n')
   }
 
@@ -171,7 +171,9 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
 
     line.forEach((word) => {
       // A: create new line when horizontal space is exhausted
-      if (strCurrLine.length + word.text.length > CPL) {
+      // NOTE: `word.text` may be a number (per `TableCell.text` type) - it has no `.length`
+      const wordLen = typeof word.text === 'number' ? 0 : word.text.length;
+      if (strCurrLine.length + wordLen > CPL) {
         // if (verbose) console.log(`STEP 4: New line added: (${strCurrLine.length} + ${word.text.length} > ${CPL})`);
         parsedLines.push(lineCells);
         lineCells = [];
@@ -182,7 +184,7 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
       lineCells.push(word);
 
       // C: add current word to `strCurrLine` which we use to keep track of line's char length
-      strCurrLine += word.text.toString();
+      strCurrLine += typeof word.text === 'string' ? word.text : '';
     });
 
     // Flush buffer: Only create a line when there's text to avoid empty row
@@ -190,9 +192,9 @@ function parseTextToLines(cell: TableCell, colWidth: number, verbose?: boolean):
   });
   if (verbose) {
     console.log(`[4/4] parsedLines (${parsedLines.length})`);
-    parsedLines.forEach((line, idx) =>
-      console.log(`[4/4] [Line ${idx + 1}]:\n${JSON.stringify(line)}`),
-    );
+    parsedLines.forEach((line, idx) => {
+      console.log(`[4/4] [Line ${idx + 1}]:\n${JSON.stringify(line)}`);
+    });
     console.log('...............................................\n\n');
   }
 
@@ -226,13 +228,41 @@ export function getSlidesForTableRows(
   const tablePropH = getSmartParseNumber(tableProps.h, 'Y', presLayout);
   let tableCalcW = tablePropW;
 
+  function calcCellMargins(
+    cell: TableCell,
+    tableProps: TableToSlidesProps,
+  ): { topEmu: number; btmEmu: number } {
+    let topEmu = 0;
+    let btmEmu = 0;
+    const margin = cell.options.margin;
+    const tableMargin = tableProps.margin;
+
+    if (margin && margin[0] >= 1) {
+      // 旧版以 pt 为单位
+      if (margin[0] && valToPts(margin[0]) > topEmu) topEmu = valToPts(margin[0]);
+      else if (tableMargin?.[0] && valToPts(tableMargin[0]) > topEmu)
+        {topEmu = valToPts(tableMargin[0]);}
+      if (margin[2] && valToPts(margin[2]) > btmEmu) btmEmu = valToPts(margin[2]);
+      else if (tableMargin?.[2] && valToPts(tableMargin[2]) > btmEmu)
+        {btmEmu = valToPts(tableMargin[2]);}
+    } else {
+      if (margin?.[0] && inch2Emu(margin[0]) > topEmu) topEmu = inch2Emu(margin[0]);
+      else if (tableMargin?.[0] && inch2Emu(tableMargin[0]) > topEmu)
+        {topEmu = inch2Emu(tableMargin[0]);}
+      if (margin?.[2] && inch2Emu(margin[2]) > btmEmu) btmEmu = inch2Emu(margin[2]);
+      else if (tableMargin?.[2] && inch2Emu(tableMargin[2]) > btmEmu)
+        {btmEmu = inch2Emu(tableMargin[2]);}
+    }
+    return { topEmu, btmEmu };
+  }
   function calcSlideTabH(): void {
     let emuStartY = 0;
     if (tableRowSlides.length === 0) emuStartY = tablePropY || inch2Emu(arrInchMargins[0]);
-    if (tableRowSlides.length > 0)
+    if (tableRowSlides.length > 0) {
       emuStartY = inch2Emu(
         tableProps.autoPageSlideStartY || tableProps.newSlideStartY || arrInchMargins[0],
       );
+    }
     emuSlideTabH = (tablePropH || presLayout.height) - emuStartY - inch2Emu(arrInchMargins[2]);
     // console.log(`| startY .......................................... = ${(emuStartY / EMU).toFixed(1)}`)
     // console.log(`| emuSlideTabH .................................... = ${(emuSlideTabH / EMU).toFixed(1)}`)
@@ -305,10 +335,11 @@ export function getSlidesForTableRows(
   // STEP 1: Calculate margins
   {
     // Important: Use default size as zero cell margin is causing our tables to be too large and touch bottom of slide!
-    if (!tableProps.slideMargin && tableProps.slideMargin !== 0)
+    if (!tableProps.slideMargin && tableProps.slideMargin !== 0) {
       tableProps.slideMargin = DEF_SLIDE_MARGIN_IN[0];
+    }
 
-    if (masterSlide && typeof masterSlide._margin !== 'undefined') {
+    if (typeof masterSlide?._margin !== 'undefined') {
       if (Array.isArray(masterSlide._margin)) arrInchMargins = masterSlide._margin;
       else if (!isNaN(Number(masterSlide._margin))) {
         arrInchMargins = [
@@ -320,19 +351,21 @@ export function getSlidesForTableRows(
       }
     } else if (tableProps.slideMargin || tableProps.slideMargin === 0) {
       if (Array.isArray(tableProps.slideMargin)) arrInchMargins = tableProps.slideMargin;
-      else if (!isNaN(tableProps.slideMargin))
+      else if (!isNaN(tableProps.slideMargin)) {
         arrInchMargins = [
           tableProps.slideMargin,
           tableProps.slideMargin,
           tableProps.slideMargin,
           tableProps.slideMargin,
         ];
+      }
     }
 
-    if (tableProps.verbose)
+    if (tableProps.verbose) {
       console.log(
         `| arrInchMargins .................................. = [${arrInchMargins.join(', ')}]`,
       );
+    }
   }
 
   // STEP 2: Calculate number of columns
@@ -341,12 +374,13 @@ export function getSlidesForTableRows(
     // ....: sufficient to determine column count. Therefore, check each cell for a colspan and total cols as reqd
     const firstRow = tableRows[0] || [];
     firstRow.forEach((cell) => {
-      if (!cell) cell = { _type: SLIDE_OBJECT_TYPES.tablecell };
+      cell ||= { _type: SLIDE_OBJECT_TYPES.tablecell };
       const cellOpts = cell.options || null;
       numCols += Number(cellOpts?.colspan ? cellOpts.colspan : 1);
     });
-    if (tableProps.verbose)
+    if (tableProps.verbose) {
       console.log(`| numCols ......................................... = ${numCols}`);
+    }
   }
 
   // STEP 3: Calculate width using tableProps.colW if possible
@@ -354,8 +388,9 @@ export function getSlidesForTableRows(
     tableCalcW = Array.isArray(tableProps.colW)
       ? tableProps.colW.reduce((p, n) => p + n) * EMU
       : tableProps.colW * numCols || 0;
-    if (tableProps.verbose)
+    if (tableProps.verbose) {
       console.log(`| tableCalcW ...................................... = ${tableCalcW / EMU}`);
+    }
   }
 
   // STEP 4: Calculate usable width now that total usable space is known (`emuSlideTabW`)
@@ -363,10 +398,11 @@ export function getSlidesForTableRows(
     emuSlideTabW =
       tableCalcW ||
       inch2Emu((tablePropX ? tablePropX / EMU : arrInchMargins[1]) + arrInchMargins[3]);
-    if (tableProps.verbose)
+    if (tableProps.verbose) {
       console.log(
         `| emuSlideTabW .................................... = ${(emuSlideTabW / EMU).toFixed(1)}`,
       );
+    }
   }
 
   // STEP 5: Calculate column widths if not provided (emuSlideTabW will be used below to determine lines-per-col)
@@ -409,66 +445,19 @@ export function getSlidesForTableRows(
        * - Backwards-Compat: Oops! Discovered we were still using points for cell margin before v3.8.0 (UGH!)
        * - We cant introduce a breaking change before v4.0, so...
        */
-      if (cell.options.margin && cell.options.margin[0] >= 1) {
-        if (
-          cell.options?.margin &&
-          cell.options.margin[0] &&
-          valToPts(cell.options.margin[0]) > maxCellMarTopEmu
-        )
-          maxCellMarTopEmu = valToPts(cell.options.margin[0]);
-        else if (
-          tableProps?.margin &&
-          tableProps.margin[0] &&
-          valToPts(tableProps.margin[0]) > maxCellMarTopEmu
-        )
-          maxCellMarTopEmu = valToPts(tableProps.margin[0]);
-        if (
-          cell.options?.margin &&
-          cell.options.margin[2] &&
-          valToPts(cell.options.margin[2]) > maxCellMarBtmEmu
-        )
-          maxCellMarBtmEmu = valToPts(cell.options.margin[2]);
-        else if (
-          tableProps?.margin &&
-          tableProps.margin[2] &&
-          valToPts(tableProps.margin[2]) > maxCellMarBtmEmu
-        )
-          maxCellMarBtmEmu = valToPts(tableProps.margin[2]);
-      } else {
-        if (
-          cell.options?.margin &&
-          cell.options.margin[0] &&
-          inch2Emu(cell.options.margin[0]) > maxCellMarTopEmu
-        )
-          maxCellMarTopEmu = inch2Emu(cell.options.margin[0]);
-        else if (
-          tableProps?.margin &&
-          tableProps.margin[0] &&
-          inch2Emu(tableProps.margin[0]) > maxCellMarTopEmu
-        )
-          maxCellMarTopEmu = inch2Emu(tableProps.margin[0]);
-        if (
-          cell.options?.margin &&
-          cell.options.margin[2] &&
-          inch2Emu(cell.options.margin[2]) > maxCellMarBtmEmu
-        )
-          maxCellMarBtmEmu = inch2Emu(cell.options.margin[2]);
-        else if (
-          tableProps?.margin &&
-          tableProps.margin[2] &&
-          inch2Emu(tableProps.margin[2]) > maxCellMarBtmEmu
-        )
-          maxCellMarBtmEmu = inch2Emu(tableProps.margin[2]);
-      }
+      const { topEmu, btmEmu } = calcCellMargins(cell, tableProps);
+      if (topEmu > maxCellMarTopEmu) maxCellMarTopEmu = topEmu;
+      if (btmEmu > maxCellMarBtmEmu) maxCellMarBtmEmu = btmEmu;
     });
 
     // C: Calc usable vertical space/table height. Set default value first, adjust below when necessary.
     calcSlideTabH();
     emuTabCurrH += maxCellMarTopEmu + maxCellMarBtmEmu; // Start row height with margins
-    if (tableProps.verbose && iRow === 0)
+    if (tableProps.verbose && iRow === 0) {
       console.log(
         `| SLIDE [${tableRowSlides.length}]: emuSlideTabH ...... = ${(emuSlideTabH / EMU).toFixed(1)} `,
       );
+    }
 
     // D: --==[[ BUILD DATA SET ]]==-- (iterate over cells: split text into lines[], set `lineHeight`)
     row.forEach((cell, iCell) => {
@@ -549,8 +538,9 @@ export function getSlidesForTableRows(
      *  | line-1 | line-1 | line-1 | line-1 |
      *  |--------|--------|--------|--------|
      */
-    if (tableProps.verbose)
+    if (tableProps.verbose) {
       console.log(`\n| SLIDE [${tableRowSlides.length}]: ROW [${iRow}]: START...`);
+    }
     let currCellIdx = 0;
     let emuLineMaxH = 0;
     let isDone = false;
@@ -559,9 +549,9 @@ export function getSlidesForTableRows(
       let tgtCell: TableCell = currTableRow[currCellIdx]; // NOTE: may be redefined below (a new row may be created, thus changing this value)
 
       // 1: calc emuLineMaxH
-      rowCellLines.forEach((cell) => {
+      for (const cell of rowCellLines) {
         if (cell._lineHeight >= emuLineMaxH) emuLineMaxH = cell._lineHeight;
-      });
+      }
 
       // 2: create a new slide if there is insufficient room for the current row
       if (emuTabCurrH + emuLineMaxH > emuSlideTabH) {
@@ -579,9 +569,12 @@ export function getSlidesForTableRows(
         // A: add current row slide or it will be lost (only if it has rows and text)
         if (
           currTableRow.length > 0 &&
-          currTableRow.map((cell) => cell.text.length).reduce((p, n) => p + n) > 0
-        )
+          currTableRow
+            .map((cell) => (typeof cell.text === 'number' ? 0 : cell.text.length))
+            .reduce((p, n) => p + n) > 0
+        ) {
           newTableRowSlide.rows.push(currTableRow);
+        }
 
         // B: add current slide to Slides array
         tableRowSlides.push(newTableRowSlide);
@@ -592,21 +585,22 @@ export function getSlidesForTableRows(
 
         // D: reset working/curr row
         currTableRow = [];
-        row.forEach((cell) =>
+        for (const cell of row) {
           currTableRow.push({
             _type: SLIDE_OBJECT_TYPES.tablecell,
             text: [],
             options: cell.options,
-          }),
-        );
+          });
+        }
 
         // E: Calc usable vertical space/table height now as we may still be in the same row and code above ("C: Calc usable vertical space/table height.") calc may now be invalid
         calcSlideTabH();
         emuTabCurrH += maxCellMarTopEmu + maxCellMarBtmEmu; // Start row height with margins
-        if (tableProps.verbose)
+        if (tableProps.verbose) {
           console.log(
             `| SLIDE [${tableRowSlides.length}]: emuSlideTabH ...... = ${(emuSlideTabH / EMU).toFixed(1)} `,
           );
+        }
 
         // F: reset current table height for this new Slide
         emuTabCurrH = 0;
@@ -616,16 +610,15 @@ export function getSlidesForTableRows(
           (tableProps.addHeaderToEach || tableProps.autoPageRepeatHeader) &&
           tableProps._arrObjTabHeadRows
         ) {
-          tableProps._arrObjTabHeadRows.forEach((row) => {
-            const newHeadRow: TableRow = [];
-            let maxLineHeight = 0;
-            row.forEach((cell) => {
-              newHeadRow.push(cell);
-              if (cell._lineHeight > maxLineHeight) maxLineHeight = cell._lineHeight;
-            });
+          for (const row of tableProps._arrObjTabHeadRows) {
+            const newHeadRow: TableRow = [...row];
+            const maxLineHeight = row.reduce(
+              (max, cell) => (cell._lineHeight > max ? cell._lineHeight : max),
+              0,
+            );
             newTableRowSlide.rows.push(newHeadRow);
-            emuTabCurrH += maxLineHeight; // TODO: what about margins? dont we need to include cell margin in line height?
-          });
+            emuTabCurrH += maxLineHeight;
+          }
         }
 
         // WIP: NEW: TEST THIS!!
@@ -638,8 +631,9 @@ export function getSlidesForTableRows(
       // 4: create new line by adding all words from curr line (or add empty if there are no words to avoid "needs repair" issue triggered when cells have null content)
       if (Array.isArray(tgtCell.text)) {
         if (currLine) tgtCell.text = tgtCell.text.concat(currLine);
-        else if (tgtCell.text.length === 0)
+        else if (tgtCell.text.length === 0) {
           tgtCell.text = tgtCell.text.concat({ _type: SLIDE_OBJECT_TYPES.tablecell, text: '' });
+        }
         // IMPORTANT: ^^^ add empty if there are no words to avoid "needs repair" issue triggered when cells have null content
       }
 
@@ -674,7 +668,9 @@ export function getSlidesForTableRows(
   if (tableProps.verbose) {
     console.log('\n|================================================|');
     console.log(`| FINAL: tableRowSlides.length = ${tableRowSlides.length}`);
-    tableRowSlides.forEach((slide) => console.log(slide));
+    tableRowSlides.forEach((slide) => {
+      console.log(slide);
+    });
     console.log('|================================================|\n\n');
   }
 
@@ -707,24 +703,27 @@ export function genTableToSlides(
   let intTabW = 0;
 
   // REALITY-CHECK:
-  if (!document.getElementById(tabEleId))
-    throw new Error('tableToSlides: Table ID "' + tabEleId + '" does not exist!');
+  if (!document.getElementById(tabEleId)) {
+    throw new Error(`tableToSlides: Table ID "${tabEleId}" does not exist!`);
+  }
 
   // STEP 1: Set margins
   if (masterSlide?._margin) {
     if (Array.isArray(masterSlide._margin)) arrInchMargins = masterSlide._margin;
-    else if (!isNaN(masterSlide._margin))
+    else if (!isNaN(masterSlide._margin)) {
       arrInchMargins = [
         masterSlide._margin,
         masterSlide._margin,
         masterSlide._margin,
         masterSlide._margin,
       ];
+    }
     opts.slideMargin = arrInchMargins;
   } else if (opts?.slideMargin) {
     if (Array.isArray(opts.slideMargin)) arrInchMargins = opts.slideMargin;
-    else if (!isNaN(opts.slideMargin))
+    else if (!isNaN(opts.slideMargin)) {
       arrInchMargins = [opts.slideMargin, opts.slideMargin, opts.slideMargin, opts.slideMargin];
+    }
   }
   emuSlideTabW =
     (opts.w ? inch2Emu(opts.w) : pptx.presLayout.width) -
@@ -747,10 +746,11 @@ export function genTableToSlides(
   }
 
   // STEP 2: Grab table col widths - just find the first availble row, either thead/tbody/tfoot, others may have colspans, who cares, we only need col widths from 1
-  let firstRowCells = document.querySelectorAll(`#${tabEleId} tr:first-child th`);
-  if (firstRowCells.length === 0)
-    firstRowCells = document.querySelectorAll(`#${tabEleId} tr:first-child td`);
-  firstRowCells.forEach((cell: HTMLElement) => {
+  let firstRowCells = document.querySelectorAll<HTMLElement>(`#${tabEleId} tr:first-child th`);
+  if (firstRowCells.length === 0) {
+    firstRowCells = document.querySelectorAll<HTMLElement>(`#${tabEleId} tr:first-child td`);
+  }
+  firstRowCells.forEach((cell) => {
     if (cell.getAttribute('colspan')) {
       // Guesstimate (divide evenly) col widths
       // NOTE: both j$query and vanilla selectors return {0} when table is not visible)
@@ -790,7 +790,7 @@ export function genTableToSlides(
   // NOTE: We create 3 arrays instead of one so we can loop over body then show header/footer rows on first and last page
   const tableParts = ['thead', 'tbody', 'tfoot'];
   tableParts.forEach((part) => {
-    document.querySelectorAll(`#${tabEleId} ${part} tr`).forEach((row: HTMLTableRowElement) => {
+    document.querySelectorAll<HTMLTableRowElement>(`#${tabEleId} ${part} tr`).forEach((row: HTMLTableRowElement) => {
       const arrObjTabCells: TableCell[] = [];
       Array.from(row.cells).forEach((cell) => {
         // A: Get RGB text/bkgd colors
@@ -905,14 +905,14 @@ export function genTableToSlides(
               Number(
                 window
                   .getComputedStyle(cell)
-                  .getPropertyValue('border-' + val + '-width')
+                  .getPropertyValue(`border-${val}-width`)
                   .replace('px', ''),
               ),
             );
             let arrRGB = [];
             arrRGB = window
               .getComputedStyle(cell)
-              .getPropertyValue('border-' + val + '-color')
+              .getPropertyValue(`border-${val}-color`)
               .replace(/\s+/gi, '')
               .replace('rgba(', '')
               .replace('rgb(', '')
@@ -963,10 +963,11 @@ export function genTableToSlides(
     // B: DESIGN: Reset `y` to startY or margin after first Slide (ISSUE#43, ISSUE#47, ISSUE#48)
     if (idxTr === 0) opts.y = opts.y || arrInchMargins[0];
     if (idxTr > 0) opts.y = opts.autoPageSlideStartY || opts.newSlideStartY || arrInchMargins[0];
-    if (opts.verbose)
+    if (opts.verbose) {
       console.log(
         `| opts.autoPageSlideStartY: ${opts.autoPageSlideStartY} / arrInchMargins[0]: ${arrInchMargins[0]} => opts.y = ${opts.y}`,
       );
+    }
 
     // C: Add table to Slide
     newSlide.addTable(slide.rows, {

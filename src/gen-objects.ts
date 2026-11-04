@@ -4,7 +4,7 @@
 
 import {
   BARCHART_COLORS,
-  CHART_NAME,
+  type CHART_NAME,
   CHART_TYPE,
   DEF_CELL_BORDER,
   DEF_CELL_MARGIN_IN,
@@ -17,13 +17,13 @@ import {
   IMG_PLAYBTN,
   MASTER_OBJECTS,
   PIECHART_COLORS,
-  SHAPE_NAME,
+  type SHAPE_NAME,
   SHAPE_TYPE,
   SLIDE_OBJECT_TYPES,
   TEXT_HALIGN,
   TEXT_VALIGN,
 } from './core-enums';
-import {
+import type {
   AddSlideProps,
   BackgroundProps,
   IChartMulti,
@@ -74,16 +74,16 @@ export function createSlideMaster(props: SlideMasterProps, target: SlideLayout):
     props.objects.forEach((object, idx) => {
       const key = Object.keys(object)[0];
       const tgt = target as PresSlide;
-      if (MASTER_OBJECTS[key] && key === 'chart')
+      if (MASTER_OBJECTS[key] && key === 'chart') {
         addChartDefinition(tgt, object[key].type, object[key].data, object[key].opts);
-      else if (MASTER_OBJECTS[key] && key === 'image') addImageDefinition(tgt, object[key]);
-      else if (MASTER_OBJECTS[key] && key === 'line')
+      } else if (MASTER_OBJECTS[key] && key === 'image') addImageDefinition(tgt, object[key]);
+      else if (MASTER_OBJECTS[key] && key === 'line') {
         addShapeDefinition(tgt, SHAPE_TYPE.LINE, object[key]);
-      else if (MASTER_OBJECTS[key] && key === 'rect')
+      } else if (MASTER_OBJECTS[key] && key === 'rect') {
         addShapeDefinition(tgt, SHAPE_TYPE.RECTANGLE, object[key]);
-      else if (MASTER_OBJECTS[key] && key === 'text')
+      } else if (MASTER_OBJECTS[key] && key === 'text') {
         addTextDefinition(tgt, [{ text: object[key].text }], object[key].options, false);
-      else if (MASTER_OBJECTS[key] && key === 'placeholder') {
+      } else if (MASTER_OBJECTS[key] && key === 'placeholder') {
         // TODO: 20180820: Check for existing `name`?
         object[key].options.placeholder = object[key].options.name;
         delete object[key].options.name; // remap name for earier handling internally
@@ -110,8 +110,9 @@ export function createSlideMaster(props: SlideMasterProps, target: SlideLayout):
   }
 
   // STEP 3: Add Slide Numbers (NOTE: Do this last so numbers are not covered by objects!)
-  if (props.slideNumber && typeof props.slideNumber === 'object')
+  if (props.slideNumber && typeof props.slideNumber === 'object') {
     target._slideNumberProps = props.slideNumber;
+  }
 }
 
 /**
@@ -215,11 +216,11 @@ export function addChartDefinition(
   // A: Core
   options._type = type;
   options.x =
-    typeof options.x !== 'undefined' && options.x != null && !isNaN(Number(options.x))
+    typeof options.x !== 'undefined' && options.x !== null && !isNaN(Number(options.x))
       ? options.x
       : 1;
   options.y =
-    typeof options.y !== 'undefined' && options.y != null && !isNaN(Number(options.y))
+    typeof options.y !== 'undefined' && options.y !== null && !isNaN(Number(options.y))
       ? options.y
       : 1;
   options.w = options.w || '50%';
@@ -234,19 +235,24 @@ export function addChartDefinition(
   // barGrouping: "21.2.3.17 ST_Grouping (Grouping)"
   // barGrouping must be handled before data label validation as it can affect valid label positioning
   if (options._type === CHART_TYPE.AREA) {
-    if (!['stacked', 'standard', 'percentStacked'].includes(options.barGrouping || ''))
+    if (!['stacked', 'standard', 'percentStacked'].includes(options.barGrouping || '')) {
       options.barGrouping = 'standard';
+    }
   }
   if (options._type === CHART_TYPE.BAR) {
-    if (!['clustered', 'stacked', 'percentStacked'].includes(options.barGrouping || ''))
+    if (!['clustered', 'stacked', 'percentStacked'].includes(options.barGrouping || '')) {
       options.barGrouping = 'clustered';
+    }
   }
   if (options._type === CHART_TYPE.BAR3D) {
-    if (!['clustered', 'stacked', 'standard', 'percentStacked'].includes(options.barGrouping || ''))
+    if (
+      !['clustered', 'stacked', 'standard', 'percentStacked'].includes(options.barGrouping || '')
+    ) {
       options.barGrouping = 'standard';
+    }
   }
   if (options.barGrouping?.includes('tacked')) {
-    if (!options.barGapWidthPct) options.barGapWidthPct = 50;
+    options.barGapWidthPct ||= 50;
   }
   // Clean up and validate data label positions
   // REFERENCE: https://docs.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/e2b1697c-7adc-463d-9081-3daef72f656f?redirectedfrom=MSDN
@@ -260,8 +266,9 @@ export function addChartDefinition(
       delete options.dataLabelPosition;
     }
     if (options._type === CHART_TYPE.PIE) {
-      if (!['bestFit', 'ctr', 'inEnd', 'outEnd'].includes(options.dataLabelPosition))
+      if (!['bestFit', 'ctr', 'inEnd', 'outEnd'].includes(options.dataLabelPosition)) {
         delete options.dataLabelPosition;
+      }
     }
     if (
       options._type === CHART_TYPE.BUBBLE ||
@@ -269,17 +276,20 @@ export function addChartDefinition(
       options._type === CHART_TYPE.LINE ||
       options._type === CHART_TYPE.SCATTER
     ) {
-      if (!['b', 'ctr', 'l', 'r', 't'].includes(options.dataLabelPosition))
+      if (!['b', 'ctr', 'l', 'r', 't'].includes(options.dataLabelPosition)) {
         delete options.dataLabelPosition;
+      }
     }
     if (options._type === CHART_TYPE.BAR) {
       if (!['stacked', 'percentStacked'].includes(options.barGrouping || '')) {
-        if (!['ctr', 'inBase', 'inEnd'].includes(options.dataLabelPosition))
+        if (!['ctr', 'inBase', 'inEnd'].includes(options.dataLabelPosition)) {
           delete options.dataLabelPosition;
+        }
       }
       if (!['clustered'].includes(options.barGrouping || '')) {
-        if (!['ctr', 'inBase', 'inEnd', 'outEnd'].includes(options.dataLabelPosition))
+        if (!['ctr', 'inBase', 'inEnd', 'outEnd'].includes(options.dataLabelPosition)) {
           delete options.dataLabelPosition;
+        }
       }
     }
   }
@@ -294,19 +304,22 @@ export function addChartDefinition(
     !['cone', 'coneToMax', 'box', 'cylinder', 'pyramid', 'pyramidToMax'].includes(
       options.bar3DShape || '',
     )
-  )
+  ) {
     options.bar3DShape = 'box';
+  }
   // lineDataSymbol: http://www.datypic.com/sc/ooxml/a-val-32.html
   // Spec has [plus,star,x] however neither PPT2013 nor PPT-Online support them
   if (
     !['circle', 'dash', 'diamond', 'dot', 'none', 'square', 'triangle'].includes(
       options.lineDataSymbol || '',
     )
-  )
+  ) {
     options.lineDataSymbol = 'circle';
+  }
   if (!['gap', 'span'].includes(options.displayBlanksAs || '')) options.displayBlanksAs = 'span';
-  if (!['standard', 'marker', 'filled'].includes(options.radarStyle || ''))
+  if (!['standard', 'marker', 'filled'].includes(options.radarStyle || '')) {
     options.radarStyle = 'standard';
+  }
   options.lineDataSymbolSize =
     options.lineDataSymbolSize && !isNaN(options.lineDataSymbolSize)
       ? options.lineDataSymbolSize
@@ -320,7 +333,7 @@ export function addChartDefinition(
     ['x', 'y', 'w', 'h'].forEach((key) => {
       const val = options.layout[key];
       if (isNaN(Number(val)) || val < 0 || val > 1) {
-        console.warn('Warning: chart.layout.' + key + ' can only be 0-1');
+        console.warn(`Warning: chart.layout.${key} can only be 0-1`);
         // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
         delete options.layout[key]; // remove invalid value so that default will be used
       }
@@ -408,18 +421,24 @@ export function addChartDefinition(
       : null;
   // DEPRECATED: v3.11.0 - use `plotArea.border` vvv
   options.border = options.border && typeof options.border === 'object' ? options.border : null;
-  if (options.border && (!options.border.pt || isNaN(options.border.pt)))
+  if (options.border && (!options.border.pt || isNaN(options.border.pt))) {
     options.border.pt = DEF_CHART_BORDER.pt;
-  if (options.border && (!options.border.color || typeof options.border.color !== 'string'))
+  }
+  if (options.border && (!options.border.color || typeof options.border.color !== 'string')) {
     options.border.color = DEF_CHART_BORDER.color;
+  }
   // DEPRECATED: (remove above in v4.0) ^^^
   options.plotArea = options.plotArea || {};
   options.plotArea.border =
     options.plotArea.border && typeof options.plotArea.border === 'object'
       ? options.plotArea.border
       : null;
-  if (options.plotArea.border && (!options.plotArea.border.pt || isNaN(options.plotArea.border.pt)))
+  if (
+    options.plotArea.border &&
+    (!options.plotArea.border.pt || isNaN(options.plotArea.border.pt))
+  ) {
     options.plotArea.border.pt = DEF_CHART_BORDER.pt;
+  }
   if (
     options.plotArea.border &&
     (!options.plotArea.border.color || typeof options.plotArea.border.color !== 'string')
@@ -446,8 +465,9 @@ export function addChartDefinition(
   //
   options.dataBorder =
     options.dataBorder && typeof options.dataBorder === 'object' ? options.dataBorder : null;
-  if (options.dataBorder && (!options.dataBorder.pt || isNaN(options.dataBorder.pt)))
+  if (options.dataBorder && (!options.dataBorder.pt || isNaN(options.dataBorder.pt))) {
     options.dataBorder.pt = 0.75;
+  }
   if (
     options.dataBorder &&
     (!options.dataBorder.color ||
@@ -457,8 +477,9 @@ export function addChartDefinition(
     options.dataBorder.color = 'F9F9F9';
   }
   //
-  if (!options.dataLabelFormatCode && options._type === CHART_TYPE.SCATTER)
+  if (!options.dataLabelFormatCode && options._type === CHART_TYPE.SCATTER) {
     options.dataLabelFormatCode = 'General';
+  }
   if (
     !options.dataLabelFormatCode &&
     (options._type === CHART_TYPE.PIE || options._type === CHART_TYPE.DOUGHNUT)
@@ -471,8 +492,9 @@ export function addChartDefinition(
       : '#,##0';
   //
   // Set default format for Scatter chart labels to custom string if not defined
-  if (!options.dataLabelFormatScatter && options._type === CHART_TYPE.SCATTER)
+  if (!options.dataLabelFormatScatter && options._type === CHART_TYPE.SCATTER) {
     options.dataLabelFormatScatter = 'custom';
+  }
   //
   options.lineSize = typeof options.lineSize === 'number' ? options.lineSize : 2;
   options.valAxisMajorUnit =
@@ -620,7 +642,7 @@ export function addImageDefinition(target: PresSlide, opt: ImageProps): void {
     // <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
     // <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image2.svg"/>
     target._relsMedia.push({
-      path: strImagePath || strImageData + 'png',
+      path: strImagePath || `${strImageData}png`,
       type: 'image/png',
       extn: 'png',
       data: strImageData || '',
@@ -648,13 +670,13 @@ export function addImageDefinition(target: PresSlide, opt: ImageProps): void {
       (item) =>
         item.path &&
         item.path === strImagePath &&
-        item.type === 'image/' + strImgExtn &&
+        item.type === `image/${strImgExtn}` &&
         !item.isDuplicate,
     )[0];
 
     target._relsMedia.push({
-      path: strImagePath || 'preencoded.' + strImgExtn,
-      type: 'image/' + strImgExtn,
+      path: strImagePath || `preencoded.${strImgExtn}`,
+      type: `image/${strImgExtn}`,
       extn: strImgExtn,
       data: strImageData || '',
       rId: imageRelId,
@@ -668,9 +690,9 @@ export function addImageDefinition(target: PresSlide, opt: ImageProps): void {
 
   // STEP 5: Hyperlink support
   if (typeof objHyperlink === 'object') {
-    if (!objHyperlink.url && !objHyperlink.slide)
+    if (!objHyperlink.url && !objHyperlink.slide) {
       throw new Error('ERROR: `hyperlink` option requires either: `url` or `slide`');
-    else {
+    } else {
       imageRelId++;
 
       target._rels.push({
@@ -758,7 +780,7 @@ export function addMediaDefinition(target: PresSlide, opt: MediaProps): void {
     const relId1 = getNewRelId(target);
     // A: Add video
     target._relsMedia.push({
-      path: strPath || 'preencoded' + strExtn,
+      path: strPath || `preencoded${strExtn}`,
       data: 'dummy',
       type: 'online',
       extn: strExtn,
@@ -782,15 +804,15 @@ export function addMediaDefinition(target: PresSlide, opt: MediaProps): void {
       (item) =>
         item.path &&
         item.path === strPath &&
-        item.type === strType + '/' + strExtn &&
+        item.type === `${strType}/${strExtn}` &&
         !item.isDuplicate,
     )[0];
 
     // A: "relationships/video"
     const relId1 = getNewRelId(target);
     target._relsMedia.push({
-      path: strPath || 'preencoded' + strExtn,
-      type: strType + '/' + strExtn,
+      path: strPath || `preencoded${strExtn}`,
+      type: `${strType}/${strExtn}`,
       extn: strExtn,
       data: strData || '',
       rId: relId1,
@@ -803,8 +825,8 @@ export function addMediaDefinition(target: PresSlide, opt: MediaProps): void {
 
     // B: "relationships/media"
     target._relsMedia.push({
-      path: strPath || 'preencoded' + strExtn,
-      type: strType + '/' + strExtn,
+      path: strPath || `preencoded${strExtn}`,
+      type: `${strType}/${strExtn}`,
       extn: strExtn,
       data: strData || '',
       rId: getNewRelId(target),
@@ -863,10 +885,11 @@ export function addShapeDefinition(
   };
 
   // Reality check
-  if (!shapeName)
+  if (!shapeName) {
     throw new Error(
       'Missing/Invalid shape parameter! Example: `addShape(pptxgen.shapes.LINE, {x:1, y:1, w:1, h:1});`',
     );
+  }
 
   // 1: ShapeLineProps defaults
   const newLineOpts: ShapeLineProps = {
@@ -976,9 +999,9 @@ export function addTableDefinition(
         if (typeof cell === 'string' || typeof cell === 'number') newCell.text = cell.toString();
         else if (cell.text) {
           // Cell can contain complex text type, or string, or number
-          if (typeof cell.text === 'string' || typeof cell.text === 'number')
+          if (typeof cell.text === 'string' || typeof cell.text === 'number') {
             newCell.text = cell.text.toString();
-          else if (cell.text) newCell.text = cell.text;
+          } else if (cell.text) newCell.text = cell.text;
           // Capture options
           if (cell.options && typeof cell.options === 'object') newCell.options = cell.options;
         }
@@ -989,8 +1012,9 @@ export function addTableDefinition(
         const cellBorder = newCell.options.border;
 
         // CASE 1: border interface is: BorderOptions | [BorderOptions, BorderOptions, BorderOptions, BorderOptions]
-        if (!Array.isArray(cellBorder) && typeof cellBorder === 'object')
+        if (!Array.isArray(cellBorder) && typeof cellBorder === 'object') {
           newCell.options.border = [cellBorder, cellBorder, cellBorder, cellBorder];
+        }
         // Handle: [null, null, {type:'solid'}, null]
         if (!newCell.options.border[0]) newCell.options.border[0] = { type: 'none' };
         if (!newCell.options.border[1]) newCell.options.border[1] = { type: 'none' };
@@ -1026,12 +1050,13 @@ export function addTableDefinition(
   // STEP 3: Set options
   opt.x = getSmartParseNumber(opt.x || (opt.x === 0 ? 0 : EMU / 2), 'X', presLayout);
   opt.y = getSmartParseNumber(opt.y || (opt.y === 0 ? 0 : EMU / 2), 'Y', presLayout);
-  if (opt.h) opt.h = getSmartParseNumber(opt.h, 'Y', presLayout); // NOTE: Dont set default `h` - leaving it null triggers auto-rowH in `makeXMLSlide()`
+  opt.h &&= getSmartParseNumber(opt.h, 'Y', presLayout); // NOTE: Dont set default `h` - leaving it null triggers auto-rowH in `makeXMLSlide()`
   opt.fontSize = opt.fontSize || DEF_FONT_SIZE;
   opt.margin = opt.margin === 0 || opt.margin ? opt.margin : DEF_CELL_MARGIN_IN;
-  if (typeof opt.margin === 'number')
+  if (typeof opt.margin === 'number') {
     opt.margin = [Number(opt.margin), Number(opt.margin), Number(opt.margin), Number(opt.margin)];
-  if (!opt.color) opt.color = opt.color || DEF_FONT_COLOR; // Set default color if needed (table option > inherit from Slide > default to black)
+  }
+  opt.color ||= opt.color || DEF_FONT_COLOR; // Set default color if needed (table option > inherit from Slide > default to black)
   if (typeof opt.border === 'string') {
     console.warn("addTable `border` option must be an object. Ex: `{border: {type:'none'}}`");
     opt.border = null;
@@ -1068,7 +1093,7 @@ export function addTableDefinition(
   // Get slide margins - start with default values, then adjust if master or slide margins exist
   let arrTableMargin = DEF_SLIDE_MARGIN_IN;
   // Case 1: Master margins
-  if (slideLayout && typeof slideLayout._margin !== 'undefined') {
+  if (typeof slideLayout?._margin !== 'undefined') {
     if (Array.isArray(slideLayout._margin)) arrTableMargin = slideLayout._margin;
     else if (!isNaN(Number(slideLayout._margin))) {
       arrTableMargin = [
@@ -1125,8 +1150,8 @@ export function addTableDefinition(
   // STEP 4: Convert units to EMU now (we use different logic in makeSlide->table - smartCalc is not used)
   if (opt.x && opt.x < 20) opt.x = inch2Emu(opt.x);
   if (opt.y && opt.y < 20) opt.y = inch2Emu(opt.y);
-  if (opt.w && opt.w < 20) opt.w = inch2Emu(opt.w);
-  if (opt.h && opt.h < 20) opt.h = inch2Emu(opt.h);
+  if (typeof opt.w === 'number' && opt.w < 20) opt.w = inch2Emu(opt.w);
+  if (typeof opt.h === 'number' && opt.h < 20) opt.h = inch2Emu(opt.h);
 
   // STEP 5: Loop over cells: transform each to ITableCell; check to see whether to unset `autoPage` while here
   arrRows.forEach((row) => {
@@ -1141,11 +1166,11 @@ export function addTableDefinition(
 			*/
       if (typeof cell === 'number' || typeof cell === 'string') {
         // Grab table formatting `opts` to use here so text style/format inherits as it should
-        row[idy] = { _type: SLIDE_OBJECT_TYPES.tablecell, text: String(row[idy]), options: opt };
+        row[idy] = { _type: SLIDE_OBJECT_TYPES.tablecell, text: String(cell), options: opt };
       } else if (typeof cell === 'object') {
         // ARG0: `text`
-        if (typeof cell.text === 'number') row[idy].text = row[idy].text.toString();
-        else if (typeof cell.text === 'undefined' || cell.text === null) row[idy].text = '';
+        if (typeof cell.text === 'number') cell.text = cell.text.toString();
+        else if (typeof cell.text === 'undefined' || cell.text === null) cell.text = '';
 
         // ARG1: `options`: ensure options exists
         row[idy].options = cell.options || {};
@@ -1175,21 +1200,24 @@ export function addTableDefinition(
     target._slideObjects.push({
       _type: SLIDE_OBJECT_TYPES.table,
       arrTabRows: arrRows,
-      options: Object.assign({}, opt),
+      options: { ...opt },
     });
   } else {
-    if (opt.autoPageRepeatHeader)
+    if (opt.autoPageRepeatHeader) {
       opt._arrObjTabHeadRows = arrRows.filter((_row, idx) => idx < opt.autoPageHeaderRows);
+    }
 
     // Loop over rows and create 1-N tables as needed (ISSUE#21)
     getSlidesForTableRows(arrRows, opt, presLayout, slideLayout).forEach((slide, idx) => {
       // A: Create new Slide when needed, otherwise, use existing (NOTE: More than 1 table can be on a Slide, so we will go up AND down the Slide chain)
-      if (!getSlide(target._slideNum + idx))
+      if (!getSlide(target._slideNum + idx)) {
         slides.push(addSlide({ masterName: slideLayout?._name || null }));
+      }
 
       // B: Reset opt.y to `option`/`margin` after first Slide (ISSUE#43, ISSUE#47, ISSUE#48)
-      if (idx > 0)
+      if (idx > 0) {
         opt.y = inch2Emu(opt.autoPageSlideStartY || opt.newSlideStartY || arrTableMargin[0]);
+      }
 
       // C: Add this table to new Slide
       {
@@ -1201,7 +1229,7 @@ export function addTableDefinition(
         createHyperlinkRels(newSlide, slide.rows);
 
         // Add rows to new slide
-        newSlide.addTable(slide.rows, Object.assign({}, opt));
+        newSlide.addTable(slide.rows, { ...opt });
 
         // Add reference to the new slide so it can be returned, but don't add the first one because the user already has a reference to that one.
         if (idx > 0) newAutoPagedSlides.push(newSlide);
@@ -1316,27 +1344,30 @@ export function addTextDefinition(
       }
 
       // F: Transform @deprecated props
-      if (typeof itemOpts.underline === 'boolean' && itemOpts.underline === true)
+      if (typeof itemOpts.underline === 'boolean' && itemOpts.underline === true) {
         itemOpts.underline = { style: 'sng' };
+      }
     }
 
     // STEP 2: Transform `align`/`valign` to XML values, store in _bodyProp for XML gen
     {
-      if ((itemOpts.align || '').toLowerCase().indexOf('c') === 0)
+      if ((itemOpts.align || '').toLowerCase().startsWith('c')) {
         itemOpts._bodyProp.align = TEXT_HALIGN.center;
-      else if ((itemOpts.align || '').toLowerCase().indexOf('l') === 0)
+      } else if ((itemOpts.align || '').toLowerCase().startsWith('l')) {
         itemOpts._bodyProp.align = TEXT_HALIGN.left;
-      else if ((itemOpts.align || '').toLowerCase().indexOf('r') === 0)
+      } else if ((itemOpts.align || '').toLowerCase().startsWith('r')) {
         itemOpts._bodyProp.align = TEXT_HALIGN.right;
-      else if ((itemOpts.align || '').toLowerCase().indexOf('j') === 0)
+      } else if ((itemOpts.align || '').toLowerCase().startsWith('j')) {
         itemOpts._bodyProp.align = TEXT_HALIGN.justify;
+      }
 
-      if ((itemOpts.valign || '').toLowerCase().indexOf('b') === 0)
+      if ((itemOpts.valign || '').toLowerCase().startsWith('b')) {
         itemOpts._bodyProp.anchor = TEXT_VALIGN.b;
-      else if ((itemOpts.valign || '').toLowerCase().indexOf('m') === 0)
+      } else if ((itemOpts.valign || '').toLowerCase().startsWith('m')) {
         itemOpts._bodyProp.anchor = TEXT_VALIGN.ctr;
-      else if ((itemOpts.valign || '').toLowerCase().indexOf('t') === 0)
+      } else if ((itemOpts.valign || '').toLowerCase().startsWith('t')) {
         itemOpts._bodyProp.anchor = TEXT_VALIGN.t;
+      }
     }
 
     // STEP 3: ROBUST: Set rational values for some shadow props if needed
@@ -1390,7 +1421,7 @@ export function addPlaceholdersToSlideLayouts(slide: PresSlide): void {
 export function addBackgroundDefinition(props: BackgroundProps, target: SlideLayout): void {
   // A: @deprecated
   if (target.bkgd) {
-    if (!target.background) target.background = {};
+    target.background ||= {};
 
     if (typeof target.bkgd === 'string') target.background.color = target.bkgd;
     else {
@@ -1453,13 +1484,13 @@ function createHyperlinkRels(
       text.options.hyperlink &&
       !text.options.hyperlink._rId
     ) {
-      if (typeof text.options.hyperlink !== 'object')
+      if (typeof text.options.hyperlink !== 'object') {
         console.log(
           "ERROR: text `hyperlink` option should be an object. Ex: `hyperlink: {url:'https://github.com'}` ",
         );
-      else if (!text.options.hyperlink.url && !text.options.hyperlink.slide)
+      } else if (!text.options.hyperlink.url && !text.options.hyperlink.slide) {
         console.log("ERROR: 'hyperlink requires either: `url` or `slide`'");
-      else {
+      } else {
         const relId = getNewRelId(target);
 
         target._rels.push({

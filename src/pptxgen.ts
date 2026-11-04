@@ -75,9 +75,9 @@ import {
   SHAPE_TYPE,
   SchemeColor,
   ShapeType,
-  WRITE_OUTPUT_TYPE,
+  type WRITE_OUTPUT_TYPE,
 } from './core-enums';
-import {
+import type {
   AddSlideProps,
   IPresentationProps,
   PresLayout,
@@ -249,7 +249,7 @@ export default class PptxGenJS implements IPresentationProps {
     return this._slideLayouts;
   }
 
-  private LAYOUTS: { [key: string]: PresLayout };
+  private LAYOUTS: Record<string, PresLayout>;
 
   // Exposed class props
   private readonly _alignH = AlignH;
@@ -426,11 +426,11 @@ export default class PptxGenJS implements IPresentationProps {
    * @param {JSZip} zip - JSZip instance
    * @param {Promise<string>[]} chartPromises - promise array
    */
-  private readonly createChartMediaRels = (
+  private static createChartMediaRels(
     slide: PresSlide | SlideLayout,
     zip: JSZip,
     chartPromises: Array<Promise<string>>,
-  ): void => {
+  ): void {
     slide._relsChart.forEach((rel) => chartPromises.push(genCharts.createExcelWorksheet(rel, zip)));
     slide._relsMedia.forEach((rel) => {
       if (rel.type !== 'online' && rel.type !== 'hyperlink') {
@@ -438,15 +438,15 @@ export default class PptxGenJS implements IPresentationProps {
         let data: string = rel.data && typeof rel.data === 'string' ? rel.data : '';
 
         // B: Users will undoubtedly pass various string formats, so correct prefixes as needed
-        if (!data.includes(',') && !data.includes(';')) data = 'image/png;base64,' + data;
-        else if (!data.includes(',')) data = 'image/png;base64,' + data;
-        else if (!data.includes(';')) data = 'image/png;' + data;
+        if (!data.includes(',') && !data.includes(';')) data = `image/png;base64,${data}`;
+        else if (!data.includes(',')) data = `image/png;base64,${data}`;
+        else if (!data.includes(';')) data = `image/png;${data}`;
 
         // C: Add media
         zip.file(rel.Target.replace('..', 'ppt'), data.split(',').pop(), { base64: true });
       }
     });
-  };
+  }
 
   /**
    * Create and export the .pptx file
@@ -454,10 +454,7 @@ export default class PptxGenJS implements IPresentationProps {
    * @param {Blob} blobContent - Blob content
    * @return {Promise<string>} Promise with file name
    */
-  private readonly writeFileToBrowser = async (
-    exportName: string,
-    blobContent: Blob,
-  ): Promise<string> => {
+  private static async writeFileToBrowser(exportName: string, blobContent: Blob): Promise<string> {
     // STEP 1: Create element
     const eleLink = document.createElement('a');
     eleLink.setAttribute('style', 'display:none;');
@@ -485,7 +482,7 @@ export default class PptxGenJS implements IPresentationProps {
       // Done
       return await Promise.resolve(exportName);
     }
-  };
+  }
 
   /**
    * Create and export the .pptx file
@@ -579,12 +576,12 @@ export default class PptxGenJS implements IPresentationProps {
 
       // D: Create all Rels (images, media, chart data)
       this.slideLayouts.forEach((layout) => {
-        this.createChartMediaRels(layout, zip, arrChartPromises);
+        PptxGenJS.createChartMediaRels(layout, zip, arrChartPromises);
       });
       this.slides.forEach((slide) => {
-        this.createChartMediaRels(slide, zip, arrChartPromises);
+        PptxGenJS.createChartMediaRels(slide, zip, arrChartPromises);
       });
-      this.createChartMediaRels(this.masterSlide, zip, arrChartPromises);
+      PptxGenJS.createChartMediaRels(this.masterSlide, zip, arrChartPromises);
 
       // E: Wait for Promises (if any) then generate the PPTX file
       return await Promise.all(arrChartPromises).then(async () => {
@@ -655,10 +652,11 @@ export default class PptxGenJS implements IPresentationProps {
     const fs =
       typeof require !== 'undefined' && typeof window === 'undefined' ? require('fs') : null; // NodeJS
     // DEPRECATED: @deprecated v3.5.0 - fileName - [[remove in v4.0.0]]
-    if (typeof props === 'string')
+    if (typeof props === 'string') {
       console.log(
         'Warning: `writeFile(filename)` is deprecated - please use `WriteFileProps` argument (v3.5.0)',
       );
+    }
     const propsExpName =
       typeof props === 'object' && props?.fileName
         ? props.fileName
@@ -670,7 +668,7 @@ export default class PptxGenJS implements IPresentationProps {
     const fileName = propsExpName
       ? propsExpName.toString().toLowerCase().endsWith('.pptx')
         ? propsExpName
-        : propsExpName + '.pptx'
+        : `${propsExpName}.pptx`
       : 'Presentation.pptx';
 
     return await this.exportPresentation({
@@ -690,7 +688,7 @@ export default class PptxGenJS implements IPresentationProps {
         });
       } else {
         // Browser: Output blob as app/ms-pptx
-        return await this.writeFileToBrowser(fileName, content as Blob);
+        return await PptxGenJS.writeFileToBrowser(fileName, content as Blob);
       }
     });
   }
@@ -758,9 +756,9 @@ export default class PptxGenJS implements IPresentationProps {
     // B-2: Handle slides without a section when sections are already is use ("loose" slides arent allowed, they all need a section)
     if (options?.sectionTitle) {
       const sect = this.sections.filter((section) => section.title === options.sectionTitle)[0];
-      if (!sect)
+      if (!sect) {
         console.warn(`addSlide: unable to find section with title: "${options.sectionTitle}"`);
-      else sect._slides.push(newSlide);
+      } else sect._slides.push(newSlide);
     } else if (this.sections && this.sections.length > 0 && !options?.sectionTitle) {
       const lastSect = this._sections[this.sections.length - 1];
 
@@ -790,10 +788,11 @@ export default class PptxGenJS implements IPresentationProps {
     else if (!layout.name) console.warn('defineLayout requires `name`');
     else if (!layout.width) console.warn('defineLayout requires `width`');
     else if (!layout.height) console.warn('defineLayout requires `height`');
-    else if (typeof layout.height !== 'number')
+    else if (typeof layout.height !== 'number') {
       console.warn('defineLayout `height` should be a number (inches)');
-    else if (typeof layout.width !== 'number')
+    } else if (typeof layout.width !== 'number') {
       console.warn('defineLayout `width` should be a number (inches)');
+    }
 
     this.LAYOUTS[layout.name] = {
       name: layout.name,
@@ -809,10 +808,11 @@ export default class PptxGenJS implements IPresentationProps {
    * @param {SlideMasterProps} props - layout properties
    */
   defineSlideMaster(props: SlideMasterProps): void {
-    if (!props.title)
+    if (!props.title) {
       throw new Error(
         'defineSlideMaster() object argument requires a `title` value. (https://gitbrent.github.io/PptxGenJS/docs/masters.html)',
       );
+    }
 
     const newLayout: SlideLayout = {
       _margin: props.margin || DEF_SLIDE_MARGIN_IN,
@@ -839,8 +839,9 @@ export default class PptxGenJS implements IPresentationProps {
     if (props.background || props.bkgd) genObj.addBackgroundDefinition(props.background, newLayout);
 
     // STEP 4: Add slideNumber to master slide (if any)
-    if (newLayout._slideNumberProps && !this.masterSlide._slideNumberProps)
+    if (newLayout._slideNumberProps && !this.masterSlide._slideNumberProps) {
       this.masterSlide._slideNumberProps = newLayout._slideNumberProps;
+    }
   }
 
   // HTML-TO-SLIDES METHODS

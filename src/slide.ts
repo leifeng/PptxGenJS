@@ -2,8 +2,8 @@
  * PptxGenJS: Slide Class
  */
 
-import { CHART_NAME, SHAPE_NAME } from './core-enums';
-import {
+import type { CHART_NAME, SHAPE_NAME } from './core-enums';
+import type {
   AddSlideProps,
   BackgroundProps,
   HexColor,
@@ -90,8 +90,8 @@ export default class Slide {
   private _bkgd: string | BackgroundProps;
   public set bkgd(value: string | BackgroundProps) {
     this._bkgd = value;
-    if (!this._background || !this._background.color) {
-      if (!this._background) this._background = {};
+    if (!this._background?.color) {
+      this._background ||= {};
       if (typeof value === 'string') this._background.color = value;
     }
   }
@@ -181,7 +181,7 @@ export default class Slide {
    * @param {IChartOpts} options - chart options
    * @return {Slide} this Slide
    */
-  addChart(type: CHART_NAME | IChartMulti[], data: IOptsChartData[], options?: IChartOpts): Slide {
+  addChart(type: CHART_NAME | IChartMulti[], data: IOptsChartData[], options?: IChartOpts): this {
     // FUTURE: TODO-VERSION-4: Remove first arg - only take data and opts, with "type" required on opts
     // Set `_type` on IChartOptsLib as its what is used as object is passed around
     const optionsWithType: IChartOptsLib = options || {};
@@ -195,7 +195,7 @@ export default class Slide {
    * @param {ImageProps} options - image options
    * @return {Slide} this Slide
    */
-  addImage(options: ImageProps): Slide {
+  addImage(options: ImageProps): this {
     genObj.addImageDefinition(this, options);
     return this;
   }
@@ -205,7 +205,7 @@ export default class Slide {
    * @param {MediaProps} options - media options
    * @return {Slide} this Slide
    */
-  addMedia(options: MediaProps): Slide {
+  addMedia(options: MediaProps): this {
     genObj.addMediaDefinition(this, options);
     return this;
   }
@@ -216,7 +216,7 @@ export default class Slide {
    * @param {string} notes - notes to add to slide
    * @return {Slide} this Slide
    */
-  addNotes(notes: string): Slide {
+  addNotes(notes: string): this {
     genObj.addNotesDefinition(this, notes);
     return this;
   }
@@ -227,7 +227,7 @@ export default class Slide {
    * @param {ShapeProps} options - shape options
    * @return {Slide} this Slide
    */
-  addShape(shapeName: SHAPE_NAME, options?: ShapeProps): Slide {
+  addShape(shapeName: SHAPE_NAME, options?: ShapeProps): this {
     // NOTE: As of v3.1.0, <script> users are passing the old shape object from the shapes file (orig to the project)
     // But React/TypeScript users are passing the shapeName from an enum, which is a simple string, so lets cast
     // <script./> => `pptx.shapes.RECTANGLE` [string] "rect" ... shapeName['name'] = 'rect'
@@ -243,7 +243,7 @@ export default class Slide {
    * @param {TableProps} options - table options
    * @return {Slide} this Slide
    */
-  addTable(tableRows: TableRow[], options?: TableProps): Slide {
+  addTable(tableRows: TableRow[], options?: TableProps): this {
     // FUTURE: we pass `this` - we dont need to pass layouts - they can be read from this!
     this._newAutoPagedSlides = genObj.addTableDefinition(
       this,
@@ -263,7 +263,7 @@ export default class Slide {
    * @param {TextPropsOptions} options - text options
    * @return {Slide} this Slide
    */
-  addText(text: string | TextProps[], options?: TextPropsOptions): Slide {
+  addText(text: string | TextProps[], options?: TextPropsOptions): this {
     const textParam =
       typeof text === 'string' || typeof text === 'number' ? [{ text, options }] : text;
     genObj.addTextDefinition(this, textParam, options, false);

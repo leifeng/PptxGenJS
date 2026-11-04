@@ -3,7 +3,7 @@
  */
 
 import { IMG_BROKEN } from './core-enums';
-import { PresSlide, SlideLayout, ISlideRelMedia } from './core-interfaces';
+import type { PresSlide, SlideLayout, ISlideRelMedia } from './core-interfaces';
 
 /**
  * Encode Image/Audio/Video into base64
@@ -41,7 +41,7 @@ export function encodeSlideMediaRels(layout: PresSlide | SlideLayout): Array<Pro
     .forEach((rel) => {
       imageProms.push(
         new Promise((resolve, reject) => {
-          if (fs && rel.path.indexOf('http') !== 0) {
+          if (fs && !rel.path.startsWith('http')) {
             // DESIGN: Node local-file encoding is syncronous, so we can load all images here, then call export with a callback (if any)
             try {
               const bitmap = fs.readFileSync(rel.path);
@@ -57,7 +57,7 @@ export function encodeSlideMediaRels(layout: PresSlide | SlideLayout): Array<Pro
                 .forEach((dupe) => (dupe.data = rel.data));
               reject(new Error(`ERROR: Unable to read media: "${rel.path}"\n${String(ex)}`));
             }
-          } else if (fs && https && rel.path.indexOf('http') === 0) {
+          } else if (fs && https && rel.path.startsWith('http')) {
             https.get(rel.path, (res) => {
               let rawData = '';
               res.setEncoding('binary'); // IMPORTANT: Only binary encoding works
@@ -69,7 +69,7 @@ export function encodeSlideMediaRels(layout: PresSlide | SlideLayout): Array<Pro
                   .forEach((dupe) => (dupe.data = rel.data));
                 resolve('done');
               });
-              res.on('error', (_ex) => {
+              res.on('error', () => {
                 rel.data = IMG_BROKEN;
                 candidateRels
                   .filter((dupe) => dupe.isDuplicate && dupe.path === rel.path)
@@ -102,7 +102,7 @@ export function encodeSlideMediaRels(layout: PresSlide | SlideLayout): Array<Pro
               };
               reader.readAsDataURL(xhr.response);
             };
-            xhr.onerror = (ex) => {
+            xhr.onerror = () => {
               rel.data = IMG_BROKEN;
               candidateRels
                 .filter((dupe) => dupe.isDuplicate && dupe.path === rel.path)
@@ -163,11 +163,11 @@ async function createSvgPngPreview(rel: ISlideRelMedia): Promise<string> {
         rel.data = canvas.toDataURL(rel.type, 1);
         resolve('done');
       } catch (ex) {
-        image.onerror(ex);
+        image.onerror(String(ex));
       }
       canvas = null;
     };
-    image.onerror = (ex) => {
+    image.onerror = () => {
       rel.data = IMG_BROKEN;
       reject(new Error(`ERROR! Unable to load image (image.onerror): ${rel.path}`));
     };
@@ -175,41 +175,4 @@ async function createSvgPngPreview(rel: ISlideRelMedia): Promise<string> {
     // C: Load image
     image.src = typeof rel.data === 'string' ? rel.data : IMG_BROKEN;
   });
-}
-
-/**
- * FIXME: TODO: currently unused
- * TODO: Should return a Promise
- */
-function getSizeFromImage(inImgUrl: string): { width: number; height: number } {
-  const sizeOf = typeof require !== 'undefined' ? require('sizeof') : null; // NodeJS
-
-  if (sizeOf) {
-    try {
-      const dimensions = sizeOf(inImgUrl);
-      return { width: dimensions.width, height: dimensions.height };
-    } catch (ex) {
-      console.error('ERROR: sizeOf: Unable to load image: ' + inImgUrl);
-      return { width: 0, height: 0 };
-    }
-  } else if (Image && typeof Image === 'function') {
-    // A: Create
-    const image = new Image();
-
-    // B: Set onload event
-    image.onload = () => {
-      // FIRST: Check for any errors: This is the best method (try/catch wont work, etc.)
-      if (image.width + image.height === 0) {
-        return { width: 0, height: 0 };
-      }
-      const obj = { width: image.width, height: image.height };
-      return obj;
-    };
-    image.onerror = () => {
-      console.error(`ERROR: image.onload: Unable to load image: ${inImgUrl}`);
-    };
-
-    // C: Load image
-    image.src = inImgUrl;
-  }
 }

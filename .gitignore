@@ -10,6 +10,10 @@ npm-debug.log
 src/bld
 demo
 
+### Local artifacts
+*.stackdump
+gui-sock-*
+
 ### docusaurus
 .docusaurus
 build

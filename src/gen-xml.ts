@@ -16,7 +16,7 @@ import {
   SLDNUMFLDID,
   SLIDE_OBJECT_TYPES,
 } from './core-enums';
-import {
+import type {
   IPresentationProps,
   ISlideObject,
   ISlideRel,
@@ -93,9 +93,9 @@ const ImageSizingXml = {
  * @return {string} XML string with <p:cSld> as the root
  */
 function slideObjectToXml(slide: PresSlide | SlideLayout): string {
-  let strSlideXml: string = '<p:cSld';
-  if (slide._name) strSlideXml += ' name="' + slide._name + '"';
-  if ((slide as PresSlide).id) strSlideXml += ' id="' + encodeXmlEntities((slide as PresSlide).id) + '"';
+  let strSlideXml = '<p:cSld';
+  if (slide._name) strSlideXml += ` name="${slide._name}"`;
+  if ((slide as PresSlide).id) strSlideXml += ` id="${encodeXmlEntities((slide as PresSlide).id)}"`;
   strSlideXml += '>';
   let intTableNum = 1;
 
@@ -132,8 +132,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
     const rounding = slideItemObj.options?.rounding;
 
     if (
-      (slide as PresSlide)._slideLayout !== undefined &&
-      (slide as PresSlide)._slideLayout._slideObjects !== undefined &&
+      (slide as PresSlide)._slideLayout?._slideObjects !== undefined &&
       slideItemObj.options &&
       slideItemObj.options.placeholder
     ) {
@@ -145,14 +144,18 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
     // A: Set option vars
     slideItemObj.options = slideItemObj.options || {};
 
-    if (typeof slideItemObj.options.x !== 'undefined')
+    if (typeof slideItemObj.options.x !== 'undefined') {
       x = getSmartParseNumber(slideItemObj.options.x, 'X', slide._presLayout);
-    if (typeof slideItemObj.options.y !== 'undefined')
+    }
+    if (typeof slideItemObj.options.y !== 'undefined') {
       y = getSmartParseNumber(slideItemObj.options.y, 'Y', slide._presLayout);
-    if (typeof slideItemObj.options.w !== 'undefined')
+    }
+    if (typeof slideItemObj.options.w !== 'undefined') {
       cx = getSmartParseNumber(slideItemObj.options.w, 'X', slide._presLayout);
-    if (typeof slideItemObj.options.h !== 'undefined')
+    }
+    if (typeof slideItemObj.options.h !== 'undefined') {
       cy = getSmartParseNumber(slideItemObj.options.h, 'Y', slide._presLayout);
+    }
 
     // Set w/h now that smart parse is done
     let imgWidth = cx;
@@ -160,20 +163,25 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
 
     // If using a placeholder then inherit it's position
     if (placeholderObj) {
-      if (placeholderObj.options.x || placeholderObj.options.x === 0)
+      if (placeholderObj.options.x || placeholderObj.options.x === 0) {
         x = getSmartParseNumber(placeholderObj.options.x, 'X', slide._presLayout);
-      if (placeholderObj.options.y || placeholderObj.options.y === 0)
+      }
+      if (placeholderObj.options.y || placeholderObj.options.y === 0) {
         y = getSmartParseNumber(placeholderObj.options.y, 'Y', slide._presLayout);
-      if (placeholderObj.options.w || placeholderObj.options.w === 0)
+      }
+      if (placeholderObj.options.w || placeholderObj.options.w === 0) {
         cx = getSmartParseNumber(placeholderObj.options.w, 'X', slide._presLayout);
-      if (placeholderObj.options.h || placeholderObj.options.h === 0)
+      }
+      if (placeholderObj.options.h || placeholderObj.options.h === 0) {
         cy = getSmartParseNumber(placeholderObj.options.h, 'Y', slide._presLayout);
+      }
     }
     //
     if (slideItemObj.options.flipH) locationAttr += ' flipH="1"';
     if (slideItemObj.options.flipV) locationAttr += ' flipV="1"';
-    if (slideItemObj.options.rotate)
+    if (slideItemObj.options.rotate) {
       locationAttr += ` rot="${convertRotationDegrees(slideItemObj.options.rotate)}"`;
+    }
 
     // B: Add OBJECT to the current Slide
     switch (slideItemObj._type) {
@@ -216,7 +224,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
           strXml += '<a:tblGrid>';
           for (let col = 0; col < intColCnt; col++) {
             let w = inch2Emu(objTabOpts.colW[col]);
-            if (w == null || isNaN(w)) {
+            if (w === null || w === undefined || isNaN(w)) {
               w =
                 (typeof slideItemObj.options.w === 'number' ? slideItemObj.options.w : 1) /
                 intColCnt;
@@ -226,10 +234,11 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
           strXml += '</a:tblGrid>';
         } else {
           intColW = objTabOpts.colW ? objTabOpts.colW : EMU;
-          if (slideItemObj.options.w && !objTabOpts.colW)
+          if (slideItemObj.options.w && !objTabOpts.colW) {
             intColW = Math.round(
               (typeof slideItemObj.options.w === 'number' ? slideItemObj.options.w : 1) / intColCnt,
             );
+          }
           strXml += '<a:tblGrid>';
           for (let colw = 0; colw < intColCnt; colw++) {
             strXml += `<a:gridCol w="${intColW}"/>`;
@@ -257,13 +266,14 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
             const colspan = cell.options?.colspan;
             const rowspan = cell.options?.rowspan;
             if (colspan && colspan > 1) {
-              const vMergeCells = new Array(colspan - 1).fill(undefined).map((_) => {
-                return {
-                  _type: SLIDE_OBJECT_TYPES.tablecell,
-                  options: { rowspan },
-                  _hmerge: true,
-                } as const;
-              });
+              const vMergeCells = new Array(colspan - 1).fill(undefined).map(
+                (_) =>
+                  ({
+                    _type: SLIDE_OBJECT_TYPES.tablecell,
+                    options: { rowspan },
+                    _hmerge: true,
+                  }) as const,
+              );
               cells.splice(cIdx + 1, 0, ...vMergeCells);
               cIdx += colspan;
             } else {
@@ -278,7 +288,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
           cells.forEach((cell, cIdx) => {
             const rowspan = cell._rowContinue || cell.options?.rowspan;
             const colspan = cell.options?.colspan;
-            const _hmerge = cell._hmerge;
+            const { _hmerge } = cell;
             if (rowspan && rowspan > 1) {
               const hMergeCell = {
                 _type: SLIDE_OBJECT_TYPES.tablecell,
@@ -296,11 +306,11 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         arrTabRows.forEach((cells, rIdx) => {
           // A: Table Height provided without rowH? Then distribute rows
           let intRowH = 0; // IMPORTANT: Default must be zero for auto-sizing to work
-          if (Array.isArray(objTabOpts.rowH) && objTabOpts.rowH[rIdx])
+          if (Array.isArray(objTabOpts.rowH) && objTabOpts.rowH[rIdx]) {
             intRowH = inch2Emu(Number(objTabOpts.rowH[rIdx]));
-          else if (objTabOpts.rowH && !isNaN(Number(objTabOpts.rowH)))
+          } else if (objTabOpts.rowH && !isNaN(Number(objTabOpts.rowH))) {
             intRowH = inch2Emu(Number(objTabOpts.rowH));
-          else if (slideItemObj.options.cy || slideItemObj.options.h) {
+          } else if (slideItemObj.options.cy || slideItemObj.options.h) {
             intRowH = Math.round(
               (slideItemObj.options.h
                 ? inch2Emu(slideItemObj.options.h)
@@ -328,7 +338,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
               .filter(([_k, v]) => !!v)
               .map(([k, v]) => `${String(k)}="${String(v)}"`)
               .join(' ');
-            if (cellSpanAttrStr) cellSpanAttrStr = ' ' + cellSpanAttrStr;
+            cellSpanAttrStr &&= ` ${cellSpanAttrStr}`;
 
             // 1: COLSPAN/ROWSPAN: Add dummy cells for any active colspan/rowspan
             if (cell._hmerge || cell._vmerge) {
@@ -355,8 +365,9 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
               'underline',
               'valign',
             ].forEach((name) => {
-              if (objTabOpts[name] && !cellOpts[name] && cellOpts[name] !== 0)
+              if (objTabOpts[name] && !cellOpts[name] && cellOpts[name] !== 0) {
                 cellOpts[name] = objTabOpts[name];
+              }
             });
 
             const cellValign = cellOpts.valign
@@ -377,8 +388,9 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
 
             let cellMargin =
               cellOpts.margin === 0 || cellOpts.margin ? cellOpts.margin : DEF_CELL_MARGIN_IN;
-            if (!Array.isArray(cellMargin) && typeof cellMargin === 'number')
+            if (!Array.isArray(cellMargin) && typeof cellMargin === 'number') {
               cellMargin = [cellMargin, cellMargin, cellMargin, cellMargin];
+            }
             /** FUTURE: DEPRECATED:
              * - Backwards-Compat: Oops! Discovered we were still using points for cell margin before v3.8.0 (UGH!)
              * - We cant introduce a breaking change before v4.0, so...
@@ -483,7 +495,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         }
         // </Hyperlink>
         strSlideXml += '</p:cNvPr>';
-        strSlideXml += '<p:cNvSpPr' + (slideItemObj.options?.isTextBox ? ' txBox="1"/>' : '/>');
+        strSlideXml += `<p:cNvSpPr${slideItemObj.options?.isTextBox ? ' txBox="1"/>' : '/>'}`;
         strSlideXml += `<p:nvPr>${slideItemObj._type === 'placeholder' ? genXmlPlaceholder(slideItemObj) : genXmlPlaceholder(placeholderObj)}</p:nvPr>`;
         strSlideXml += '</p:nvSpPr><p:spPr>';
         strSlideXml += `<a:xfrm${locationAttr}>`;
@@ -549,7 +561,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
           strSlideXml += '</a:pathLst>';
           strSlideXml += '</a:custGeom>';
         } else {
-          strSlideXml += '<a:prstGeom prst="' + slideItemObj.shape + '"><a:avLst>';
+          strSlideXml += `<a:prstGeom prst="${slideItemObj.shape}"><a:avLst>`;
           if (slideItemObj.options.rectRadius) {
             strSlideXml += `<a:gd name="adj" fmla="val ${Math.round((slideItemObj.options.rectRadius * EMU * 100000) / Math.min(cx, cy))}"/>`;
           } else if (slideItemObj.options.angleRange) {
@@ -596,14 +608,18 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
           strSlideXml += slideItemObj.options.line.width
             ? `<a:ln w="${valToPts(slideItemObj.options.line.width)}">`
             : '<a:ln>';
-          if (slideItemObj.options.line.color)
+          if (slideItemObj.options.line.color) {
             strSlideXml += genXmlColorSelection(slideItemObj.options.line);
-          if (slideItemObj.options.line.dashType)
+          }
+          if (slideItemObj.options.line.dashType) {
             strSlideXml += `<a:prstDash val="${slideItemObj.options.line.dashType}"/>`;
-          if (slideItemObj.options.line.beginArrowType)
+          }
+          if (slideItemObj.options.line.beginArrowType) {
             strSlideXml += `<a:headEnd type="${slideItemObj.options.line.beginArrowType}"/>`;
-          if (slideItemObj.options.line.endArrowType)
+          }
+          if (slideItemObj.options.line.endArrowType) {
             strSlideXml += `<a:tailEnd type="${slideItemObj.options.line.endArrowType}"/>`;
+          }
           // FUTURE: `endArrowSize` < a: headEnd type = "arrow" w = "lg" len = "lg" /> 'sm' | 'med' | 'lg'(values are 1 - 9, making a 3x3 grid of w / len possibilities)
           strSlideXml += '</a:ln>';
         }
@@ -672,7 +688,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         }
         strSlideXml += '    </p:cNvPr>';
         strSlideXml += '    <p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>';
-        strSlideXml += '    <p:nvPr>' + genXmlPlaceholder(placeholderObj) + '</p:nvPr>';
+        strSlideXml += `    <p:nvPr>${genXmlPlaceholder(placeholderObj)}</p:nvPr>`;
         strSlideXml += '  </p:nvPicPr>';
         strSlideXml += '<p:blipFill>';
         // NOTE: This works for both cases: either `path` or `data` contains the SVG
@@ -715,7 +731,7 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
         }
         strSlideXml += '</p:blipFill>';
         strSlideXml += '<p:spPr>';
-        strSlideXml += ' <a:xfrm' + locationAttr + '>';
+        strSlideXml += ` <a:xfrm${locationAttr}>`;
         strSlideXml += `  <a:off x="${x}" y="${y}"/>`;
         strSlideXml += `  <a:ext cx="${imgWidth}" cy="${imgHeight}"/>`;
         strSlideXml += ' </a:xfrm>';
@@ -880,8 +896,9 @@ function slideObjectToXml(slide: PresSlide | SlideLayout): string {
       slide._slideNumberProps.color
     ) {
       strSlideXml += `<a:defRPr sz="${Math.round((slide._slideNumberProps.fontSize || 12) * 100)}">`;
-      if (slide._slideNumberProps.color)
+      if (slide._slideNumberProps.color) {
         strSlideXml += genXmlColorSelection(slide._slideNumberProps.color);
+      }
       if (slide._slideNumberProps.fontFaceEn || slide._slideNumberProps.fontFace) {
         const latinFace = slide._slideNumberProps.fontFaceEn || slide._slideNumberProps.fontFace;
         strSlideXml += `<a:latin typeface="${latinFace}"/>`;
@@ -923,10 +940,9 @@ function slideObjectRelationsToXml(
   defaultRels: Array<{ target: string; type: string }>,
 ): string {
   let lastRid = 0; // stores maximum rId used for dynamic relations
-  let strXml =
-    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
-    CRLF +
-    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
+  let strXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${
+    CRLF
+  }<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`;
 
   // STEP 1: Add all rels for this Slide
   slide._rels.forEach((rel: ISlideRel) => {
@@ -949,62 +965,53 @@ function slideObjectRelationsToXml(
     const relRid = rel.rId.toString();
     lastRid = Math.max(lastRid, rel.rId);
     if (rel.type.toLowerCase().includes('image')) {
-      strXml +=
-        '<Relationship Id="rId' +
-        relRid +
-        '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' +
-        rel.Target +
-        '"/>';
+      strXml += `<Relationship Id="rId${
+        relRid
+      }" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${
+        rel.Target
+      }"/>`;
     } else if (rel.type.toLowerCase().includes('audio')) {
       // As media has *TWO* rel entries per item, check for first one, if found add second rel with alt style
-      if (strXml.includes(' Target="' + rel.Target + '"')) {
-        strXml +=
-          '<Relationship Id="rId' +
-          relRid +
-          '" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="' +
-          rel.Target +
-          '"/>';
+      if (strXml.includes(` Target="${rel.Target}"`)) {
+        strXml += `<Relationship Id="rId${
+          relRid
+        }" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="${
+          rel.Target
+        }"/>`;
       } else {
-        strXml +=
-          '<Relationship Id="rId' +
-          relRid +
-          '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio" Target="' +
-          rel.Target +
-          '"/>';
+        strXml += `<Relationship Id="rId${
+          relRid
+        }" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/audio" Target="${
+          rel.Target
+        }"/>`;
       }
     } else if (rel.type.toLowerCase().includes('video')) {
       // As media has *TWO* rel entries per item, check for first one, if found add second rel with alt style
-      if (strXml.includes(' Target="' + rel.Target + '"')) {
-        strXml +=
-          '<Relationship Id="rId' +
-          relRid +
-          '" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="' +
-          rel.Target +
-          '"/>';
+      if (strXml.includes(` Target="${rel.Target}"`)) {
+        strXml += `<Relationship Id="rId${
+          relRid
+        }" Type="http://schemas.microsoft.com/office/2007/relationships/media" Target="${
+          rel.Target
+        }"/>`;
       } else {
-        strXml +=
-          '<Relationship Id="rId' +
-          relRid +
-          '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/video" Target="' +
-          rel.Target +
-          '"/>';
+        strXml += `<Relationship Id="rId${
+          relRid
+        }" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/video" Target="${
+          rel.Target
+        }"/>`;
       }
     } else if (rel.type.toLowerCase().includes('online')) {
       // As media has *TWO* rel entries per item, check for first one, if found add second rel with alt style
-      if (strXml.includes(' Target="' + rel.Target + '"')) {
-        strXml +=
-          '<Relationship Id="rId' +
-          relRid +
-          '" Type="http://schemas.microsoft.com/office/2007/relationships/image" Target="' +
-          rel.Target +
-          '"/>';
+      if (strXml.includes(` Target="${rel.Target}"`)) {
+        strXml += `<Relationship Id="rId${
+          relRid
+        }" Type="http://schemas.microsoft.com/office/2007/relationships/image" Target="${
+          rel.Target
+        }"/>`;
       } else {
-        strXml +=
-          '<Relationship Id="rId' +
-          relRid +
-          '" Target="' +
-          rel.Target +
-          '" TargetMode="External" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/video"/>';
+        strXml += `<Relationship Id="rId${relRid}" Target="${
+          rel.Target
+        }" TargetMode="External" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/video"/>`;
       }
     }
   });
@@ -1119,7 +1126,7 @@ function genXmlParagraphProperties(textObj: ISlideObject | TextProps, isDefault:
             ? bulletMarL + bulletMarL * textObj.options.indentLevel
             : bulletMarL
         }" indent="-${bulletMarL}"`;
-        strXmlBullet = '<a:buSzPct val="100000"/><a:buChar char="' + bulletCode + '"/>';
+        strXmlBullet = `<a:buSzPct val="100000"/><a:buChar char="${bulletCode}"/>`;
       } else if (textObj.options.bullet.code) {
         // @deprecated `bullet.code` v3.3.0
         let bulletCode = `&#x${textObj.options.bullet.code};`;
@@ -1135,7 +1142,7 @@ function genXmlParagraphProperties(textObj: ISlideObject | TextProps, isDefault:
             ? bulletMarL + bulletMarL * textObj.options.indentLevel
             : bulletMarL
         }" indent="-${bulletMarL}"`;
-        strXmlBullet = '<a:buSzPct val="100000"/><a:buChar char="' + bulletCode + '"/>';
+        strXmlBullet = `<a:buSzPct val="100000"/><a:buChar char="${bulletCode}"/>`;
       } else {
         paragraphPropXml += ` marL="${
           textObj.options.indentLevel && textObj.options.indentLevel > 0
@@ -1173,9 +1180,9 @@ function genXmlParagraphProperties(textObj: ISlideObject | TextProps, isDefault:
     }
     // B: Close Paragraph-Properties
     // IMPORTANT: strXmlLnSpc, strXmlParaSpc, and strXmlBullet require strict ordering - anything out of order is ignored. (PPT-Online, PPT for Mac)
-    paragraphPropXml += '>' + strXmlLnSpc + strXmlParaSpc + strXmlBullet + strXmlTabStops;
+    paragraphPropXml += `>${strXmlLnSpc}${strXmlParaSpc}${strXmlBullet}${strXmlTabStops}`;
     if (isDefault) paragraphPropXml += genXmlTextRunProperties(textObj.options, true);
-    paragraphPropXml += '</' + tag + '>';
+    paragraphPropXml += `</${tag}>`;
   }
 
   return paragraphPropXml;
@@ -1195,13 +1202,9 @@ function genXmlTextRunProperties(
   const runPropsTag = isDefault ? 'a:defRPr' : 'a:rPr';
 
   // BEGIN runProperties (ex: `<a:rPr lang="zh-CN" altLang="en-US" sz="1600" b="1" dirty="0">`)
-  runProps +=
-    '<' +
-    runPropsTag +
-    ' lang="' +
-    (opts.lang ? opts.lang : 'zh-CN') +
-    '"' +
-    (opts.lang ? ' altLang="en-US"' : ' altLang="en-US"');
+  runProps += `<${runPropsTag} lang="${opts.lang ? opts.lang : 'zh-CN'}"${
+    opts.lang ? ' altLang="en-US"' : ' altLang="en-US"'
+  }`;
   runProps += opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : ''; // NOTE: Use round so sizes like '7.5' wont cause corrupt presentations
   runProps += opts?.bold ? ` b="${opts.bold ? '1' : '0'}"` : '';
   runProps += opts?.italic ? ` i="${opts.italic ? '1' : '0'}"` : '';
@@ -1237,14 +1240,18 @@ function genXmlTextRunProperties(
     if (opts.outline && typeof opts.outline === 'object') {
       runProps += `<a:ln w="${valToPts(opts.outline.size || 0.75)}">${genXmlColorSelection(opts.outline.color || 'FFFFFF')}</a:ln>`;
     }
-    if (opts.color)
+    if (opts.color) {
       runProps += genXmlColorSelection({ color: opts.color, transparency: opts.transparency });
-    if (opts.highlight)
+    }
+    if (opts.highlight) {
       runProps += `<a:highlight>${createColorElement(opts.highlight)}</a:highlight>`;
-    if (typeof opts.underline === 'object' && opts.underline.color)
+    }
+    if (typeof opts.underline === 'object' && opts.underline.color) {
       runProps += `<a:uFill>${genXmlColorSelection(opts.underline.color)}</a:uFill>`;
-    if (opts.glow)
+    }
+    if (opts.glow) {
       runProps += `<a:effectLst>${createGlowElement(opts.glow, DEF_TEXT_GLOW)}</a:effectLst>`;
+    }
     // 西文字体（Latin）与东亚/复杂脚本分离配置
     if (opts.fontFaceEn || opts.fontFace) {
       const latinFace = opts.fontFaceEn || opts.fontFace;
@@ -1257,13 +1264,13 @@ function genXmlTextRunProperties(
 
   // Hyperlink support
   if (opts.hyperlink) {
-    if (typeof opts.hyperlink !== 'object')
+    if (typeof opts.hyperlink !== 'object') {
       throw new Error(
         "ERROR: text `hyperlink` option should be an object. Ex: `hyperlink:{url:'https://github.com'}` ",
       );
-    else if (!opts.hyperlink.url && !opts.hyperlink.slide)
+    } else if (!opts.hyperlink.url && !opts.hyperlink.slide) {
       throw new Error("ERROR: 'hyperlink requires either `url` or `slide`'");
-    else if (opts.hyperlink.url) {
+    } else if (opts.hyperlink.url) {
       // runProps += '<a:uFill>'+ genXmlColorSelection('0000FF') +'</a:uFill>'; // Breaks PPT2010! (Issue#74)
       runProps += `<a:hlinkClick r:id="rId${opts.hyperlink._rId}" invalidUrl="" action="" tgtFrame="" tooltip="${
         opts.hyperlink.tooltip ? encodeXmlEntities(opts.hyperlink.tooltip) : ''
@@ -1349,23 +1356,29 @@ function genXmlBodyProperties(slideObject: ISlideObject | TableCell): string {
     bodyProperties += slideObject.options._bodyProp.wrap ? ' wrap="square"' : ' wrap="none"';
 
     // B: Textbox margins [padding]
-    if (slideObject.options._bodyProp.lIns || slideObject.options._bodyProp.lIns === 0)
+    if (slideObject.options._bodyProp.lIns || slideObject.options._bodyProp.lIns === 0) {
       bodyProperties += ` lIns="${slideObject.options._bodyProp.lIns}"`;
-    if (slideObject.options._bodyProp.tIns || slideObject.options._bodyProp.tIns === 0)
+    }
+    if (slideObject.options._bodyProp.tIns || slideObject.options._bodyProp.tIns === 0) {
       bodyProperties += ` tIns="${slideObject.options._bodyProp.tIns}"`;
-    if (slideObject.options._bodyProp.rIns || slideObject.options._bodyProp.rIns === 0)
+    }
+    if (slideObject.options._bodyProp.rIns || slideObject.options._bodyProp.rIns === 0) {
       bodyProperties += ` rIns="${slideObject.options._bodyProp.rIns}"`;
-    if (slideObject.options._bodyProp.bIns || slideObject.options._bodyProp.bIns === 0)
+    }
+    if (slideObject.options._bodyProp.bIns || slideObject.options._bodyProp.bIns === 0) {
       bodyProperties += ` bIns="${slideObject.options._bodyProp.bIns}"`;
+    }
 
     // C: Add rtl after margins
     bodyProperties += ' rtlCol="0"';
 
     // D: Add anchorPoints
-    if (slideObject.options._bodyProp.anchor)
-      bodyProperties += ' anchor="' + slideObject.options._bodyProp.anchor + '"'; // VALS: [t,ctr,b]
-    if (slideObject.options._bodyProp.vert)
-      bodyProperties += ' vert="' + slideObject.options._bodyProp.vert + '"'; // VALS: [eaVert,horz,mongolianVert,vert,vert270,wordArtVert,wordArtVertRtl]
+    if (slideObject.options._bodyProp.anchor) {
+      bodyProperties += ` anchor="${slideObject.options._bodyProp.anchor}"`;
+    } // VALS: [t,ctr,b]
+    if (slideObject.options._bodyProp.vert) {
+      bodyProperties += ` vert="${slideObject.options._bodyProp.vert}"`;
+    } // VALS: [eaVert,horz,mongolianVert,vert,vert270,wordArtVert,wordArtVertRtl]
 
     // E: Close <a:bodyPr element
     bodyProperties += '>';
@@ -1436,8 +1449,9 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
     opts &&
     slideObj._type !== SLIDE_OBJECT_TYPES.tablecell &&
     (typeof slideObj.text === 'undefined' || slideObj.text === null)
-  )
+  ) {
     return '';
+  }
 
   // STEP 1: Start textBody
   let strSlideXml = slideObj._type === SLIDE_OBJECT_TYPES.tablecell ? '<a:txBody>' : '<p:txBody>';
@@ -1450,11 +1464,11 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
     // B: 'lstStyle'
     // NOTE: shape type 'LINE' has different text align needs (a lstStyle.lvl1pPr between bodyPr and p)
     // FIXME: LINE horiz-align doesnt work (text is always to the left inside line) (FYI: the PPT code diff is substantial!)
-    if (opts.h === 0 && opts.line && opts.align)
+    if (opts.h === 0 && opts.line && opts.align) {
       strSlideXml += '<a:lstStyle><a:lvl1pPr algn="l"/></a:lstStyle>';
-    else if (slideObj._type === 'placeholder')
+    } else if (slideObj._type === 'placeholder') {
       strSlideXml += `<a:lstStyle>${genXmlParagraphProperties(slideObj, true)}</a:lstStyle>`;
-    else strSlideXml += '<a:lstStyle/>';
+    } else strSlideXml += '<a:lstStyle/>';
   }
 
   /* STEP 3: Modify slideObj.text to array
@@ -1488,12 +1502,13 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
   }
   // STEP 4: Iterate over text objects, set text/options, break into pieces if '\n'/breakLine found
   tmpTextObjects.forEach((itext, idx) => {
-    if (!itext.text) itext.text = '';
+    itext.text ||= '';
 
     // A: Set options
     itext.options = itext.options || opts || {};
-    if (idx === 0 && itext.options && !itext.options.bullet && opts.bullet)
+    if (idx === 0 && itext.options && !itext.options.bullet && opts.bullet) {
       itext.options.bullet = opts.bullet;
+    }
 
     // B: Cast to text-object and fix line-breaks (if needed)
     if (typeof itext.text === 'string' || typeof itext.text === 'number') {
@@ -1503,7 +1518,7 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
 
     // C: If text string has line-breaks, then create a separate text-object for each (much easier than dealing with split inside a loop below)
     // NOTE: Filter for trailing lineBreak prevents the creation of an empty textObj as the last item
-    if (itext.text.includes(CRLF) && itext.text.match(/\n$/g) === null) {
+    if (itext.text.includes(CRLF) && !itext.text.endsWith('\n')) {
       itext.text.split(CRLF).forEach((line) => {
         itext.options.breakLine = true;
         arrTextObjects.push({ text: line, options: itext.options });
@@ -1581,7 +1596,7 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
       // so the run building function cant just fallback to Slide.color, therefore, we need to do that here before passing options below.
       // FILTER RULE: Hyperlinks should not inherit `color` from main options (let PPT default to local color, eg: blue on MacOS)
       Object.entries(opts)
-        .filter(([key, val]) => !(textObj.options.hyperlink && key === 'color'))
+        .filter(([key, _val]) => !(textObj.options.hyperlink && key === 'color'))
         .forEach(([key, val]) => {
           // if (textObj.options.hyperlink && key === 'color') null
           // NOTE: This loop will pick up unecessary keys (`x`, etc.), but it doesnt hurt anything
@@ -1628,26 +1643,23 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
      */
     if (slideObj._type === SLIDE_OBJECT_TYPES.tablecell && (opts.fontSize || opts.fontFace)) {
       if (opts.fontFace) {
-        strSlideXml +=
-          `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US"` +
-          (opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : '') +
-          ' dirty="0">';
+        strSlideXml += `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US"${
+          opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : ''
+        } dirty="0">`;
         strSlideXml += `<a:latin typeface="${opts?.fontFaceEn || opts.fontFace}" charset="0"/>`;
         strSlideXml += `<a:ea typeface="${opts.fontFace}" charset="0"/>`;
         strSlideXml += `<a:cs typeface="${opts.fontFace}" charset="0"/>`;
         strSlideXml += '</a:endParaRPr>';
       } else {
-        strSlideXml +=
-          `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US"` +
-          (opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : '') +
-          ' dirty="0"/>';
+        strSlideXml += `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US"${
+          opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : ''
+        } dirty="0"/>`;
       }
     } else if (reqsClosingFontSize) {
       // Empty [lineBreak] lines should not contain runProp, however, they need to specify fontSize in `endParaRPr`
-      strSlideXml +=
-        `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US"` +
-        (opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : '') +
-        ' dirty="0"/>';
+      strSlideXml += `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US"${
+        opts.fontSize ? ` sz="${Math.round(opts.fontSize * 100)}"` : ''
+      } dirty="0"/>`;
     } else {
       strSlideXml += `<a:endParaRPr lang="${opts.lang || 'zh-CN'}" altLang="en-US" dirty="0"/>`; // Added 20180101 to address PPT-2007 issues
     }
@@ -1658,7 +1670,6 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
 
   // STEP 7: Close the textBody
   strSlideXml += slideObj._type === SLIDE_OBJECT_TYPES.tablecell ? '</a:txBody>' : '</p:txBody>';
-  console.log('genXmlTextBody:', strSlideXml);
   // LAST: Return XML
   return strSlideXml;
 }
@@ -1683,7 +1694,7 @@ export function genXmlPlaceholder(placeholderObj: ISlideObject): string {
       : '';
 
   return `<p:ph
-		${placeholderIdx ? ' idx="' + placeholderIdx.toString() + '"' : ''}
+		${placeholderIdx ? ` idx="${placeholderIdx.toString()}"` : ''}
 		${placeholderType && PLACEHOLDER_TYPES[placeholderType] ? ` type="${placeholderType}"` : ''}
 		${placeholderObj.text && placeholderObj.text.length > 0 ? ' hasCustomPrompt="1"' : ''}
 		/>`;
@@ -1703,7 +1714,7 @@ export function makeXmlContTypes(
   slideLayouts: SlideLayout[],
   masterSlide?: PresSlide,
 ): string {
-  let strXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + CRLF;
+  let strXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${CRLF}`;
   strXml += '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">';
   strXml += '<Default Extension="xml" ContentType="application/xml"/>';
   strXml +=
@@ -1726,7 +1737,7 @@ export function makeXmlContTypes(
         rel.extn !== 'm4v' &&
         !strXml.includes(rel.type)
       ) {
-        strXml += '<Default Extension="' + rel.extn + '" ContentType="' + rel.type + '"/>';
+        strXml += `<Default Extension="${rel.extn}" ContentType="${rel.type}"/>`;
       }
     });
   });
@@ -1763,10 +1774,9 @@ export function makeXmlContTypes(
   slideLayouts.forEach((layout, idx) => {
     strXml += `<Override PartName="/ppt/slideLayouts/slideLayout${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml"/>`;
     (layout._relsChart || []).forEach((rel) => {
-      strXml +=
-        ' <Override PartName="' +
-        rel.Target +
-        '" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
+      strXml += ` <Override PartName="${
+        rel.Target
+      }" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`;
     });
   });
 
@@ -1777,10 +1787,9 @@ export function makeXmlContTypes(
 
   // STEP 6: Add rels
   masterSlide._relsChart.forEach((rel) => {
-    strXml +=
-      ' <Override PartName="' +
-      rel.Target +
-      '" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
+    strXml += ` <Override PartName="${
+      rel.Target
+    }" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>`;
   });
   masterSlide._relsMedia.forEach((rel) => {
     if (
@@ -1790,7 +1799,7 @@ export function makeXmlContTypes(
       rel.extn !== 'm4v' &&
       !strXml.includes(rel.type)
     ) {
-      strXml += ' <Default Extension="' + rel.extn + '" ContentType="' + rel.type + '"/>';
+      strXml += ` <Default Extension="${rel.extn}" ContentType="${rel.type}"/>`;
     }
   });
 
@@ -1893,7 +1902,7 @@ export function makeXmlCore(
  */
 export function makeXmlPresentationRels(slides: PresSlide[]): string {
   let intRelNum = 1;
-  let strXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + CRLF;
+  let strXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${CRLF}`;
   strXml += '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">';
   strXml +=
     '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster" Target="slideMasters/slideMaster1.xml"/>';
@@ -1922,11 +1931,11 @@ export function makeXmlPresentationRels(slides: PresSlide[]): string {
 export function makeXmlSlide(slide: PresSlide): string {
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${CRLF}` +
-    '<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
-    'xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"' +
-    `${slide?.hidden ? ' show="0"' : ''}>` +
-    `${slideObjectToXml(slide)}` +
-    '<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>'
+    `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
+    `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"` +
+    `${slide?.hidden ? ' show="0"' : ''}>${slideObjectToXml(
+      slide,
+    )}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
   );
 }
 
@@ -1939,8 +1948,9 @@ export function getNotesFromSlide(slide: PresSlide): string {
   let notesText = '';
 
   slide._slideObjects.forEach((data) => {
-    if (data._type === SLIDE_OBJECT_TYPES.notes)
+    if (data._type === SLIDE_OBJECT_TYPES.notes) {
       notesText += data?.text && data.text[0] ? data.text[0].text : '';
+    }
   });
 
   return notesText.replace(/\r*\n/g, CRLF);
@@ -1988,13 +1998,13 @@ export function makeXmlMaster(slide: PresSlide, layouts: SlideLayout[]): string 
       `<p:sldLayoutId id="${LAYOUT_IDX_SERIES_BASE + idx}" r:id="rId${slide._rels.length + idx + 1}"/>`,
   );
 
-  let strXml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + CRLF;
+  let strXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${CRLF}`;
   strXml +=
     '<p:sldMaster xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">';
   strXml += slideObjectToXml(slide);
   strXml +=
     '<p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>';
-  strXml += '<p:sldLayoutIdLst>' + layoutDefs.join('') + '</p:sldLayoutIdLst>';
+  strXml += `<p:sldLayoutIdLst>${layoutDefs.join('')}</p:sldLayoutIdLst>`;
   strXml += '<p:hf sldNum="0" hdr="0" ftr="0" dt="0"/>';
   strXml +=
     '<p:txStyles>' +

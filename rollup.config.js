@@ -40,6 +40,11 @@ export default {
     commonjs(),
     typescript({
       typescript: require('typescript'),
+      // NOTE: rpt2 caches per-file diagnostics keyed by that file's OWN content hash.
+      // Changing a shared type (e.g. core-interfaces.ts) does NOT invalidate the cached
+      // diagnostics of files that depend on it, so the build replays stale type errors.
+      // `clean: true` disables the cache entirely, keeping the build's typecheck honest.
+      clean: true,
     }),
   ],
 };

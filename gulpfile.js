@@ -19,7 +19,7 @@ gulp.task('build', () => {
         ...Object.keys(pkg.dependencies || {}),
         ...Object.keys(pkg.peerDependencies || {}),
       ],
-      plugins: [typescript(), resolve, commonjs],
+      plugins: [typescript({ clean: true }), resolve, commonjs],
     })
     .then((bundle) => {
       bundle.write({

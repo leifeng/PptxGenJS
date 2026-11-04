@@ -9,7 +9,7 @@ import {
   AXIS_ID_VALUE_PRIMARY,
   AXIS_ID_VALUE_SECONDARY,
   BARCHART_COLORS,
-  CHART_NAME,
+  type CHART_NAME,
   CHART_TYPE,
   DEF_CHART_GRIDLINE,
   DEF_FONT_COLOR,
@@ -19,7 +19,7 @@ import {
   LETTERS,
   ONEPT,
 } from './core-enums';
-import {
+import type {
   IChartOptsLib,
   ISlideRelChart,
   ShadowProps,
@@ -48,7 +48,7 @@ export async function createExcelWorksheet(
   chartObject: ISlideRelChart,
   zip: JSZip,
 ): Promise<string> {
-  const data = chartObject.data;
+  const { data } = chartObject;
 
   return await new Promise((resolve, reject) => {
     const zipExcel = new JSZip();
@@ -102,16 +102,12 @@ export async function createExcelWorksheet(
       );
       zipExcel.file(
         'docProps/core.xml',
-        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-          '<dc:creator>PptxGenJS</dc:creator>' +
-          '<cp:lastModifiedBy>PptxGenJS</cp:lastModifiedBy>' +
-          '<dcterms:created xsi:type="dcterms:W3CDTF">' +
-          new Date().toISOString() +
-          '</dcterms:created>' +
-          '<dcterms:modified xsi:type="dcterms:W3CDTF">' +
-          new Date().toISOString() +
-          '</dcterms:modified>' +
-          '</cp:coreProperties>',
+        `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">` +
+          `<dc:creator>PptxGenJS</dc:creator>` +
+          `<cp:lastModifiedBy>PptxGenJS</cp:lastModifiedBy>` +
+          `<dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString()}</dcterms:created>` +
+          `<dcterms:modified xsi:type="dcterms:W3CDTF">${new Date().toISOString()}</dcterms:modified>` +
+          `</cp:coreProperties>`,
       );
       zipExcel.file(
         'xl/_rels/workbook.xml.rels',
@@ -166,9 +162,10 @@ export async function createExcelWorksheet(
         strSharedStrings += `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${data.length}" uniqueCount="${data.length}">`;
       } else if (IS_MULTI_CAT_AXES) {
         let totCount = data.length;
-        data[0].labels.forEach(
-          (arrLabel) => (totCount += arrLabel.filter((label) => label && label !== '').length),
-        );
+
+        for (const arrLabel of data[0].labels) {
+          totCount += arrLabel.filter((label) => label !== '').length;
+        }
         strSharedStrings += `<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" count="${totCount}" uniqueCount="${totCount}">`;
         strSharedStrings += '<si><t/></si>';
       } else {
@@ -363,18 +360,17 @@ export async function createExcelWorksheet(
         strSheetXml += '</row>';
 
         // B: Add row for each X-Axis value (Y-Axis* value is optional)
-        data[0].values.forEach((val, idx) => {
-          // Leading col is reserved for the 'X-Axis' value, so hard-code it, then loop over col values
+        for (let idx = 0; idx < data[0].values.length; idx++) {
+          const val = data[0].values[idx];
           strSheetXml += `<row r="${idx + 2}" spans="1:${data.length}">`;
           strSheetXml += `<c r="A${idx + 2}"><v>${val}</v></c>`;
-          // Add Y-Axis 1->N
           for (let idy = 1; idy < data.length; idy++) {
             strSheetXml += `<c r="${getExcelColName(idy + 1)}${idx + 2}"><v>${
               data[idy].values[idx] || data[idy].values[idx] === 0 ? data[idy].values[idx] : ''
             }</v></c>`;
           }
           strSheetXml += '</row>';
-        });
+        }
       } else {
         // strSheetXml += '<cols><col min="1" max="1" width="11" customWidth="1" /></cols>'
         strSheetXml += '<sheetData>';
@@ -509,7 +505,7 @@ export async function createExcelWorksheet(
             // B: add a col for each label/cat
             let totLabels = TOT_SER;
             const revLabelGroups = data[0].labels.slice().reverse();
-            revLabelGroups.forEach((labelsGroup, idy) => {
+            for (const [idy, labelsGroup] of revLabelGroups.entries()) {
               /**
                * const LABELS_REVERSED = [
                *   ["Mech",     "",     "", "Elec",     "",     "", "Hydr",     "",     ""],
@@ -525,7 +521,7 @@ export async function createExcelWorksheet(
                 totLabels += totGrpLbls;
                 strSheetXml += `<c r="${getExcelColName(idx + 1 + idy)}${idx + 2}" t="s"><v>${totLabels}</v></c>`;
               }
-            });
+            }
 
             // WIP: FIXME:
             // C: add a col for each data value
@@ -574,7 +570,7 @@ export async function createExcelWorksheet(
 
         // 2: Create the chart.xml and rel files
         zip.file(
-          'ppt/charts/_rels/' + chartObject.fileName + '.rels',
+          `ppt/charts/_rels/${chartObject.fileName}.rels`,
           '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
             '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
             `<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/package" Target="../embeddings/Microsoft_Excel_Worksheet${chartObject.globalId}.xlsx"/>` +
@@ -646,10 +642,10 @@ export function makeXmlCharts(rel: ISlideRelChart): string {
       strXml += '  <c:layoutTarget val="inner" />';
       strXml += '  <c:xMode val="edge" />';
       strXml += '  <c:yMode val="edge" />';
-      strXml += '  <c:x val="' + (rel.opts.layout.x || 0) + '" />';
-      strXml += '  <c:y val="' + (rel.opts.layout.y || 0) + '" />';
-      strXml += '  <c:w val="' + (rel.opts.layout.w || 1) + '" />';
-      strXml += '  <c:h val="' + (rel.opts.layout.h || 1) + '" />';
+      strXml += `  <c:x val="${rel.opts.layout.x || 0}" />`;
+      strXml += `  <c:y val="${rel.opts.layout.y || 0}" />`;
+      strXml += `  <c:w val="${rel.opts.layout.w || 1}" />`;
+      strXml += `  <c:h val="${rel.opts.layout.h || 1}" />`;
       strXml += ' </c:manualLayout>';
       strXml += '</c:layout>';
     } else {
@@ -667,7 +663,7 @@ export function makeXmlCharts(rel: ISlideRelChart): string {
       const catAxisId = options.secondaryCatAxis
         ? AXIS_ID_CATEGORY_SECONDARY
         : AXIS_ID_CATEGORY_PRIMARY;
-      usesSecondaryValAxis = usesSecondaryValAxis || options.secondaryValAxis;
+      usesSecondaryValAxis ||= options.secondaryValAxis;
       strXml += makeChartType(type.type, type.data, options, valAxisId, catAxisId, true);
     });
   } else {
@@ -781,7 +777,7 @@ export function makeXmlCharts(rel: ISlideRelChart): string {
     // IMPORTANT: Dont specify layout to enable auto-fit: PPT does a great job maximizing space with all 4 TRBL locations
     if (rel.opts.showLegend) {
       strXml += '<c:legend>';
-      strXml += '<c:legendPos val="' + rel.opts.legendPos + '"/>';
+      strXml += `<c:legendPos val="${rel.opts.legendPos}"/>`;
       // strXml += '<c:layout/>'
       strXml += '<c:overlay val="0"/>';
       if (rel.opts.legendFontFace || rel.opts.legendFontSize || rel.opts.legendColor) {
@@ -794,10 +790,12 @@ export function makeXmlCharts(rel: ISlideRelChart): string {
           ? `<a:defRPr sz="${Math.round(Number(rel.opts.legendFontSize) * 100)}">`
           : '<a:defRPr>';
         if (rel.opts.legendColor) strXml += genXmlColorSelection(rel.opts.legendColor);
-        if (rel.opts.legendFontFace)
-          strXml += '<a:latin typeface="' + rel.opts.legendFontFace + '"/>';
-        if (rel.opts.legendFontFace)
-          strXml += '<a:cs    typeface="' + rel.opts.legendFontFace + '"/>';
+        if (rel.opts.legendFontFace) {
+          strXml += `<a:latin typeface="${rel.opts.legendFontFace}"/>`;
+        }
+        if (rel.opts.legendFontFace) {
+          strXml += `<a:cs    typeface="${rel.opts.legendFontFace}"/>`;
+        }
         strXml += '      </a:defRPr>';
         strXml += '    </a:pPr>';
         strXml += '    <a:endParaRPr lang="zh-CN" altLang="en-US"/>';
@@ -809,7 +807,7 @@ export function makeXmlCharts(rel: ISlideRelChart): string {
   }
 
   strXml += '  <c:plotVisOnly val="1"/>';
-  strXml += '  <c:dispBlanksAs val="' + rel.opts.displayBlanksAs + '"/>';
+  strXml += `  <c:dispBlanksAs val="${rel.opts.displayBlanksAs}"/>`;
   if (rel.opts._type === CHART_TYPE.SCATTER) strXml += '<c:showDLblsOverMax val="1"/>';
 
   strXml += '</c:chart>';
@@ -852,7 +850,7 @@ function makeChartType(
   opts: IChartOptsLib,
   valAxisId: string,
   catAxisId: string,
-  isMultiTypeChart: boolean,
+  _isMultiTypeChart: boolean,
 ): string {
   // NOTE: "Chart Range" (as shown in "select Chart Area dialog") is calculated.
   // ....: Ensure each X/Y Axis/Col has same row height (esp. applicable to XY Scatter where X can often be larger than Y's)
@@ -870,16 +868,16 @@ function makeChartType(
       // 1: Start Chart
       strXml += `<c:${chartType}Chart>`;
       if (chartType === CHART_TYPE.AREA && opts.barGrouping === 'stacked') {
-        strXml += '<c:grouping val="' + opts.barGrouping + '"/>';
+        strXml += `<c:grouping val="${opts.barGrouping}"/>`;
       }
 
       if (chartType === CHART_TYPE.BAR || chartType === CHART_TYPE.BAR3D) {
-        strXml += '<c:barDir val="' + opts.barDir + '"/>';
-        strXml += '<c:grouping val="' + (opts.barGrouping || 'clustered') + '"/>';
+        strXml += `<c:barDir val="${opts.barDir}"/>`;
+        strXml += `<c:grouping val="${opts.barGrouping || 'clustered'}"/>`;
       }
 
       if (chartType === CHART_TYPE.RADAR) {
-        strXml += '<c:radarStyle val="' + opts.radarStyle + '"/>';
+        strXml += `<c:radarStyle val="${opts.radarStyle}"/>`;
       }
 
       strXml += '<c:varyColors val="0"/>';
@@ -925,14 +923,12 @@ function makeChartType(
         strXml += `  <c:idx val="${obj._dataIndex}"/><c:order val="${obj._dataIndex}"/>`;
         strXml += '  <c:tx>';
         strXml += '    <c:strRef>';
-        strXml +=
-          '      <c:f>Sheet1!$' +
-          getExcelColName(obj._dataIndex + obj.labels.length + 1) +
-          '$1</c:f>';
-        strXml +=
-          '      <c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>' +
-          encodeXmlEntities(obj.name) +
-          '</c:v></c:pt></c:strCache>';
+        strXml += `      <c:f>Sheet1!$${getExcelColName(
+          obj._dataIndex + obj.labels.length + 1,
+        )}$1</c:f>`;
+        strXml += `      <c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${encodeXmlEntities(
+          obj.name,
+        )}</c:v></c:pt></c:strCache>`;
         strXml += '    </c:strRef>';
         strXml += '  </c:tx>';
 
@@ -947,15 +943,12 @@ function makeChartType(
         if (seriesColor === 'transparent') {
           strXml += '<a:noFill/>';
         } else if (opts.chartColorsOpacity) {
-          strXml +=
-            '<a:solidFill>' +
-            createColorElement(
-              seriesColor,
-              `<a:alpha val="${Math.round(opts.chartColorsOpacity * 1000)}"/>`,
-            ) +
-            '</a:solidFill>';
+          strXml += `<a:solidFill>${createColorElement(
+            seriesColor,
+            `<a:alpha val="${Math.round(opts.chartColorsOpacity * 1000)}"/>`,
+          )}</a:solidFill>`;
         } else {
-          strXml += '<a:solidFill>' + createColorElement(seriesColor) + '</a:solidFill>';
+          strXml += `<a:solidFill>${createColorElement(seriesColor)}</a:solidFill>`;
         }
 
         if (chartType === CHART_TYPE.LINE || chartType === CHART_TYPE.RADAR) {
@@ -963,7 +956,7 @@ function makeChartType(
             strXml += '<a:ln><a:noFill/></a:ln>';
           } else {
             strXml += `<a:ln w="${valToPts(opts.lineSize)}" cap="${createLineCap(opts.lineCap)}"><a:solidFill>${createColorElement(seriesColor)}</a:solidFill>`;
-            strXml += '<a:prstDash val="' + (opts.lineDash || 'solid') + '"/><a:round/></a:ln>';
+            strXml += `<a:prstDash val="${opts.lineDash || 'solid'}"/><a:round/></a:ln>`;
           }
         } else if (opts.dataBorder) {
           strXml += `<a:ln w="${valToPts(opts.dataBorder.pt)}" cap="${createLineCap(opts.lineCap)}"><a:solidFill>${createColorElement(opts.dataBorder.color)}</a:solidFill><a:prstDash val="solid"/><a:round/></a:ln>`;
@@ -979,8 +972,9 @@ function makeChartType(
         if (chartType !== CHART_TYPE.RADAR) {
           strXml += '<c:dLbls>';
           strXml += `<c:numFmt formatCode="${encodeXmlEntities(opts.dataLabelFormatCode) || 'General'}" sourceLinked="0"/>`;
-          if (opts.dataLabelBkgrdColors)
+          if (opts.dataLabelBkgrdColors) {
             strXml += `<c:spPr><a:solidFill>${createColorElement(seriesColor)}</a:solidFill></c:spPr>`;
+          }
           strXml += '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr>';
           strXml += `<a:defRPr b="${opts.dataLabelFontBold ? 1 : 0}" i="${opts.dataLabelFontItalic ? 1 : 0}" strike="noStrike" sz="${Math.round(
             (opts.dataLabelFontSize || DEF_FONT_SIZE) * 100,
@@ -999,7 +993,7 @@ function makeChartType(
         // 'c:marker' tag: `lineDataSymbol`
         if (chartType === CHART_TYPE.LINE || chartType === CHART_TYPE.RADAR) {
           strXml += '<c:marker>';
-          strXml += '  <c:symbol val="' + opts.lineDataSymbol + '"/>';
+          strXml += `  <c:symbol val="${opts.lineDataSymbol}"/>`;
           if (opts.lineDataSymbolSize) strXml += `<c:size val="${opts.lineDataSymbolSize}"/>`; // Defaults to "auto" otherwise (but this is usually too small, so there is a default)
           strXml += '  <c:spPr>';
           strXml += `    <a:solidFill>${createColorElement(opts.chartColors[obj._dataIndex + 1 > opts.chartColors.length ? Math.floor(Math.random() * opts.chartColors.length) : obj._dataIndex])}</a:solidFill>`;
@@ -1036,12 +1030,12 @@ function makeChartType(
               strXml += '<a:ln><a:noFill/></a:ln>';
             } else if (chartType === CHART_TYPE.BAR) {
               strXml += '<a:solidFill>';
-              strXml += '  <a:srgbClr val="' + arrColors[index % arrColors.length] + '"/>';
+              strXml += `  <a:srgbClr val="${arrColors[index % arrColors.length]}"/>`;
               strXml += '</a:solidFill>';
             } else {
               strXml += '<a:ln>';
               strXml += '  <a:solidFill>';
-              strXml += '   <a:srgbClr val="' + arrColors[index % arrColors.length] + '"/>';
+              strXml += `   <a:srgbClr val="${arrColors[index % arrColors.length]}"/>`;
               strXml += '  </a:solidFill>';
               strXml += '</a:ln>';
             }
@@ -1059,8 +1053,7 @@ function makeChartType(
             strXml += '  <c:numRef>';
             strXml += `    <c:f>Sheet1!$A$2:$A$${obj.labels[0].length + 1}</c:f>`;
             strXml += '    <c:numCache>';
-            strXml +=
-              '      <c:formatCode>' + (opts.catLabelFormatCode || 'General') + '</c:formatCode>';
+            strXml += `      <c:formatCode>${opts.catLabelFormatCode || 'General'}</c:formatCode>`;
             strXml += `      <c:ptCount val="${obj.labels[0].length}"/>`;
             obj.labels[0].forEach(
               (label, idx) =>
@@ -1093,10 +1086,9 @@ function makeChartType(
           strXml += '  <c:numRef>';
           strXml += `<c:f>Sheet1!$${getExcelColName(obj._dataIndex + obj.labels.length + 1)}$2:$${getExcelColName(obj._dataIndex + obj.labels.length + 1)}$${obj.labels[0].length + 1}</c:f>`;
           strXml += '    <c:numCache>';
-          strXml +=
-            '      <c:formatCode>' +
-            (opts.valLabelFormatCode || opts.dataTableFormatCode || 'General') +
-            '</c:formatCode>';
+          strXml += `      <c:formatCode>${
+            opts.valLabelFormatCode || opts.dataTableFormatCode || 'General'
+          }</c:formatCode>`;
           strXml += `      <c:ptCount val="${obj.labels[0].length}"/>`;
           obj.values.forEach(
             (value, idx) =>
@@ -1108,8 +1100,9 @@ function makeChartType(
         }
 
         // Option: `smooth`
-        if (chartType === CHART_TYPE.LINE)
-          strXml += '<c:smooth val="' + (opts.lineSmooth ? '1' : '0') + '"/>';
+        if (chartType === CHART_TYPE.LINE) {
+          strXml += `<c:smooth val="${opts.lineSmooth ? '1' : '0'}"/>`;
+        }
 
         // 4: Close "SERIES"
         strXml += '</c:ser>';
@@ -1124,19 +1117,18 @@ function makeChartType(
         strXml += '      <a:lstStyle/>';
         strXml += '      <a:p><a:pPr>';
         strXml += `        <a:defRPr b="${opts.dataLabelFontBold ? 1 : 0}" i="${opts.dataLabelFontItalic ? 1 : 0}" strike="noStrike" sz="${Math.round((opts.dataLabelFontSize || DEF_FONT_SIZE) * 100)}" u="none">`;
-        strXml +=
-          '          <a:solidFill>' +
-          createColorElement(opts.dataLabelColor || DEF_FONT_COLOR) +
-          '</a:solidFill>';
-        strXml += '          <a:latin typeface="' + (opts.dataLabelFontFace || 'Arial') + '"/>';
+        strXml += `          <a:solidFill>${createColorElement(
+          opts.dataLabelColor || DEF_FONT_COLOR,
+        )}</a:solidFill>`;
+        strXml += `          <a:latin typeface="${opts.dataLabelFontFace || 'Arial'}"/>`;
         strXml += '        </a:defRPr>';
         strXml += '      </a:pPr></a:p>';
         strXml += '    </c:txPr>';
-        if (opts.dataLabelPosition) strXml += ' <c:dLblPos val="' + opts.dataLabelPosition + '"/>';
+        if (opts.dataLabelPosition) strXml += ` <c:dLblPos val="${opts.dataLabelPosition}"/>`;
         strXml += '    <c:showLegendKey val="0"/>';
-        strXml += '    <c:showVal val="' + (opts.showValue ? '1' : '0') + '"/>';
+        strXml += `    <c:showVal val="${opts.showValue ? '1' : '0'}"/>`;
         strXml += '    <c:showCatName val="0"/>';
-        strXml += '    <c:showSerName val="' + (opts.showSerName ? '1' : '0') + '"/>';
+        strXml += `    <c:showSerName val="${opts.showSerName ? '1' : '0'}"/>`;
         strXml += '    <c:showPercent val="0"/>';
         strXml += '    <c:showBubbleSize val="0"/>';
         strXml += `    <c:showLeaderLines val="${opts.showLeaderLines ? '1' : '0'}"/>`;
@@ -1150,7 +1142,7 @@ function makeChartType(
       } else if (chartType === CHART_TYPE.BAR3D) {
         strXml += `  <c:gapWidth val="${opts.barGapWidthPct}"/>`;
         strXml += `  <c:gapDepth val="${opts.barGapDepthPct}"/>`;
-        strXml += '  <c:shape val="' + opts.bar3DShape + '"/>';
+        strXml += `  <c:shape val="${opts.bar3DShape}"/>`;
       } else if (chartType === CHART_TYPE.LINE) {
         strXml += '  <c:marker val="1"/>';
       }
@@ -1174,7 +1166,7 @@ function makeChartType(
             */
 
       // 1: Start Chart
-      strXml += '<c:' + chartType + 'Chart>';
+      strXml += `<c:${chartType}Chart>`;
       strXml += '<c:scatterStyle val="lineMarker"/>';
       strXml += '<c:varyColors val="0"/>';
 
@@ -1190,10 +1182,9 @@ function makeChartType(
           strXml += '  <c:tx>';
           strXml += '    <c:strRef>';
           strXml += `      <c:f>Sheet1!$${getExcelColName(idx + 2)}$1</c:f>`;
-          strXml +=
-            '      <c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>' +
-            encodeXmlEntities(obj.name) +
-            '</c:v></c:pt></c:strCache>';
+          strXml += `      <c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${encodeXmlEntities(
+            obj.name,
+          )}</c:v></c:pt></c:strCache>`;
           strXml += '    </c:strRef>';
           strXml += '  </c:tx>';
 
@@ -1205,15 +1196,12 @@ function makeChartType(
             if (tmpSerColor === 'transparent') {
               strXml += '<a:noFill/>';
             } else if (opts.chartColorsOpacity) {
-              strXml +=
-                '<a:solidFill>' +
-                createColorElement(
-                  tmpSerColor,
-                  '<a:alpha val="' + Math.round(opts.chartColorsOpacity * 1000).toString() + '"/>',
-                ) +
-                '</a:solidFill>';
+              strXml += `<a:solidFill>${createColorElement(
+                tmpSerColor,
+                `<a:alpha val="${Math.round(opts.chartColorsOpacity * 1000).toString()}"/>`,
+              )}</a:solidFill>`;
             } else {
-              strXml += '<a:solidFill>' + createColorElement(tmpSerColor) + '</a:solidFill>';
+              strXml += `<a:solidFill>${createColorElement(tmpSerColor)}</a:solidFill>`;
             }
 
             if (opts.lineSize === 0) {
@@ -1231,7 +1219,7 @@ function makeChartType(
           // 'c:marker' tag: `lineDataSymbol`
           {
             strXml += '<c:marker>';
-            strXml += '  <c:symbol val="' + opts.lineDataSymbol + '"/>';
+            strXml += `  <c:symbol val="${opts.lineDataSymbol}"/>`;
             if (opts.lineDataSymbolSize) {
               // Defaults to "auto" otherwise (but this is usually too small, so there is a default)
               strXml += `<c:size val="${opts.lineDataSymbolSize}"/>`;
@@ -1271,65 +1259,56 @@ function makeChartType(
                   strXml += '                    <a:defRPr/>';
                   strXml += '                </a:pPr>';
                   strXml += '              <a:r>';
-                  strXml +=
-                    '                    <a:rPr lang="' + (opts.lang || 'en-US') + '" dirty="0"/>';
-                  strXml += '                    <a:t>' + encodeXmlEntities(label) + '</a:t>';
+                  strXml += `                    <a:rPr lang="${opts.lang || 'en-US'}" dirty="0"/>`;
+                  strXml += `                    <a:t>${encodeXmlEntities(label)}</a:t>`;
                   strXml += '              </a:r>';
                   // Apply XY values at end of custom label
                   // Do not apply the values if the label was empty or just spaces
                   // This allows for selective labelling where required
                   if (opts.dataLabelFormatScatter === 'customXY' && !/^ *$/.test(label)) {
                     strXml += '              <a:r>';
-                    strXml +=
-                      '                  <a:rPr lang="' +
-                      (opts.lang || 'en-US') +
-                      '" baseline="0" dirty="0"/>';
+                    strXml += `                  <a:rPr lang="${
+                      opts.lang || 'en-US'
+                    }" baseline="0" dirty="0"/>`;
                     strXml += '                  <a:t> (</a:t>';
                     strXml += '              </a:r>';
-                    strXml +=
-                      '              <a:fld id="{' +
-                      getUuid('xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx') +
-                      '}" type="XVALUE">';
-                    strXml +=
-                      '                  <a:rPr lang="' +
-                      (opts.lang || 'en-US') +
-                      '" baseline="0"/>';
+                    strXml += `              <a:fld id="{${getUuid(
+                      'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+                    )}}" type="XVALUE">`;
+                    strXml += `                  <a:rPr lang="${
+                      opts.lang || 'en-US'
+                    }" baseline="0"/>`;
                     strXml += '                  <a:pPr>';
                     strXml += '                      <a:defRPr/>';
                     strXml += '                  </a:pPr>';
-                    strXml += '                  <a:t>[' + encodeXmlEntities(obj.name) + '</a:t>';
+                    strXml += `                  <a:t>[${encodeXmlEntities(obj.name)}</a:t>`;
                     strXml += '              </a:fld>';
                     strXml += '              <a:r>';
-                    strXml +=
-                      '                  <a:rPr lang="' +
-                      (opts.lang || 'en-US') +
-                      '" baseline="0" dirty="0"/>';
+                    strXml += `                  <a:rPr lang="${
+                      opts.lang || 'en-US'
+                    }" baseline="0" dirty="0"/>`;
                     strXml += '                  <a:t>, </a:t>';
                     strXml += '              </a:r>';
-                    strXml +=
-                      '              <a:fld id="{' +
-                      getUuid('xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx') +
-                      '}" type="YVALUE">';
-                    strXml +=
-                      '                  <a:rPr lang="' +
-                      (opts.lang || 'en-US') +
-                      '" baseline="0"/>';
+                    strXml += `              <a:fld id="{${getUuid(
+                      'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+                    )}}" type="YVALUE">`;
+                    strXml += `                  <a:rPr lang="${
+                      opts.lang || 'en-US'
+                    }" baseline="0"/>`;
                     strXml += '                  <a:pPr>';
                     strXml += '                      <a:defRPr/>';
                     strXml += '                  </a:pPr>';
-                    strXml += '                  <a:t>[' + encodeXmlEntities(obj.name) + ']</a:t>';
+                    strXml += `                  <a:t>[${encodeXmlEntities(obj.name)}]</a:t>`;
                     strXml += '              </a:fld>';
                     strXml += '              <a:r>';
-                    strXml +=
-                      '                  <a:rPr lang="' +
-                      (opts.lang || 'en-US') +
-                      '" baseline="0" dirty="0"/>';
+                    strXml += `                  <a:rPr lang="${
+                      opts.lang || 'en-US'
+                    }" baseline="0" dirty="0"/>`;
                     strXml += '                  <a:t>)</a:t>';
                     strXml += '              </a:r>';
-                    strXml +=
-                      '              <a:endParaRPr lang="' +
-                      (opts.lang || 'en-US') +
-                      '" dirty="0"/>';
+                    strXml += `              <a:endParaRPr lang="${
+                      opts.lang || 'en-US'
+                    }" dirty="0"/>`;
                   }
                   strXml += '            </a:p>';
                   strXml += '      </c:rich>';
@@ -1341,8 +1320,9 @@ function makeChartType(
                   strXml += '        </a:ln>';
                   strXml += '        <a:effectLst/>';
                   strXml += '    </c:spPr>';
-                  if (opts.dataLabelPosition)
-                    strXml += ' <c:dLblPos val="' + opts.dataLabelPosition + '"/>';
+                  if (opts.dataLabelPosition) {
+                    strXml += ` <c:dLblPos val="${opts.dataLabelPosition}"/>`;
+                  }
                   strXml += '    <c:showLegendKey val="0"/>';
                   strXml += '    <c:showVal val="0"/>';
                   strXml += '    <c:showCatName val="0"/>';
@@ -1384,8 +1364,9 @@ function makeChartType(
               strXml += '            <a:endParaRPr lang="zh-CN" altLang="en-US"/>';
               strXml += '        </a:p>';
               strXml += '    </c:txPr>';
-              if (opts.dataLabelPosition)
-                strXml += ' <c:dLblPos val="' + opts.dataLabelPosition + '"/>';
+              if (opts.dataLabelPosition) {
+                strXml += ` <c:dLblPos val="${opts.dataLabelPosition}"/>`;
+              }
               strXml += '    <c:showLegendKey val="0"/>';
               strXml += ` <c:showVal val="${opts.showLabel ? '1' : '0'}"/>`;
               strXml += ` <c:showCatName val="${opts.showLabel ? '1' : '0'}"/>`;
@@ -1421,7 +1402,7 @@ function makeChartType(
                 strXml += '<a:ln><a:noFill/></a:ln>';
               } else {
                 strXml += '<a:solidFill>';
-                strXml += ' <a:srgbClr val="' + arrColors[index % arrColors.length] + '"/>';
+                strXml += ` <a:srgbClr val="${arrColors[index % arrColors.length]}"/>`;
                 strXml += '</a:solidFill>';
               }
               strXml += createShadowElement(opts.shadow, DEF_SHAPE_SHADOW);
@@ -1463,7 +1444,7 @@ function makeChartType(
           }
 
           // Option: `smooth`
-          strXml += '<c:smooth val="' + (opts.lineSmooth ? '1' : '0') + '"/>';
+          strXml += `<c:smooth val="${opts.lineSmooth ? '1' : '0'}"/>`;
 
           // 4: Close "SERIES"
           strXml += '</c:ser>';
@@ -1478,19 +1459,18 @@ function makeChartType(
         strXml += '      <a:lstStyle/>';
         strXml += '      <a:p><a:pPr>';
         strXml += `        <a:defRPr b="${opts.dataLabelFontBold ? '1' : '0'}" i="${opts.dataLabelFontItalic ? '1' : '0'}" strike="noStrike" sz="${Math.round((opts.dataLabelFontSize || DEF_FONT_SIZE) * 100)}" u="none">`;
-        strXml +=
-          '          <a:solidFill>' +
-          createColorElement(opts.dataLabelColor || DEF_FONT_COLOR) +
-          '</a:solidFill>';
-        strXml += '          <a:latin typeface="' + (opts.dataLabelFontFace || 'Arial') + '"/>';
+        strXml += `          <a:solidFill>${createColorElement(
+          opts.dataLabelColor || DEF_FONT_COLOR,
+        )}</a:solidFill>`;
+        strXml += `          <a:latin typeface="${opts.dataLabelFontFace || 'Arial'}"/>`;
         strXml += '        </a:defRPr>';
         strXml += '      </a:pPr></a:p>';
         strXml += '    </c:txPr>';
-        if (opts.dataLabelPosition) strXml += ' <c:dLblPos val="' + opts.dataLabelPosition + '"/>';
+        if (opts.dataLabelPosition) strXml += ` <c:dLblPos val="${opts.dataLabelPosition}"/>`;
         strXml += '    <c:showLegendKey val="0"/>';
-        strXml += '    <c:showVal val="' + (opts.showValue ? '1' : '0') + '"/>';
+        strXml += `    <c:showVal val="${opts.showValue ? '1' : '0'}"/>`;
         strXml += '    <c:showCatName val="0"/>';
-        strXml += '    <c:showSerName val="' + (opts.showSerName ? '1' : '0') + '"/>';
+        strXml += `    <c:showSerName val="${opts.showSerName ? '1' : '0'}"/>`;
         strXml += '    <c:showPercent val="0"/>';
         strXml += '    <c:showBubbleSize val="0"/>';
         strXml += '  </c:dLbls>';
@@ -1500,7 +1480,7 @@ function makeChartType(
       strXml += `<c:axId val="${catAxisId}"/><c:axId val="${valAxisId}"/>`;
 
       // 5: Close Chart tag
-      strXml += '</c:' + chartType + 'Chart>';
+      strXml += `</c:${chartType}Chart>`;
 
       // end switch
       break;
@@ -1532,11 +1512,10 @@ function makeChartType(
           // A: `<c:tx>`
           strXml += '  <c:tx>';
           strXml += '    <c:strRef>';
-          strXml += '      <c:f>Sheet1!$' + getExcelColName(idxColLtr + 1) + '$1</c:f>';
-          strXml +=
-            '      <c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>' +
-            encodeXmlEntities(obj.name) +
-            '</c:v></c:pt></c:strCache>';
+          strXml += `      <c:f>Sheet1!$${getExcelColName(idxColLtr + 1)}$1</c:f>`;
+          strXml += `      <c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>${encodeXmlEntities(
+            obj.name,
+          )}</c:v></c:pt></c:strCache>`;
           strXml += '    </c:strRef>';
           strXml += '  </c:tx>';
 
@@ -1549,9 +1528,9 @@ function makeChartType(
             if (tmpSerColor === 'transparent') {
               strXml += '<a:noFill/>';
             } else if (opts.chartColorsOpacity) {
-              strXml += `<a:solidFill>${createColorElement(tmpSerColor, '<a:alpha val="' + Math.round(opts.chartColorsOpacity * 1000).toString() + '"/>')}</a:solidFill>`;
+              strXml += `<a:solidFill>${createColorElement(tmpSerColor, `<a:alpha val="${Math.round(opts.chartColorsOpacity * 1000).toString()}"/>`)}</a:solidFill>`;
             } else {
-              strXml += '<a:solidFill>' + createColorElement(tmpSerColor) + '</a:solidFill>';
+              strXml += `<a:solidFill>${createColorElement(tmpSerColor)}</a:solidFill>`;
             }
 
             if (opts.lineSize === 0) {
@@ -1619,7 +1598,7 @@ function makeChartType(
           strXml += '      </c:numCache>';
           strXml += '    </c:numRef>';
           strXml += '  </c:bubbleSize>';
-          strXml += '  <c:bubble3D val="' + (chartType === CHART_TYPE.BUBBLE3D ? '1' : '0') + '"/>';
+          strXml += `  <c:bubble3D val="${chartType === CHART_TYPE.BUBBLE3D ? '1' : '0'}"/>`;
 
           // F: Close "SERIES"
           strXml += '</c:ser>';
@@ -1643,7 +1622,7 @@ function makeChartType(
         strXml += '<c:extLst>';
         strXml +=
           '  <c:ext uri="{CE6537A1-D6FC-4f65-9D91-7224C49458BB}" xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart">';
-        strXml += '    <c15:showLeaderLines val="' + (opts.showLeaderLines ? '1' : '0') + '"/>';
+        strXml += `    <c15:showLeaderLines val="${opts.showLeaderLines ? '1' : '0'}"/>`;
         strXml += '  </c:ext>';
         strXml += '</c:extLst>';
         strXml += '</c:dLbls>';
@@ -1679,7 +1658,7 @@ function makeChartType(
             */
 
       // 1: Start Chart
-      strXml += '<c:' + chartType + 'Chart>';
+      strXml += `<c:${chartType}Chart>`;
       strXml += '  <c:varyColors val="1"/>';
       strXml += '<c:ser>';
       strXml += '  <c:idx val="0"/>';
@@ -1689,8 +1668,7 @@ function makeChartType(
       strXml += '      <c:f>Sheet1!$B$1</c:f>';
       strXml += '      <c:strCache>';
       strXml += '        <c:ptCount val="1"/>';
-      strXml +=
-        '        <c:pt idx="0"><c:v>' + encodeXmlEntities(optsChartData.name) + '</c:v></c:pt>';
+      strXml += `        <c:pt idx="0"><c:v>${encodeXmlEntities(optsChartData.name)}</c:v></c:pt>`;
       strXml += '      </c:strCache>';
       strXml += '    </c:strRef>';
       strXml += '  </c:tx>';
@@ -1741,21 +1719,21 @@ function makeChartType(
         strXml += `   <a:defRPr sz="${Math.round((opts.dataLabelFontSize || DEF_FONT_SIZE) * 100)}" b="${opts.dataLabelFontBold ? 1 : 0}" i="${
           opts.dataLabelFontItalic ? 1 : 0
         }" u="none" strike="noStrike">`;
-        strXml +=
-          '    <a:solidFill>' +
-          createColorElement(opts.dataLabelColor || DEF_FONT_COLOR) +
-          '</a:solidFill>';
+        strXml += `    <a:solidFill>${createColorElement(
+          opts.dataLabelColor || DEF_FONT_COLOR,
+        )}</a:solidFill>`;
         strXml += `    <a:latin typeface="${opts.dataLabelFontFace || 'Arial'}"/>`;
         strXml += '   </a:defRPr>';
         strXml += '      </a:pPr></a:p>';
         strXml += '    </c:txPr>';
-        if (chartType === CHART_TYPE.PIE && opts.dataLabelPosition)
+        if (chartType === CHART_TYPE.PIE && opts.dataLabelPosition) {
           strXml += `<c:dLblPos val="${opts.dataLabelPosition}"/>`;
+        }
         strXml += '    <c:showLegendKey val="0"/>';
-        strXml += '    <c:showVal val="' + (opts.showValue ? '1' : '0') + '"/>';
-        strXml += '    <c:showCatName val="' + (opts.showLabel ? '1' : '0') + '"/>';
-        strXml += '    <c:showSerName val="' + (opts.showSerName ? '1' : '0') + '"/>';
-        strXml += '    <c:showPercent val="' + (opts.showPercent ? '1' : '0') + '"/>';
+        strXml += `    <c:showVal val="${opts.showValue ? '1' : '0'}"/>`;
+        strXml += `    <c:showCatName val="${opts.showLabel ? '1' : '0'}"/>`;
+        strXml += `    <c:showSerName val="${opts.showSerName ? '1' : '0'}"/>`;
+        strXml += `    <c:showPercent val="${opts.showPercent ? '1' : '0'}"/>`;
         strXml += '    <c:showBubbleSize val="0"/>';
         strXml += '  </c:dLbl>';
       });
@@ -1811,9 +1789,10 @@ function makeChartType(
       // 4: Close "SERIES"
       strXml += '  </c:ser>';
       strXml += `  <c:firstSliceAng val="${opts.firstSliceAng ? Math.round(opts.firstSliceAng) : 0}"/>`;
-      if (chartType === CHART_TYPE.DOUGHNUT)
+      if (chartType === CHART_TYPE.DOUGHNUT) {
         strXml += `<c:holeSize val="${typeof opts.holeSize === 'number' ? opts.holeSize : '50'}"/>`;
-      strXml += '</c:' + chartType + 'Chart>';
+      }
+      strXml += `</c:${chartType}Chart>`;
 
       // Done with Doughnut/Pie
       break;
@@ -1844,21 +1823,22 @@ function makeCatAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
   ) {
     strXml += '<c:valAx>';
   } else {
-    strXml += '<c:' + (opts.catLabelFormatCode ? 'dateAx' : 'catAx') + '>';
+    strXml += `<c:${opts.catLabelFormatCode ? 'dateAx' : 'catAx'}>`;
   }
-  strXml += '  <c:axId val="' + axisId + '"/>';
+  strXml += `  <c:axId val="${axisId}"/>`;
   strXml += '  <c:scaling>';
-  strXml +=
-    '<c:orientation val="' +
-    (opts.catAxisOrientation || (opts.barDir === 'col' ? 'minMax' : 'minMax')) +
-    '"/>';
-  if (opts.catAxisMaxVal || opts.catAxisMaxVal === 0)
+  strXml += `<c:orientation val="${
+    opts.catAxisOrientation || (opts.barDir === 'col' ? 'minMax' : 'minMax')
+  }"/>`;
+  if (opts.catAxisMaxVal || opts.catAxisMaxVal === 0) {
     strXml += `<c:max val="${opts.catAxisMaxVal}"/>`;
-  if (opts.catAxisMinVal || opts.catAxisMinVal === 0)
+  }
+  if (opts.catAxisMinVal || opts.catAxisMinVal === 0) {
     strXml += `<c:min val="${opts.catAxisMinVal}"/>`;
+  }
   strXml += '</c:scaling>';
-  strXml += '  <c:delete val="' + (opts.catAxisHidden ? '1' : '0') + '"/>';
-  strXml += '  <c:axPos val="' + (opts.barDir === 'col' ? 'b' : 'l') + '"/>';
+  strXml += `  <c:delete val="${opts.catAxisHidden ? '1' : '0'}"/>`;
+  strXml += `  <c:axPos val="${opts.barDir === 'col' ? 'b' : 'l'}"/>`;
   strXml += opts.catGridLine.style !== 'none' ? createGridLineElement(opts.catGridLine) : '';
   // '<c:title>' comes between '</c:majorGridlines>' and '<c:numFmt>'
   if (opts.showCatAxisTitle) {
@@ -1876,36 +1856,33 @@ function makeCatAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
     opts._type === CHART_TYPE.BUBBLE ||
     opts._type === CHART_TYPE.BUBBLE3D
   ) {
-    strXml +=
-      '  <c:numFmt formatCode="' +
-      (opts.valAxisLabelFormatCode ? encodeXmlEntities(opts.valAxisLabelFormatCode) : 'General') +
-      '" sourceLinked="1"/>';
+    strXml += `  <c:numFmt formatCode="${
+      opts.valAxisLabelFormatCode ? encodeXmlEntities(opts.valAxisLabelFormatCode) : 'General'
+    }" sourceLinked="1"/>`;
   } else {
-    strXml +=
-      '  <c:numFmt formatCode="' +
-      (encodeXmlEntities(opts.catLabelFormatCode) || 'General') +
-      '" sourceLinked="1"/>';
+    strXml += `  <c:numFmt formatCode="${
+      encodeXmlEntities(opts.catLabelFormatCode) || 'General'
+    }" sourceLinked="1"/>`;
   }
   if (opts._type === CHART_TYPE.SCATTER) {
     strXml += '  <c:majorTickMark val="none"/>';
     strXml += '  <c:minorTickMark val="none"/>';
     strXml += '  <c:tickLblPos val="nextTo"/>';
   } else {
-    strXml += '  <c:majorTickMark val="' + (opts.catAxisMajorTickMark || 'out') + '"/>';
-    strXml += '  <c:minorTickMark val="' + (opts.catAxisMinorTickMark || 'none') + '"/>';
-    strXml +=
-      '  <c:tickLblPos val="' +
-      (opts.catAxisLabelPos || (opts.barDir === 'col' ? 'low' : 'nextTo')) +
-      '"/>';
+    strXml += `  <c:majorTickMark val="${opts.catAxisMajorTickMark || 'out'}"/>`;
+    strXml += `  <c:minorTickMark val="${opts.catAxisMinorTickMark || 'none'}"/>`;
+    strXml += `  <c:tickLblPos val="${
+      opts.catAxisLabelPos || (opts.barDir === 'col' ? 'low' : 'nextTo')
+    }"/>`;
   }
   strXml += '  <c:spPr>';
   strXml += `    <a:ln w="${opts.catAxisLineSize ? valToPts(opts.catAxisLineSize) : ONEPT}" cap="flat">`;
   strXml += !opts.catAxisLineShow
     ? '<a:noFill/>'
-    : '<a:solidFill>' +
-      createColorElement(opts.catAxisLineColor || DEF_CHART_GRIDLINE.color) +
-      '</a:solidFill>';
-  strXml += '      <a:prstDash val="' + (opts.catAxisLineStyle || 'solid') + '"/>';
+    : `<a:solidFill>${createColorElement(
+        opts.catAxisLineColor || DEF_CHART_GRIDLINE.color,
+      )}</a:solidFill>`;
+  strXml += `      <a:prstDash val="${opts.catAxisLineStyle || 'solid'}"/>`;
   strXml += '      <a:round/>';
   strXml += '    </a:ln>';
   strXml += '  </c:spPr>';
@@ -1920,23 +1897,23 @@ function makeCatAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
   strXml += '    <a:p>';
   strXml += '    <a:pPr>';
   strXml += `      <a:defRPr sz="${Math.round((opts.catAxisLabelFontSize || DEF_FONT_SIZE) * 100)}" b="${opts.catAxisLabelFontBold ? 1 : 0}" i="${opts.catAxisLabelFontItalic ? 1 : 0}" u="none" strike="noStrike">`;
-  strXml +=
-    '      <a:solidFill>' +
-    createColorElement(opts.catAxisLabelColor || DEF_FONT_COLOR) +
-    '</a:solidFill>';
-  strXml += '      <a:latin typeface="' + (opts.catAxisLabelFontFace || 'Arial') + '"/>';
+  strXml += `      <a:solidFill>${createColorElement(
+    opts.catAxisLabelColor || DEF_FONT_COLOR,
+  )}</a:solidFill>`;
+  strXml += `      <a:latin typeface="${opts.catAxisLabelFontFace || 'Arial'}"/>`;
   strXml += '   </a:defRPr>';
   strXml += '  </a:pPr>';
-  strXml += '  <a:endParaRPr lang="' + (opts.lang || 'en-US') + '"/>';
+  strXml += `  <a:endParaRPr lang="${opts.lang || 'en-US'}"/>`;
   strXml += '  </a:p>';
   strXml += ' </c:txPr>';
-  strXml += ' <c:crossAx val="' + valAxisId + '"/>';
+  strXml += ` <c:crossAx val="${valAxisId}"/>`;
   strXml += ` <c:${typeof opts.valAxisCrossesAt === 'number' ? 'crossesAt' : 'crosses'} val="${opts.valAxisCrossesAt || 'autoZero'}"/>`;
   strXml += ' <c:auto val="1"/>';
   strXml += ' <c:lblAlgn val="ctr"/>';
   strXml += ` <c:noMultiLvlLbl val="${opts.catAxisMultiLevelLabels ? 0 : 1}"/>`;
-  if (opts.catAxisLabelFrequency)
-    strXml += ' <c:tickLblSkip val="' + opts.catAxisLabelFrequency + '"/>';
+  if (opts.catAxisLabelFrequency) {
+    strXml += ` <c:tickLblSkip val="${opts.catAxisLabelFrequency}"/>`;
+  }
 
   // Issue#149: PPT will auto-adjust these as needed after calcing the date bounds, so we only include them when specified by user
   // Allow major and minor units to be set for double value axis charts
@@ -1958,12 +1935,15 @@ function makeCatAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
           opts[opt] = null;
         }
       });
-      if (opts.catAxisBaseTimeUnit)
-        strXml += '<c:baseTimeUnit val="' + opts.catAxisBaseTimeUnit.toLowerCase() + '"/>';
-      if (opts.catAxisMajorTimeUnit)
-        strXml += '<c:majorTimeUnit val="' + opts.catAxisMajorTimeUnit.toLowerCase() + '"/>';
-      if (opts.catAxisMinorTimeUnit)
-        strXml += '<c:minorTimeUnit val="' + opts.catAxisMinorTimeUnit.toLowerCase() + '"/>';
+      if (opts.catAxisBaseTimeUnit) {
+        strXml += `<c:baseTimeUnit val="${opts.catAxisBaseTimeUnit.toLowerCase()}"/>`;
+      }
+      if (opts.catAxisMajorTimeUnit) {
+        strXml += `<c:majorTimeUnit val="${opts.catAxisMajorTimeUnit.toLowerCase()}"/>`;
+      }
+      if (opts.catAxisMinorTimeUnit) {
+        strXml += `<c:minorTimeUnit val="${opts.catAxisMinorTimeUnit.toLowerCase()}"/>`;
+      }
     }
     if (opts.catAxisMajorUnit) strXml += `<c:majorUnit val="${opts.catAxisMajorUnit}"/>`;
     if (opts.catAxisMinorUnit) strXml += `<c:minorUnit val="${opts.catAxisMinorUnit}"/>`;
@@ -1978,7 +1958,7 @@ function makeCatAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
   ) {
     strXml += '</c:valAx>';
   } else {
-    strXml += '</c:' + (opts.catLabelFormatCode ? 'dateAx' : 'catAx') + '>';
+    strXml += `</c:${opts.catLabelFormatCode ? 'dateAx' : 'catAx'}>`;
   }
 
   return strXml;
@@ -2005,20 +1985,21 @@ function makeValAxis(opts: IChartOptsLib, valAxisId: string): string {
   let strXml = '';
 
   strXml += '<c:valAx>';
-  strXml += '  <c:axId val="' + valAxisId + '"/>';
+  strXml += `  <c:axId val="${valAxisId}"/>`;
   strXml += '  <c:scaling>';
   if (opts.valAxisLogScaleBase) strXml += `<c:logBase val="${opts.valAxisLogScaleBase}"/>`;
-  strXml +=
-    '<c:orientation val="' +
-    (opts.valAxisOrientation || (opts.barDir === 'col' ? 'minMax' : 'minMax')) +
-    '"/>';
-  if (opts.valAxisMaxVal || opts.valAxisMaxVal === 0)
+  strXml += `<c:orientation val="${
+    opts.valAxisOrientation || (opts.barDir === 'col' ? 'minMax' : 'minMax')
+  }"/>`;
+  if (opts.valAxisMaxVal || opts.valAxisMaxVal === 0) {
     strXml += `<c:max val="${opts.valAxisMaxVal}"/>`;
-  if (opts.valAxisMinVal || opts.valAxisMinVal === 0)
+  }
+  if (opts.valAxisMinVal || opts.valAxisMinVal === 0) {
     strXml += `<c:min val="${opts.valAxisMinVal}"/>`;
+  }
   strXml += '  </c:scaling>';
   strXml += `  <c:delete val="${opts.valAxisHidden ? 1 : 0}"/>`;
-  strXml += '  <c:axPos val="' + axisPos + '"/>';
+  strXml += `  <c:axPos val="${axisPos}"/>`;
   if (opts.valGridLine.style !== 'none') strXml += createGridLineElement(opts.valGridLine);
   // '<c:title>' comes between '</c:majorGridlines>' and '<c:numFmt>'
   if (opts.showValAxisTitle) {
@@ -2036,60 +2017,57 @@ function makeValAxis(opts: IChartOptsLib, valAxisId: string): string {
     strXml += '  <c:minorTickMark val="none"/>';
     strXml += '  <c:tickLblPos val="nextTo"/>';
   } else {
-    strXml += ' <c:majorTickMark val="' + (opts.valAxisMajorTickMark || 'out') + '"/>';
-    strXml += ' <c:minorTickMark val="' + (opts.valAxisMinorTickMark || 'none') + '"/>';
-    strXml +=
-      ' <c:tickLblPos val="' +
-      (opts.valAxisLabelPos || (opts.barDir === 'col' ? 'nextTo' : 'low')) +
-      '"/>';
+    strXml += ` <c:majorTickMark val="${opts.valAxisMajorTickMark || 'out'}"/>`;
+    strXml += ` <c:minorTickMark val="${opts.valAxisMinorTickMark || 'none'}"/>`;
+    strXml += ` <c:tickLblPos val="${
+      opts.valAxisLabelPos || (opts.barDir === 'col' ? 'nextTo' : 'low')
+    }"/>`;
   }
   strXml += ' <c:spPr>';
   strXml += `   <a:ln w="${opts.valAxisLineSize ? valToPts(opts.valAxisLineSize) : ONEPT}" cap="flat">`;
   strXml += !opts.valAxisLineShow
     ? '<a:noFill/>'
-    : '<a:solidFill>' +
-      createColorElement(opts.valAxisLineColor || DEF_CHART_GRIDLINE.color) +
-      '</a:solidFill>';
-  strXml += '     <a:prstDash val="' + (opts.valAxisLineStyle || 'solid') + '"/>';
+    : `<a:solidFill>${createColorElement(
+        opts.valAxisLineColor || DEF_CHART_GRIDLINE.color,
+      )}</a:solidFill>`;
+  strXml += `     <a:prstDash val="${opts.valAxisLineStyle || 'solid'}"/>`;
   strXml += '     <a:round/>';
   strXml += '   </a:ln>';
   strXml += ' </c:spPr>';
   strXml += ' <c:txPr>';
-  strXml += `  <a:bodyPr${opts.valAxisLabelRotate ? ' rot="' + convertRotationDegrees(opts.valAxisLabelRotate).toString() + '"' : ''}/>`; // don't specify rot 0 so we get the auto behavior
+  strXml += `  <a:bodyPr${opts.valAxisLabelRotate ? ` rot="${convertRotationDegrees(opts.valAxisLabelRotate).toString()}"` : ''}/>`; // don't specify rot 0 so we get the auto behavior
   strXml += '  <a:lstStyle/>';
   strXml += '  <a:p>';
   strXml += '    <a:pPr>';
   strXml += `      <a:defRPr sz="${Math.round((opts.valAxisLabelFontSize || DEF_FONT_SIZE) * 100)}" b="${opts.valAxisLabelFontBold ? 1 : 0}" i="${opts.valAxisLabelFontItalic ? 1 : 0}" u="none" strike="noStrike">`;
-  strXml +=
-    '        <a:solidFill>' +
-    createColorElement(opts.valAxisLabelColor || DEF_FONT_COLOR) +
-    '</a:solidFill>';
-  strXml += '        <a:latin typeface="' + (opts.valAxisLabelFontFace || 'Arial') + '"/>';
+  strXml += `        <a:solidFill>${createColorElement(
+    opts.valAxisLabelColor || DEF_FONT_COLOR,
+  )}</a:solidFill>`;
+  strXml += `        <a:latin typeface="${opts.valAxisLabelFontFace || 'Arial'}"/>`;
   strXml += '      </a:defRPr>';
   strXml += '    </a:pPr>';
-  strXml += '  <a:endParaRPr lang="' + (opts.lang || 'en-US') + '"/>';
+  strXml += `  <a:endParaRPr lang="${opts.lang || 'en-US'}"/>`;
   strXml += '  </a:p>';
   strXml += ' </c:txPr>';
-  strXml += ' <c:crossAx val="' + crossAxId + '"/>';
+  strXml += ` <c:crossAx val="${crossAxId}"/>`;
   if (typeof opts.catAxisCrossesAt === 'number') {
     strXml += ` <c:crossesAt val="${opts.catAxisCrossesAt}"/>`;
   } else if (typeof opts.catAxisCrossesAt === 'string') {
-    strXml += ' <c:crosses val="' + opts.catAxisCrossesAt + '"/>';
+    strXml += ` <c:crosses val="${opts.catAxisCrossesAt}"/>`;
   } else {
     const isRight = axisPos === 'r' || axisPos === 't';
     const crosses = isRight ? 'max' : 'autoZero';
-    strXml += ' <c:crosses val="' + crosses + '"/>';
+    strXml += ` <c:crosses val="${crosses}"/>`;
   }
-  strXml +=
-    ' <c:crossBetween val="' +
-    (opts._type === CHART_TYPE.SCATTER ||
+  strXml += ` <c:crossBetween val="${
+    opts._type === CHART_TYPE.SCATTER ||
     !!(
       Array.isArray(opts._type) &&
       opts._type.filter((type) => type.type === CHART_TYPE.AREA).length > 0
     )
       ? 'midCat'
-      : 'between') +
-    '"/>';
+      : 'between'
+  }"/>`;
   if (opts.valAxisMajorUnit) strXml += ` <c:majorUnit val="${opts.valAxisMajorUnit}"/>`;
   if (opts.valAxisDisplayUnit) {
     strXml += `<c:dispUnits><c:builtInUnit val="${opts.valAxisDisplayUnit}"/>${opts.valAxisDisplayUnitLabel ? '<c:dispUnitsLbl/>' : ''}</c:dispUnits>`;
@@ -2112,13 +2090,12 @@ function makeSerAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
 
   // Build ser axis tag
   strXml += '<c:serAx>';
-  strXml += '  <c:axId val="' + axisId + '"/>';
-  strXml +=
-    '  <c:scaling><c:orientation val="' +
-    (opts.serAxisOrientation || (opts.barDir === 'col' ? 'minMax' : 'minMax')) +
-    '"/></c:scaling>';
-  strXml += '  <c:delete val="' + (opts.serAxisHidden ? '1' : '0') + '"/>';
-  strXml += '  <c:axPos val="' + (opts.barDir === 'col' ? 'b' : 'l') + '"/>';
+  strXml += `  <c:axId val="${axisId}"/>`;
+  strXml += `  <c:scaling><c:orientation val="${
+    opts.serAxisOrientation || (opts.barDir === 'col' ? 'minMax' : 'minMax')
+  }"/></c:scaling>`;
+  strXml += `  <c:delete val="${opts.serAxisHidden ? '1' : '0'}"/>`;
+  strXml += `  <c:axPos val="${opts.barDir === 'col' ? 'b' : 'l'}"/>`;
   strXml += opts.serGridLine.style !== 'none' ? createGridLineElement(opts.serGridLine) : '';
   // '<c:title>' comes between '</c:majorGridlines>' and '<c:numFmt>'
   if (opts.showSerAxisTitle) {
@@ -2153,13 +2130,14 @@ function makeSerAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
   strXml += `      <a:latin typeface="${opts.serAxisLabelFontFace || 'Arial'}"/>`;
   strXml += '   </a:defRPr>';
   strXml += '  </a:pPr>';
-  strXml += '  <a:endParaRPr lang="' + (opts.lang || 'en-US') + '"/>';
+  strXml += `  <a:endParaRPr lang="${opts.lang || 'en-US'}"/>`;
   strXml += '  </a:p>';
   strXml += ' </c:txPr>';
-  strXml += ' <c:crossAx val="' + valAxisId + '"/>';
+  strXml += ` <c:crossAx val="${valAxisId}"/>`;
   strXml += ' <c:crosses val="autoZero"/>';
-  if (opts.serAxisLabelFrequency)
-    strXml += ' <c:tickLblSkip val="' + opts.serAxisLabelFrequency + '"/>';
+  if (opts.serAxisLabelFrequency) {
+    strXml += ` <c:tickLblSkip val="${opts.serAxisLabelFrequency}"/>`;
+  }
 
   // Issue#149: PPT will auto-adjust these as needed after calcing the date bounds, so we only include them when specified by user
   if (opts.serLabelFormatCode) {
@@ -2173,12 +2151,15 @@ function makeSerAxis(opts: IChartOptsLib, axisId: string, valAxisId: string): st
         opts[opt] = null;
       }
     });
-    if (opts.serAxisBaseTimeUnit)
+    if (opts.serAxisBaseTimeUnit) {
       strXml += ` <c:baseTimeUnit  val="${opts.serAxisBaseTimeUnit.toLowerCase()}"/>`;
-    if (opts.serAxisMajorTimeUnit)
+    }
+    if (opts.serAxisMajorTimeUnit) {
       strXml += ` <c:majorTimeUnit val="${opts.serAxisMajorTimeUnit.toLowerCase()}"/>`;
-    if (opts.serAxisMinorTimeUnit)
+    }
+    if (opts.serAxisMinorTimeUnit) {
       strXml += ` <c:minorTimeUnit val="${opts.serAxisMinorTimeUnit.toLowerCase()}"/>`;
+    }
     if (opts.serAxisMajorUnit) strXml += ` <c:majorUnit val="${opts.serAxisMajorUnit}"/>`;
     if (opts.serAxisMinorUnit) strXml += ` <c:minorUnit val="${opts.serAxisMinorUnit}"/>`;
   }
@@ -2211,11 +2192,11 @@ function genXmlTitle(opts: IChartPropsTitle, chartX?: number, chartY?: number): 
     const totalX = opts.titlePos.x + chartX;
     const totalY = opts.titlePos.y + chartY;
     let valX = totalX === 0 ? 0 : (totalX * (totalX / 5)) / 10;
-    if (valX >= 1) valX = valX / 10;
-    if (valX >= 0.1) valX = valX / 10;
+    if (valX >= 1) valX /= 10;
+    if (valX >= 0.1) valX /= 10;
     let valY = totalY === 0 ? 0 : (totalY * (totalY / 5)) / 10;
-    if (valY >= 1) valY = valY / 10;
-    if (valY >= 0.1) valY = valY / 10;
+    if (valY >= 1) valY /= 10;
+    if (valY >= 0.1) valY /= 10;
     layout = `<c:layout><c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="${valX}"/><c:y val="${valY}"/></c:manualLayout></c:layout>`;
   }
 
@@ -2290,7 +2271,7 @@ function createShadowElement(options: ShadowProps, defaults: object): string {
   const blur = valToPts(opts.blur);
   const offset = valToPts(opts.offset);
   const angle = Math.round(opts.angle * 60000);
-  const color = opts.color;
+  const { color } = opts;
   const opacity = Math.round(opts.opacity * 100000);
   const rotShape = opts.rotateWithShape ? 1 : 0;
 
@@ -2312,11 +2293,10 @@ function createGridLineElement(glOpts: OptsChartGridLine): string {
   let strXml = '<c:majorGridlines>';
   strXml += ' <c:spPr>';
   strXml += `  <a:ln w="${valToPts(glOpts.size || DEF_CHART_GRIDLINE.size)}" cap="${createLineCap(glOpts.cap || DEF_CHART_GRIDLINE.cap)}">`;
-  strXml +=
-    '  <a:solidFill><a:srgbClr val="' +
-    (glOpts.color || DEF_CHART_GRIDLINE.color) +
-    '"/></a:solidFill>'; // should accept scheme colors as implemented in [Pull #135]
-  strXml += '   <a:prstDash val="' + (glOpts.style || DEF_CHART_GRIDLINE.style) + '"/><a:round/>';
+  strXml += `  <a:solidFill><a:srgbClr val="${
+    glOpts.color || DEF_CHART_GRIDLINE.color
+  }"/></a:solidFill>`; // should accept scheme colors as implemented in [Pull #135]
+  strXml += `   <a:prstDash val="${glOpts.style || DEF_CHART_GRIDLINE.style}"/><a:round/>`;
   strXml += '  </a:ln>';
   strXml += ' </c:spPr>';
   strXml += '</c:majorGridlines>';

@@ -8,9 +8,9 @@ import {
   DEF_FONT_COLOR,
   ONEPT,
   SchemeColor,
-  SCHEME_COLORS,
+  type SCHEME_COLORS,
 } from './core-enums';
-import {
+import type {
   PresLayout,
   TextGlowProps,
   PresSlide,
@@ -64,7 +64,7 @@ export function getSmartParseNumber(size: Coord, xyDir: 'X' | 'Y', layout: PresL
  * @returns {string} UUID
  */
 export function getUuid(uuidFormat: string): string {
-  return uuidFormat.replace(/[xy]/g, function (c) {
+  return uuidFormat.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
     const v = c === 'x' ? r : (r & 0x3) | 0x8;
     return v.toString(16);
@@ -78,7 +78,7 @@ export function getUuid(uuidFormat: string): string {
  */
 export function encodeXmlEntities(xml: string): string {
   // NOTE: Dont use short-circuit eval here as value c/b "0" (zero) etc.!
-  if (typeof xml === 'undefined' || xml == null) return '';
+  if (typeof xml === 'undefined' || xml === null) return '';
   // Split the string by <m:oMath> elements to preserve math content
   const parts = xml.toString().split(/(<m:oMath[^>]*>[\s\S]*?<\/m:oMath>)/g);
   // Process only the parts that are not inside <m:oMath> tags
@@ -97,7 +97,6 @@ export function encodeXmlEntities(xml: string): string {
         .replace(/'/g, '&apos;');
     })
     .join('');
-  console.log('str', str);
   return str;
 }
 
@@ -130,7 +129,7 @@ export function valToPts(pt: number | string): number {
  * @returns {number} calculated `rot` value
  */
 export function convertRotationDegrees(d: number): number {
-  d = d || 0;
+  d ||= 0;
   return Math.round((d > 360 ? d - 360 : d) * 60000);
 }
 
@@ -141,7 +140,7 @@ export function convertRotationDegrees(d: number): number {
  */
 export function componentToHex(c: number): string {
   const hex = c.toString(16);
-  return hex.length === 1 ? '0' + hex : hex;
+  return hex.length === 1 ? `0${hex}` : hex;
 }
 
 /**
@@ -194,8 +193,7 @@ export function createColorElement(
   }
 
   const tagName = REGEX_HEX_COLOR.test(colorVal) ? 'srgbClr' : 'schemeClr';
-  const colorAttr =
-    'val="' + (REGEX_HEX_COLOR.test(colorVal) ? colorVal.toUpperCase() : colorVal) + '"';
+  const colorAttr = `val="${REGEX_HEX_COLOR.test(colorVal) ? colorVal.toUpperCase() : colorVal}"`;
 
   return innerElements
     ? `<a:${tagName} ${colorAttr}>${innerElements}</a:${tagName}>`
@@ -213,7 +211,7 @@ export function createGlowElement(options: TextGlowProps, defaults: TextGlowProp
   let strXml = '';
   const opts = { ...defaults, ...options };
   const size = Math.round(opts.size * ONEPT);
-  const color = opts.color;
+  const { color } = opts;
   const opacity = Math.round(opts.opacity * 100000);
 
   strXml += `<a:glow rad="${size}">`;
@@ -239,10 +237,12 @@ export function genXmlColorSelection(props: Color | ShapeFillProps | ShapeLinePr
     else {
       if (props.type) fillType = props.type;
       if (props.color) colorVal = props.color;
-      if (props.alpha)
-        internalElements += `<a:alpha val="${Math.round((100 - props.alpha) * 1000)}"/>`; // DEPRECATED: @deprecated v3.3.0
-      if (props.transparency)
+      if (props.alpha) {
+        internalElements += `<a:alpha val="${Math.round((100 - props.alpha) * 1000)}"/>`;
+      } // DEPRECATED: @deprecated v3.3.0
+      if (props.transparency) {
         internalElements += `<a:alpha val="${Math.round((100 - props.transparency) * 1000)}"/>`;
+      }
     }
 
     switch (fillType) {
