@@ -47,6 +47,12 @@ metrics:
 
 # Phase 01 Plan 01: Custom ID Support - Summary
 
+> ⚠️ **2026-11-04 修订说明 —— 本文档记录的是 2026-06-11 实施会话的原始内容，其中「Shape XML id output」一节描述的契约（自定义 ID 写入 `<p:cNvPr @id>`）已被证明是缺陷并修正。**
+>
+> 原因：`<p:cNvPr @id>` 在 ECMA-376 中是 `ST_DrawingElementId`（unsignedInt），非数字值会让 PowerPoint **拒绝打开整个文件**（实测 `E_FAIL`）。自定义 ID 现改由同一元素的 `@title` 承载，`<p:cNvPr @id>` 恒为数字自增值。
+>
+> 下方「Changes Made」第 3 节描述的是**当时**的实现，保留作为历史记录；**当前实现**见 `01-VERIFICATION.md` 与 `src/gen-xml.ts` 的三个 emitter。修正提交：`b1417da5`。
+
 ## One-liner
 
 实现用户自定义 ID 功能，支持通过 shape({ id: 'myShape' }) 和 slide.id = 'slide1' 设置自定义 ID，并在生成的 XML 中输出该 ID。

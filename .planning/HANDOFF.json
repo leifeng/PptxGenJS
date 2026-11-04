@@ -1,36 +1,33 @@
 {
   "version": "1.0",
-  "timestamp": "2026-06-10 16:25:42",
+  "timestamp": "2026-11-04 06:45:00",
   "phase": null,
-  "phase_name": "brainstorming-animation-support",
+  "phase_name": null,
   "phase_dir": null,
   "plan": null,
   "task": null,
   "total_tasks": null,
-  "status": "paused",
+  "status": "complete",
   "completed_tasks": [
     {"id": 1, "name": "Analyze codebase ID generation mechanism", "status": "done", "notes": "Found IDs are auto-generated (idx+2 for shapes), no user-customizable ID field exists"},
-    {"id": 2, "name": "Clarify animation requirements with user", "status": "done", "notes": "Basic animation: Entrance/Exit/Emphasis, shapes/text/images, trigger: afterPrevious/before, timing: duration/delay/speed"},
-    {"id": 3, "name": "Propose API design approach", "status": "done", "notes": "Selected approach A: Independent animation API (slide.addAnimation())"}
+    {"id": 2, "name": "Clarify animation requirements with user", "status": "done", "notes": "Scope reduced by user: the library only needs to expose custom IDs; animation effects are implemented by the backend"},
+    {"id": 3, "name": "Propose API design approach", "status": "done", "notes": "Selected approach A: Independent animation API (slide.addAnimation()) - later deferred to the backend"},
+    {"id": 4, "name": "Phase 01 implementation (custom ID for shapes + slides)", "status": "done", "notes": "ShapeProps.id, PresSlide.id, Slide.id getter/setter, XML output"},
+    {"id": 5, "name": "Phase 01 verification + UAT", "status": "done", "notes": "Verification passed; UAT 6/6 after the 2026-11-04 revision"},
+    {"id": 6, "name": "Debug the custom-id-not-emitted report", "status": "done", "notes": "Root cause: type gap + routing gap + destination gap. Custom ID moved to <p:cNvPr title>; @id stays numeric"},
+    {"id": 7, "name": "Extend custom ID to images and charts", "status": "done", "notes": "ImageProps.id + IChartPropsBase.id; addImageDefinition now passes id through"},
+    {"id": 8, "name": "Add the first regression test suite", "status": "done", "notes": "tests/custom-id.test.cjs (npm test), 20 assertions, non-vacuous"}
   ],
-  "remaining_tasks": [
-    {"id": 4, "name": "Verify OpenXML animation structure against spec or real PPTX", "status": "not_started"},
-    {"id": 5, "name": "Write design spec document", "status": "not_started"},
-    {"id": 6, "name": "Create implementation plan", "status": "not_started"}
-  ],
-  "blockers": [
-    {"description": "OpenXML animation XML structure needs verification - current sample may not conform to ECMA-376 spec", "type": "technical", "workaround": "Need a real PPTX file with animation to extract reference XML structure"}
-  ],
-  "human_actions_pending": [
-    {"action": "Provide a PPTX file with animations OR confirm using ECMA-376 schema reference", "context": "Need to verify correct OpenXML structure for animation timing nodes", "blocking": true}
-  ],
+  "remaining_tasks": [],
+  "blockers": [],
+  "human_actions_pending": [],
   "decisions": [
-    {"decision": "Selected approach A: Independent animation API", "rationale": "Clean separation of concerns, follows existing addXxx pattern, supports complex cross-element animations"},
-    {"decision": "Basic animation set (Entrance/Exit/Emphasis)", "rationale": "User selected option A - standard animation set with common effects"},
-    {"decision": "Trigger: afterPrevious/before (not full trigger set)", "rationale": "User selected option B - common triggers for most use cases"},
-    {"decision": "Timing: duration/delay/speed", "rationale": "User selected option A - full timing control"}
+    {"decision": "Scope reduced to custom-ID support only; animation effects implemented by the backend", "rationale": "User explicitly stated the library does not need to implement animation effects"},
+    {"decision": "Custom id travels in <p:cNvPr title>; <p:cNvPr id> always holds the numeric auto-increment value", "rationale": "ECMA-376 types @id as ST_DrawingElementId (unsignedInt); PowerPoint refuses to open a deck whose cNvPr id is non-numeric (measured with PowerPoint 15.0 COM)"},
+    {"decision": "Backend contract: locate the element by title, then use its numeric id as the animation target", "rationale": "A string id could never have served as <p:spTgt spid=\"N\"> anyway"},
+    {"decision": "Slide-level id keeps its existing <p:cSld id> emission", "rationale": "PowerPoint tolerates the attribute there (measured: opens fine)"}
   ],
   "uncommitted_files": [],
-  "next_action": "Verify OpenXML animation structure by extracting from a real PPTX file or reviewing ECMA-376 Part 1 Section 19.7.2",
-  "context_notes": "Brainstorming animation support for PptxGenJS. User wants to add PPT animation capabilities. Need to verify XML structure before finalizing design spec."
+  "next_action": "Milestone v1.0 is complete and archived. Start the next milestone with /gsd-new-milestone.",
+  "context_notes": "Phase 01 (custom ID support) is complete and verified (7/7 truths, UAT 6/6). The 2026-11-04 debug session corrected a defect that had shipped since 2026-06-11: the custom id was written into <p:cNvPr id>, which makes PowerPoint refuse to open the file. See .planning/debug/resolved/custom-id-not-emitted.md and .planning/debug/knowledge-base.md."
 }

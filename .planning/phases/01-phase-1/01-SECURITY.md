@@ -84,6 +84,16 @@ Not STRIDE threats from the phase threat register; recorded so they are not redi
   Carried forward as a design consideration for the animation phase, which is the consumer of
   these ids.
 
+  > **2026-11-04 结局更新 —— 该"已接受的风险"实际发生了，且比预期严重。**
+  >
+  > 假设"把校验交给 PowerPoint"被证伪：PowerPoint 15.0 **不是给出"需要修复"警告，而是直接拒绝打开整个文件**（COM `Presentations.Open` → `E_FAIL`）。受影响的**不止本次新增的形状路径 —— phase-01 已发布的 `addShape({ id })` / `addImage({ id })` / `addChart({ id })` 自 2026-06-11 起就一直在生成打不开的 pptx**。
+  >
+  > 修复（提交 `b1417da5`）：自定义 ID 改由同一 `<p:cNvPr>` 元素的 **`@title`** 承载（`xsd:string`，安全），`<p:cNvPr @id>` 恒为数字自增值 —— 这同时消除了"用户 ID 占用自增槽位、导致 XML `@id` 与 PowerPoint 实际分配的 shape id 不一致"的次生问题。
+  >
+  > `p:cSld/@id` 未受影响：PowerPoint 容忍该属性（实测可正常打开），保持现状。
+  >
+  > **教训**：把合规性校验外包给消费方（"PowerPoint 会告诉我们"）在没有闭环验证的情况下是危险的 —— 必须真的去打开一次文件。`01-VALIDATION.md` 早已列出 "PPTX file opens in PowerPoint" 这项手工验证，却从未执行（该文档始终是 `status: draft`）。
+
 ---
 
 ## Security Audit Trail
