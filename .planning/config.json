@@ -8,36 +8,13 @@
   "phases": [
     {
       "phase": 1,
-      "name": "基础框架",
-      "status": "pending",
-      "tasks": ["T1.1-类型接口定义", "T1.2-addAnimation方法", "T1.3-动画存储", "T1.4-XML生成框架"]
-    },
-    {
-      "phase": 2,
-      "name": "入场/退场动画",
-      "status": "pending",
-      "tasks": ["T2.1-fadeIn/fadeOut", "T2.2-flyIn/flyOut", "T2.3-popIn/popOut", "T2.4-zoomIn/zoomOut", "T2.5-其他入场/退场"]
-    },
-    {
-      "phase": 3,
-      "name": "强调动画",
-      "status": "pending",
-      "tasks": ["T3.1-pulse", "T3.2-teeter", "T3.3-spin", "T3.4-其他强调"]
-    },
-    {
-      "phase": 4,
-      "name": "触发和计时",
-      "status": "pending",
-      "tasks": ["T4.1-afterPrevious触发", "T4.2-beforePrevious触发", "T4.3-onClick触发", "T4.4-计时参数"]
-    },
-    {
-      "phase": 5,
-      "name": "测试和文档",
-      "status": "pending",
-      "tasks": ["T5.1-单元测试", "T5.2-集成测试", "T5.3-API文档", "T5.4-类型导出"]
+      "name": "用户自定义 ID 支持",
+      "status": "completed",
+      "shipped_in": "v1.0",
+      "tasks": ["T1.1-类型接口定义", "T1.2-运行时透传", "T1.3-XML落点(@title)", "T1.4-回归测试与产物验证"]
     }
   ],
   "requirements_doc": ".planning/REQUIREMENTS.md",
   "roadmap_doc": ".planning/ROADMAP.md",
-  "next_action": "开始 Phase 1 基础框架开发"
+  "next_action": "开始新里程碑规划（/gsd-new-milestone）"
 }
