@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
 status: planning
-last_updated: "2026-11-04T09:49:44.719Z"
+last_updated: "2026-11-04T09:55:10.000Z"
 last_activity: 2026-11-04
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -22,22 +22,27 @@ progress:
 | 项目 | 状态 |
 |------|------|
 | 项目初始化 | ✅ 完成 |
-| 需求文档 (REQUIREMENTS.md) | ✅ 完成（已按实际交付范围修订） |
-| 路线图 (ROADMAP.md) | ✅ 完成 |
+| 需求文档 (REQUIREMENTS.md) | ✅ 完成（v1.1 共 21 条 v1 需求 + 追溯表） |
+| 路线图 (ROADMAP.md) | ✅ 完成（v1.1 Phase 2-5） |
 | 项目配置 (config.json) | ✅ 完成 |
-| Phase 1 实施 | ✅ 完成 |
+| Phase 1 实施 | ✅ 完成（v1.0） |
 | Phase 1 验证 | ✅ passed（2026-11-04 复验，7/7 truths） |
 | v1.0 里程碑 | ✅ 完成 |
+| v1.1 需求定义 | ✅ 完成（2026-11-04） |
+| v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
+| v1.1 Phase 2 | ⏸ 待规划（Planning next phase） |
 
 ## 阶段进度
 
 | Phase | 名称 | 状态 | 完成度 |
 |-------|------|------|--------|
-| 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过 | 100% |
-| 2 | 入场/退场动画 | ⏸ 已取消（范围缩减） | — |
-| 3 | 强调动画 | ⏸ 已取消（范围缩减） | — |
-| 4 | 触发和计时 | ⏸ 已取消（范围缩减） | — |
-| 5 | 测试和文档 | ⏸ 已取消（范围缩减） | — |
+| 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
+| 2 | 动画模板库与效果命名映射 | ⏳ 待规划 | 0% |
+| 3 | XML 拼接引擎与触发时序 | ⏳ 待规划 | 0% |
+| 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
+| 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
+
+> 注：v1.0 期间曾列过 5 个占位阶段（入场/退场动画、强调动画、触发和计时、测试和文档），因当时范围收缩而取消；上表为 v1.1 的实际阶段结构。
 
 ## 已完成任务
 
@@ -52,28 +57,24 @@ progress:
 - [x] 2026-11-04 修复：图片 / 图表补齐自定义 ID 支持
 - [x] 2026-11-04 补入首个回归测试套件（`tests/custom-id.test.cjs` + `npm test`）
 - [x] 2026-11-04 归档 v1.0 里程碑（ROADMAP / REQUIREMENTS / 阶段文档）+ 复盘（`RETROSPECTIVE.md`）+ 标签 `v1.0`
+- [x] 2026-11-04 定义 v1.1 需求（21 条：TPL×6 / GEN×5 / TRG×3 / PRM×4 / VLD×3）
+- [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
 
 ## 下一步行动
 
-**v1.0 里程碑已完成并归档。** 下一步为新里程碑规划：
-
 ```
-/clear` 然后 `/gsd-new-milestone
+/gsd-plan-phase 2
 ```
 
-候选方向（来自 PROJECT.md 的 Active 需求）：
-- 表格单元格级定位方案
-- 媒体（音 / 视频）自定义 ID
-
----
+规划 Phase 2「动画模板库与效果命名映射」（TPL-01..05）—— 从 `动画示例.xml` 拆解 82 条占位符化模板 + 注册表补齐 28 条 + 修复 3 类缺陷 + PPTist 92 名 ↔ presetKey 映射表。
 
 ## Project Reference
 
 See: .planning/PROJECT.md (updated 2026-11-04)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
-**Core value:** 给后端一个可编程定位的稳定锚点 —— 库输出自定义 ID，后端据此注入动画。
-**Current focus:** Planning next milestone
+**Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
+**Current focus:** Planning next phase — Phase 2 动画模板库与效果命名映射
 
 ---
 
@@ -81,35 +82,43 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 | 决策 | 理由 | 状态 |
 |------|------|------|
-| 只做自定义 ID，动画效果交给后端 | 用户明确不需要库内实现动画效果 | ✓ 生效 |
+| 只做自定义 ID，动画效果交给后端 | 用户明确不需要库内实现动画效果（v1.0 范围，v1.1 已反转） | ✓ 生效（v1.0） |
 | 自定义 ID 用用户指定的字符串 | 后端可用语义化 ID 定位元素 | ✓ 生效 |
 | 自定义 ID 落在 `<p:cNvPr title>`，`<p:cNvPr id>` 恒为数字 | `@id` 是 `ST_DrawingElementId`，非数字值会让 PowerPoint 拒绝打开文件（实测） | ✓ 生效（原设计已修正） |
 | 文本项级 ID 携带进形状 options 时复制 options 对象 | 不改动调用方对象，跨页复用不串 ID | ✓ 生效 |
 | 图片 options 逐字段重建 → 显式透传 `id` | 否则 ID 在到达 XML 前被丢弃 | ✓ 生效 |
 | `<p:cSld id>` 保持现状 | PowerPoint 容忍该属性 | ⚠️ 待复查 |
 | 表格 / 媒体的 `@id` 方案不动 | 与自定义 ID 无关的既有问题 | — 待处理 |
+| 模板库以样本 82 条为基线，注册表补 28 条 | 样本是真实 PowerPoint 产物；两源效果本体实测逐字节一致 | ✓ 生效（v1.1） |
+| 退场模板：注册表 exit + 修复 3 类缺陷 + 特征校验兜底派生 | exit 家族 29 个 key 公式引用缺 `#` 前缀（非法 OOXML） | ✓ 生效（v1.1） |
+| 效果命名沿用 PPTist 92 名 + presetKey 直通 | 上游 JSON 直接给 PPTist 名；presetKey 直通覆盖 67 条无对应名效果 | ✓ 生效（v1.1） |
+| 元素 id 用字符串自定义 ID，库内查表解析为数字 `spid` | 与上游 JSON 的 `elId` 对齐；v1.0 的锚点成为库自身的查表键 | ✓ 生效（v1.1） |
+| 映射不到的效果名 → 报错并列出可用名 | 不静默降级、不跳过 | ✓ 生效（v1.1） |
 
 ## 已知限制
 
-- 表格不支持自定义 ID（无单元格级锚点）
-- 媒体（音 / 视频）不支持自定义 ID（`@id` 锁定在预览图 `rId`）
+- 表格不支持自定义 ID（无单元格级锚点）→ 表格元素暂无法作为动画目标
+- 媒体（音 / 视频）不支持自定义 ID（`@id` 锁定在预览图 `rId`）→ 媒体元素暂无法作为动画目标
 - 表格 `<p:cNvPr @id>` 与形状 `idx + 2` 方案冲突（既有问题）
 - `types/index.d.ts` 的 `ObjectOptions` 存在既有 TS2320
+- 样本 82 条中 67 条无 PPTist 对应名，只能经 presetKey 直通暴露
 
 ## 关键技术债
 
-- 仓库此前无测试套件；v1.0 仅补入 1 个回归测试文件
+- 仓库此前无测试套件；v1.0 仅补入 1 个回归测试文件（v1.1 Phase 5 扩充）
+- 仓库无通用测试框架与 CI 流水线 —— `tests/custom-id.test.cjs` 是 plain node 脚本，无法并行、无法出覆盖率
 - `gulp build min cjs es bundle` 并发执行会产出陈旧 bundle —— 用 `gulp --series` 或 `yarn ship`
 - `rollup-plugin-typescript2` 诊断缓存按文件自身内容哈希，依赖变更不失效 —— 已用 `clean: true` 关闭
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-11-04 — Milestone v1.1 started
+Phase: 2 of 4（本里程碑 Phase 2-5）— 动画模板库与效果命名映射
+Plan: — （尚未规划）
+Status: Planning next phase
+Last activity: 2026-11-04 — v1.1 路线图创建完成（Phase 2-5，21/21 需求映射）
 
+Progress: [░░░░░░░░░] 0%
 
 ## Operator Next Steps
 
-- Start the next milestone with /gsd-new-milestone
+- `/gsd-plan-phase 2` — 规划 Phase 2「动画模板库与效果命名映射」（TPL-01..05）

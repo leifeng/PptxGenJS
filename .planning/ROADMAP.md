@@ -3,6 +3,7 @@
 ## Milestones
 
 - ✅ **v1.0 自定义 ID 支持** — Phase 1（shipped 2026-11-04）
+- 🚧 **v1.1 库内动画支持** — Phase 2-5（in progress）
 
 ## Phases
 
@@ -15,13 +16,100 @@
 
 </details>
 
+### 🚧 v1.1 库内动画支持 (Phase 2-5)
+
+**Milestone Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
+配置进、XML 出 —— 中间没有需要调用方自己拼 OOXML 的环节。
+
+- [ ] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 82 条占位符化模板、补齐缺失的 28 条，并建立 PPTist 92 名 ↔ presetKey 映射
+- [ ] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `bldLst` 对应
+- [ ] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向 / 重复 / 倒放 / 加减速等扩展参数一并渲染
+- [ ] **Phase 5: 静态校验、PowerPoint 实测与回归测试** - 静态校验清单、真实 PowerPoint 打开并回读 `MainSequence` 计数、`npm test` 回归
+
+## v1.1 阶段切分依据
+
+需求按**交付边界**而非技术分层切分，依赖链为：**模板资产 → 拼接引擎 → 幻灯片接入 → 校验验证**。
+
+| 切分 | 依据 |
+|------|------|
+| TPL-01..05 单独成 Phase 2 | 模板库是**纯数据资产**，不产出任何 XML，可在没有拼接器的情况下独立验收（查得到、查得准）。它必须先于任何渲染动作存在 —— 拼接器没有模板可用就拼不出东西 |
+| GEN / TRG / TPL-06 归入 Phase 3 | 这组需求是**同一个可调用单元**：输入「元素 + 配置数组」，输出「一段 `<p:timing>` XML」。编号分配（GEN-04/05）、触发嵌套（TRG-01/02）、首效果约束（TRG-03）、未知效果名报错（TPL-06）都发生在同一次拼接里，拆开会出现「拼得出但编号会撞」的中间态 |
+| PRM-01 留在 Phase 3 | 时长 / 延迟是模板占位符 `__DUR__` / `__DELAY__` 的回填，与拼接同一次完成；没有时长的 `<p:timing>` 不构成可用的交付物 |
+| GEN-03 + PRM-02..04 归入 Phase 4 | 这一组是**配置面到文件的最后一公里**：效果最终要随幻灯片写进 deck，方向覆盖 / 重复 / 倒放 / 加减速 / 忽略未知 `extensions` 也只有在完整配置入口上才可观测 |
+| VLD-01..03 独立成 Phase 5（末位） | PowerPoint COM 实测是**环境依赖、代价高**的验证闸门（需真实 PowerPoint 15.0），与实现工作解耦；静态校验与回归测试需要覆盖前四个阶段的全部产出，必须最后收口 |
+
+**边界说明：** TRG-03（首个效果不得为 `afterEffect`）的**报错**落在 Phase 3 —— 拼接时即刻拒绝；VLD-01 的静态清单会**再次**核对同一条规则，属纵深防御，两者不重复计为两条需求。
+
+## Phase Details
+
+### Phase 2: 动画模板库与效果命名映射
+**Goal**: 开发者能查到「任意 PPTist 效果名或 PowerPoint presetKey 对应哪段占位符化的 `<p:par>` 模板」，库内备齐可直接用于拼接的模板资产。
+**Depends on**: Phase 1（v1.0 交付的字符串自定义 ID 是动画目标的定位前提）
+**Requirements**: TPL-01, TPL-02, TPL-03, TPL-04, TPL-05
+**Success Criteria** (what must be TRUE):
+  1. 开发者从 `动画示例.xml` 拆出 82 条占位符化效果模板，按 presetClass 分文件落在 `src/animations/`；每条模板内的 `cTn@id` / `spTgt@spid` / `cTn@grpId` / `cTn@nodeType` / `dur` / `cond@delay` 均已占位符化，行为树本体原样保留（含 `<p:iterate type="lt">`）
+  2. 模板库覆盖样本缺失的 28 个 presetKey（9 个入场方向变体 + 19 个退场），补齐后 PPTist 92 个效果名所需的 44 个 presetKey 全部可查；样本富余的 67 条 PowerPoint 专属效果也能用 presetKey 直通命中
+  3. 来自注册表的模板在入库前已完成修复 —— 公式引用带 `#` 前缀、命名空间前缀归一为 `p:`、`nodeType` 与 `spid` 已参数化；库中不残留硬编码的 `spid="2"` 或 `ns0:` 前缀
+  4. 每条退场模板都通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一）；未通过的已从同族入场模板派生，派生结果同样通过该校验
+  5. 开发者用 PPTist 效果名（如 `fadeIn`、`zoomIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致
+**Plans**: TBD
+
+### Phase 3: XML 拼接引擎与触发时序
+**Goal**: 开发者给出元素的自定义 ID 与一条（或一组）动画配置，库能返回一段结构合法、可直接写入 `<p:timing>` 的 XML 字符串。
+**Depends on**: Phase 2
+**Requirements**: GEN-01, GEN-02, GEN-04, GEN-05, TRG-01, TRG-02, TRG-03, TPL-06, PRM-01
+**Success Criteria** (what must be TRUE):
+  1. 开发者对目标幻灯片调用 `genXmlAnimation('card-a', {effect:'fadeIn'})` 得到一段 `<p:timing>` XML；传数组时按配置顺序拼接出多个效果，效果名既可用 PPTist 名也可用 presetKey
+  2. 字符串自定义 ID 被解析为该元素真实的数字 `spid`；解析不到时调用直接抛错并指出是哪个 ID 没解析到
+  3. 同一页上多个效果拼接后，所有 `<p:cTn>` 的 `@id` 由同一个计数器分配、页内不重复；每个效果的 `grpId` 页内唯一，且 `<p:bldLst>` 中有且仅有一个 `<p:bldP>` 与之对应
+  4. `trigger:'meantime'` / `trigger:'auto'` 的效果分别嵌进前一个效果的中层 `childTnLst`（不是顶层 `<p:par>`），`trigger:'click'` 才是顶层 `<p:par>`；该页第一个效果若为 `afterEffect`，调用抛错说明缺少触发源
+  5. 配置里的 `duration` / `delay` / `type` 被渲染进 XML（`type` 决定 `presetClass` 家族）；效果名不在映射表内时抛错并在错误信息里列出全部可用效果名 —— 不静默降级、不静默跳过
+**Plans**: TBD
+
+### Phase 4: 幻灯片动画 API、写盘注入与扩展参数
+**Goal**: 开发者用 `slide.addAnimation(elementId, config)` 声明动画，库把配置里的每项细节渲染出来，并随幻灯片写进最终 `.pptx`。
+**Depends on**: Phase 3
+**Requirements**: GEN-03, PRM-02, PRM-03, PRM-04
+**Success Criteria** (what must be TRUE):
+  1. 开发者调用 `slide.addAnimation('card-a', {effect:'fadeIn', trigger:'click'})` 后写盘，生成的 `slideX.xml` 里含完整 `<p:timing>`；同一页多次 `addAnimation` 的效果合并进同一棵 `<p:timing>`，页内 `cTn@id` 与 `grpId` 仍唯一且与 `<p:bldLst>` 一一对应
+  2. `effectOptions.direction` 能覆盖效果名内置方向（如 `flyIn` + `direction:'left'` 渲染出自左侧的方向变体，而不是默认方向）
+  3. `repeatCount` / `autoReverse` / `accelerate` / `decelerate` 被渲染进行为树对应属性（如 `repeatCount`、`autoRev`、`accel`、`decel`）
+  4. 配置里出现未识别的 `extensions` 字段（如上游 JSON 的 `originalEffect` / `sound`）时被忽略，生成过程不抛错、且不影响动画本身
+  5. 未调用 `addAnimation` 的幻灯片，生成的 XML 与改动前逐字节一致 —— 不引入空 `<p:timing>`、不引入多余空白
+**Plans**: TBD
+
+### Phase 5: 静态校验、PowerPoint 实测与回归测试
+**Goal**: 每一条动画产物在交付前都被自动检查过，并且被真实 PowerPoint 打开验证过。
+**Depends on**: Phase 4
+**Requirements**: VLD-01, VLD-02, VLD-03
+**Success Criteria** (what must be TRUE):
+  1. 开发者可以对拼接结果跑一次静态校验，返回清单覆盖：`cTn@id` 唯一、`grpId` ↔ `bldLst` 一一对应、`spid` 指向真实存在的元素、`nodeType` 合法、首个效果非 `afterEffect`、`presetClass` 与内部行为树匹配；任一项不满足时校验不通过并指出具体项
+  2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
+  3. `npm test` 跑通回归测试，覆盖模板库完整性（82 条基线 + 28 条补齐齐备、映射表可查）、三种触发方式的拼接结构、编号唯一性
+  4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
+**Plans**: TBD
+
+## Progress
+
+**执行顺序：** Phase 2 → 3 → 4 → 5（线性依赖，前一阶段完成方可开始下一阶段）
+
+| Phase | Milestone | Plans Complete | Status | Completed |
+|-------|-----------|----------------|--------|-----------|
+| 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
+| 2. 动画模板库与效果命名映射 | v1.1 | 0/TBD | Not started | - |
+| 3. XML 拼接引擎与触发时序 | v1.1 | 0/TBD | Not started | - |
+| 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
+| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |
+
 ---
 
 ## 设计决策（里程碑级，保留备查）
 
-### 为什么只实现 ID 支持？
+> 以下三小节记录的是 **v1.0 里程碑**的设计决策与边界，原样保留备查。其中「动画由后端实现」这一条已在 **v1.1 被范围反转** —— v1.1 把动画实现收回库内（见下方「v1.1 补充决策」）。
 
-- 用户明确不需要在本库实现动画效果 —— 动画由后端实现，库只负责提供可被程序定位的锚点
+### 为什么只实现 ID 支持？（v1.0 决策，v1.1 已反转）
+
+- ~~用户明确不需要在本库实现动画效果 —— 动画由后端实现，库只负责提供可被程序定位的锚点~~ **v1.1 已反转：动画实现回到库内**
 - 自定义 ID 让后端能灵活实现动画
 - 保持最小化实现，降低复杂度
 
@@ -32,11 +120,21 @@
 - 符合 OpenXML 规范：`<p:cNvPr id>` 按 `ST_DrawingElementId` 必须为数字，非数字值会让 PowerPoint **拒绝打开整个文件**（2026-11-04 用真实 PowerPoint 15.0 实测确认）；自定义字符串改由同为 `xsd:string` 的 `title` 承载
 - 后端契约：按 `title` 定位元素，再用该元素的数字 `id` 作为 `<p:spTgt spid="N">` 的动画目标
 
-### 未纳入本里程碑
+### 未纳入 v1.0 里程碑（v1.1 仍不纳入）
 
 - 表格单元格级定位（表格整体只有一个 `<p:cNvPr>`，无单元格级锚点）
 - 媒体（音 / 视频）自定义 ID（其 `@id` 锁定在预览图 `rId` 上）
 
+### v1.1 补充决策
+
+- **模板库以样本 82 条为基线，注册表补 28 条** —— 样本是真实 PowerPoint 产物；样本与注册表的 82 个效果本体实测逐字节一致，两源同源可信
+- **退场模板 = 注册表 exit + 修复 3 类缺陷 + 特征校验兜底派生** —— 注册表 exit 家族 29 个 key 的公式引用缺 `#` 前缀（非法 OOXML），必须修复；特征校验不过则从同族入场模板派生
+- **效果命名沿用上游 PPTist 92 名 + presetKey 直通** —— 上游 JSON 直接给 PPTist 名；presetKey 直通覆盖样本中 67 条无 PPTist 对应的 PowerPoint 效果
+- **元素 id 用字符串自定义 ID，库内查表解析为数字 `spid`** —— 与上游 JSON 的 `elId` 直接对齐；v1.0 交付的锚点成为库自身的查表键
+- **映射不到的效果名 → 报错并列出可用名** —— 不静默降级、不跳过；上游 JSON 出现未覆盖名时立刻暴露
+- **三种触发方式全支持** —— with/after 不是顶层 `p:par` 而是嵌进上一个效果的中层 `childTnLst`，结构与 click 不同，必须一并实现
+- **模板按 presetClass 分文件（`src/animations/`）** —— 加新类型不污染已有文件；单文件需承载 130KB+ 模板常量
+
 ---
 
-*Last updated: 2026-11-04 via complete-milestone（v1.0 归档）*
+*Last updated: 2026-11-04 via new-milestone roadmap（v1.1 库内动画支持，Phase 2-5）；v1.0 归档记录原样保留*

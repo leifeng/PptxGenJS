@@ -82,13 +82,13 @@
 | TPL-06 | Phase 3 | Pending |
 | GEN-01 | Phase 3 | Pending |
 | GEN-02 | Phase 3 | Pending |
-| GEN-03 | Phase 4 | Pending |
 | GEN-04 | Phase 3 | Pending |
 | GEN-05 | Phase 3 | Pending |
 | TRG-01 | Phase 3 | Pending |
 | TRG-02 | Phase 3 | Pending |
 | TRG-03 | Phase 3 | Pending |
-| PRM-01 | Phase 4 | Pending |
+| PRM-01 | Phase 3 | Pending |
+| GEN-03 | Phase 4 | Pending |
 | PRM-02 | Phase 4 | Pending |
 | PRM-03 | Phase 4 | Pending |
 | PRM-04 | Phase 4 | Pending |
@@ -97,10 +97,13 @@
 | VLD-03 | Phase 5 | Pending |
 
 **Coverage:**
-- v1 requirements: 25 total
-- Mapped to phases: 25
+- v1 requirements: 21 total（TPL×6 + GEN×5 + TRG×3 + PRM×4 + VLD×3）
+- Mapped to phases: 21
 - Unmapped: 0 ✓
+- 每条需求只归属一个阶段；TRG-03 的报错落在 Phase 3（拼接时即刻拒绝），VLD-01 的静态清单再次核对同一条规则，属纵深防御，不重复计需求
+
+**Phase 结构：** Phase 2 模板与命名 → Phase 3 拼接引擎与触发 → Phase 4 幻灯片 API 与写盘注入 → Phase 5 校验与实测
 
 ---
 *Requirements defined: 2026-11-04*
-*Last updated: 2026-11-04 after initial definition*
+*Last updated: 2026-11-04 after v1.1 roadmap created（Phase 2-5 映射，21/21 覆盖）*
