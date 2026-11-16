@@ -33,7 +33,11 @@ const path = require('path');
 
 const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertSampleExists } = require('./paths.cjs');
 const { assertTemplate } = require('./assert-animation-templates.cjs');
-const { deriveExitTemplates, deriveDirectionVariants } = require('./derive-templates.cjs');
+const {
+  deriveExitTemplates,
+  deriveDirectionVariants,
+  derivePathTemplates,
+} = require('./derive-templates.cjs');
 const { HANDWRITTEN_TEMPLATES, HANDWRITTEN_META } = require('./handwritten-templates.cjs');
 
 /** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
@@ -96,7 +100,23 @@ const TEMPLATE_CLASSES = [
     // 退场模板不是样本切片，而是从同族入场模板派生出来的（计划 02-02 / D-08）。
     origin: 'derived',
   },
+  {
+    presetClass: 'path',
+    exportName: 'pathTemplates',
+    fileName: 'path.ts',
+    label: '路径',
+    // 路径模板由样本里那条带 `p:animMotion` 的入场模板派生（计划 02-03 / D-04）。
+    origin: 'path',
+  },
 ];
+
+/**
+ * 全库条数（计划 02-03 锁定）：入场 88 + 强调 37 + 退场 42 + 路径 1 = 168。
+ *
+ * 这是一条自校验：生成器发射出去的库必须正好是这些数，不多不少。
+ */
+const LIBRARY_COUNTS = { entr: 88, emph: 37, exit: 42, path: 1 };
+const EXPECTED_LIBRARY_TOTAL = 168;
 
 /**
  * 读入只读样本。
@@ -410,6 +430,10 @@ function buildModuleText(options) {
     lines.push(' *   source: derived     —— 同族模板的确定性改写（scripts/derive-templates.cjs）；');
     lines.push(' *   source: handwritten —— 手写模板的原始形态（scripts/handwritten-templates.cjs）；');
     lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
+  } else if (options.origin === 'path') {
+    lines.push(' * 每条模板都由样本里那条带 `p:animMotion` 的入场模板派生（scripts/derive-templates.cjs）：');
+    lines.push(' * 路径载荷逐字节保留，只把内层 `<p:cTn>` 的 presetClass 换成 path；');
+    lines.push(' * 属性顺序、实体写法、自闭合形式仍与样本逐字节一致，只有下列取值被换成占位符：');
   } else {
     lines.push(' * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：');
     lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
@@ -429,6 +453,9 @@ function buildModuleText(options) {
     lines.push(' * `defaultDuration`：抽取件取样本自身的时长；派生件与手写件取自效果目录');
     lines.push(' * （D-23：animate.css 家族 1000ms，fx* 家族 700ms）。');
     lines.push(' * `sourcePresetKey` 记着派生件的来源模板（Phase 5 的 COM 校验按它回溯）。');
+  } else if (options.origin === 'path') {
+    lines.push(' * `defaultDuration` 取自效果目录（D-23）：路径类属 fx* 家族，700ms。');
+    lines.push(' * `sourcePresetKey` 记着这条路径模板的来源入场模板（Phase 5 的 COM 校验按它回溯）。');
   } else {
     lines.push(' * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
   }
@@ -545,6 +572,7 @@ function generateAll() {
   // 两张派生池走的都是同一道占位符化 + assertTemplate 闸门。
   const exitTemplates = deriveExitTemplates(extracted);
   const directionTemplates = deriveDirectionVariants(extracted);
+  const pathTemplates = derivePathTemplates(extracted);
 
   const byClass = Object.create(null);
   for (const definition of TEMPLATE_CLASSES) {
@@ -560,9 +588,31 @@ function generateAll() {
   for (const key of Object.keys(exitTemplates)) {
     byClass.exit.push(exitTemplates[key]);
   }
+  for (const key of Object.keys(pathTemplates)) {
+    byClass.path.push(pathTemplates[key]);
+  }
   for (const presetKey of Object.keys(HANDWRITTEN_TEMPLATES)) {
     const template = buildHandwrittenTemplate(presetKey, HANDWRITTEN_TEMPLATES[presetKey]);
     byClass[template.presetClass].push(template);
+  }
+
+  // 全库条数自校验（计划 02-03）：发射出去的库必须正好是这些数。
+  let total = 0;
+  for (const definition of TEMPLATE_CLASSES) {
+    const actual = byClass[definition.presetClass].length;
+    const expected = LIBRARY_COUNTS[definition.presetClass];
+    if (expected === undefined) {
+      throw new Error(`ERROR: the library counts do not know the class "${definition.presetClass}"`);
+    }
+    if (actual !== expected) {
+      throw new Error(
+        `ERROR: the ${definition.presetClass} class carries ${actual} templates (expected ${expected})`
+      );
+    }
+    total += actual;
+  }
+  if (total !== EXPECTED_LIBRARY_TOTAL) {
+    throw new Error(`ERROR: the library stores ${total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`);
   }
 
   for (const definition of TEMPLATE_CLASSES) {

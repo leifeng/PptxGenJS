@@ -1015,10 +1015,83 @@ function deriveDirectionVariants(extracted) {
   return templates;
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// 路径模板（计划 02-03 Task 2 / D-04）
+// ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * 路径模板的来源：样本里唯一带 `p:animMotion` 的入场模板。
+ */
+const PATH_SOURCE = 'entr:52:0';
+
+/**
+ * 路径模板池的条目数（计划锁定 1 条）。
+ */
+const EXPECTED_PATH_COUNT = 1;
+
+/**
+ * 把内层 `<p:cTn>` 的 presetClass 换成另一个类别。
+ *
+ * @param {string} xml 模板文本
+ * @param {string} presetClass 新的 presetClass
+ * @returns {string} 改写后的模板文本
+ */
+function rewriteInnerCTnClass(xml, presetClass) {
+  const inner = findInnerCTn(xml);
+  if (!inner) {
+    throw new Error('ERROR: the source template carries no inner <p:cTn>');
+  }
+  const tag = inner.tag.replace(/presetClass="[^"]*"/, `presetClass="${presetClass}"`);
+  return xml.slice(0, inner.start) + tag + xml.slice(inner.end);
+}
+
+/**
+ * 从样本模板池派生路径模板池。
+ *
+ * 路径模板的骨架就是样本里那条 `p:animMotion`：路径载荷逐字节保留，
+ * 只把内层 `<p:cTn>` 的 presetClass 换成 path（D-04：路径类不再是例外）。
+ * `fill="hold"` 保留 —— 路径默认保持终态（D-23）。
+ *
+ * @param {Object<string,Object>} extracted 源模板池（presetKey → 模板）
+ * @returns {Object<string,Object>} 路径模板池（presetKey → 模板）
+ */
+function derivePathTemplates(extracted) {
+  const source = extracted ? extracted[PATH_SOURCE] : null;
+  if (!source) {
+    throw new Error(`ERROR: the path template has no source template "${PATH_SOURCE}"`);
+  }
+
+  const presetKey = 'path:52:0';
+  const xml = rewriteInnerCTnClass(source.xml, 'path');
+  assertTemplate(xml, { key: presetKey, hasGrpId: source.hasGrpId });
+
+  const templates = Object.create(null);
+  templates[presetKey] = {
+    presetKey,
+    presetClass: 'path',
+    presetId: 52,
+    presetSubtype: 0,
+    hasGrpId: source.hasGrpId,
+    xml,
+    source: 'derived',
+    sourcePresetKey: PATH_SOURCE,
+    defaultDuration: FX_DURATION,
+    hasFormula: xml.indexOf('fmla="') !== -1,
+  };
+
+  const count = Object.keys(templates).length;
+  if (count !== EXPECTED_PATH_COUNT) {
+    throw new Error(`ERROR: derived ${count} path templates (expected ${EXPECTED_PATH_COUNT})`);
+  }
+
+  return templates;
+}
+
 module.exports = {
   deriveExitTemplates,
   deriveExitXml,
   deriveDirectionVariants,
+  derivePathTemplates,
   assignPresetKeys,
   placeholderizeFragment,
   EXIT_VARIANTS,
@@ -1027,4 +1100,5 @@ module.exports = {
   EXPECTED_EXIT_COUNT,
   EXPECTED_DIRECTION_COUNT,
   EXPECTED_DERIVED_DIRECTION_COUNT,
+  EXPECTED_PATH_COUNT,
 };

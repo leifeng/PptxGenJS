@@ -233,6 +233,8 @@ function main() {
   const registry = loadTsModule('src/animations/registry.ts');
   const entrance = loadTsModule('src/animations/entrance.ts');
   const emphasis = loadTsModule('src/animations/emphasis.ts');
+  const exit = loadTsModule('src/animations/exit.ts');
+  const pathModule = loadTsModule('src/animations/path.ts');
 
   const xml = fs.readFileSync(SAMPLE_XML, 'utf8');
   const containers = cutContainers(xml);
@@ -302,10 +304,20 @@ function main() {
 
   const entranceTemplates = entrance.entranceTemplates;
   const emphasisTemplates = emphasis.emphasisTemplates;
+  const exitTemplates = exit.exitTemplates;
+  const pathTemplates = pathModule.pathTemplates;
   const storedEntranceKeys = Object.keys(entranceTemplates);
   const storedEmphasisKeys = Object.keys(emphasisTemplates);
-  // 库里全部已入库的模板：入场类 + 强调类。
-  const storedTemplates = Object.assign({}, entranceTemplates, emphasisTemplates);
+  const storedExitKeys = Object.keys(exitTemplates);
+  const storedPathKeys = Object.keys(pathTemplates);
+  // 库里全部已入库的模板：入场类 + 强调类 + 退场类 + 路径类。
+  const storedTemplates = Object.assign(
+    {},
+    entranceTemplates,
+    emphasisTemplates,
+    exitTemplates,
+    pathTemplates
+  );
   const storedKeys = Object.keys(storedTemplates);
   // 库里现在混着三种来源（计划 02-03 起）：样本切片、派生件、手写件。
   // 只有样本切片能被逐字节还原回样本；派生件与手写件走的是同一道
@@ -313,8 +325,10 @@ function main() {
   const sampleKeys = storedKeys.filter((key) => storedTemplates[key].source === 'sample');
   const derivedKeys = storedKeys.filter((key) => storedTemplates[key].source === 'derived');
   const handwrittenKeys = storedKeys.filter((key) => storedTemplates[key].source === 'handwritten');
-  check('entranceTemplates exports 81 templates', storedEntranceKeys.length, 81);
-  check('emphasisTemplates exports 30 templates', storedEmphasisKeys.length, 30);
+  check('entranceTemplates exports 88 templates', storedEntranceKeys.length, 88);
+  check('emphasisTemplates exports 37 templates', storedEmphasisKeys.length, 37);
+  check('exitTemplates exports 42 templates', storedExitKeys.length, 42);
+  check('pathTemplates exports 1 template', storedPathKeys.length, 1);
   check('every stored template is tagged with its source', storedKeys.length, sampleKeys.length + derivedKeys.length + handwrittenKeys.length);
   checkTrue(
     'every stored template is either an admissible sample slice or a tagged derived / handwritten one',
@@ -537,19 +551,25 @@ function main() {
   // 数量是算出来的：样本容器数 − 抽取入库数 = 断言排除的那一条；
   // 派生件与手写件是另外加进来的，不参与这个差值。
   const storedTotal = storedKeys.length;
-  check('the library stores 81 + 30 = 111 templates', storedTotal, 111);
+  check('the library stores 88 + 37 + 42 + 1 = 168 templates', storedTotal, 168);
   check('the sample yields 82 containers', containers.length, 82);
   check('the difference between the containers and the sample-sourced templates', containers.length - sampleKeys.length, 1);
   check('the excluded template is the one with an empty <p:attrName/>', excluded, ['entr:24:0']);
   check('the excluded template is not stored', storedKeys.indexOf('entr:24:0'), -1);
 
-  // emph:26:0 是库里唯一带 transition="out" 的模板。
+  // emph:26:0 是入场类 + 强调类里唯一带 transition="out" 的模板
+  // （退场类模板本来就带 transition="out"，那是它们的正常写法）。
   const withOutTransition = storedKeys.filter(
-    (key) => storedTemplates[key].xml.indexOf('transition="out"') !== -1
+    (key) =>
+      key.indexOf('exit:') !== 0 &&
+      key.indexOf('path:') !== 0 &&
+      storedTemplates[key].xml.indexOf('transition="out"') !== -1
   );
-  check('emph:26:0 is the only template carrying transition="out"', withOutTransition, [
-    'emph:26:0',
-  ]);
+  check(
+    'emph:26:0 is the only entrance / emphasis template carrying transition="out"',
+    withOutTransition,
+    ['emph:26:0']
+  );
   checkTrue(
     'emph:26:0 uses the fade filter',
     /<p:animEffect[^>]*transition="out"[^>]*filter="fade"/.test(

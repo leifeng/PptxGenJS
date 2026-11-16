@@ -88,6 +88,28 @@ export const emphasisTemplates: Record<string, AnimationTemplate> = {
     defaultDuration: 2000,
     hasFormula: false,
   },
+  'emph:6:1': {
+    presetKey: 'emph:6:1',
+    presetClass: 'emph',
+    presetId: 6,
+    presetSubtype: 1,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="100000" y="100000"/><p:to x="100000" y="115000"/></p:animScale><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y-0.08"/></p:val></p:tav></p:tavLst></p:anim><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="200"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="100000" y="115000"/><p:to x="105000" y="95000"/></p:animScale><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="200"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y-0.08"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
+    hasFormula: false,
+  },
+  'emph:6:2': {
+    presetKey: 'emph:6:2',
+    presetClass: 'emph',
+    presetId: 6,
+    presetSubtype: 2,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_w*1.3"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="350"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_w*1.3"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
+    hasFormula: false,
+  },
   'emph:7:2': {
     presetKey: 'emph:7:2',
     presetClass: 'emph',
@@ -132,6 +154,17 @@ export const emphasisTemplates: Record<string, AnimationTemplate> = {
     defaultDuration: 2000,
     hasFormula: false,
   },
+  'emph:10:1': {
+    presetKey: 'emph:10:1',
+    presetClass: 'emph',
+    presetId: 10,
+    presetSubtype: 1,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="10" presetClass="emph" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:anim calcmode="discrete" valueType="num"><p:cBhvr override="childStyle"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.opacity</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="1"/></p:val></p:tav><p:tav tm="25000"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="50000"><p:val><p:fltVal val="1"/></p:val></p:tav><p:tav tm="75000"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
+    hasFormula: false,
+  },
   'emph:14:0': {
     presetKey: 'emph:14:0',
     presetClass: 'emph',
@@ -141,6 +174,17 @@ export const emphasisTemplates: Record<string, AnimationTemplate> = {
       '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="14" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:animClr clrSpc="rgb" dir="cw"><p:cBhvr override="childStyle"><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="100"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.color</p:attrName></p:attrNameLst></p:cBhvr><p:to><a:schemeClr val="accent2"/></p:to></p:animClr><p:animClr clrSpc="rgb" dir="cw"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="100"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>fillColor</p:attrName></p:attrNameLst></p:cBhvr><p:to><a:schemeClr val="accent2"/></p:to></p:animClr><p:set><p:cBhvr><p:cTn id="__ID__" dur="1900" fill="hold"><p:stCondLst><p:cond delay="100"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>fill.type</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="solid"/></p:to></p:set><p:set><p:cBhvr><p:cTn id="__ID__" dur="1900" fill="hold"><p:stCondLst><p:cond delay="100"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>fill.on</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="true"/></p:to></p:set><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="100000" y="100000"/><p:to x="100000" y="5000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="200"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="100000" y="5000"/><p:to x="120000" y="150000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="1400"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="120000" y="150000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
     source: 'sample',
     defaultDuration: 1900,
+    hasFormula: false,
+  },
+  'emph:14:1': {
+    presetKey: 'emph:14:1',
+    presetClass: 'emph',
+    presetId: 14,
+    presetSubtype: 1,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="14" presetClass="emph" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="100000" y="100000"/><p:to x="125000" y="75000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="250"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="125000" y="75000"/><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="500"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="100000" y="100000"/><p:to x="75000" y="125000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="750"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:from x="75000" y="125000"/><p:to x="100000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
     hasFormula: false,
   },
   'emph:15:0': {
@@ -319,6 +363,28 @@ export const emphasisTemplates: Record<string, AnimationTemplate> = {
     defaultDuration: 100,
     hasFormula: false,
   },
+  'emph:32:1': {
+    presetKey: 'emph:32:1',
+    presetClass: 'emph',
+    presetId: 32,
+    presetSubtype: 1,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="32" presetClass="emph" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="10000"><p:val><p:strVal val="#ppt_x-0.01"/></p:val></p:tav><p:tav tm="20000"><p:val><p:strVal val="#ppt_x+0.01"/></p:val></p:tav><p:tav tm="30000"><p:val><p:strVal val="#ppt_x-0.01"/></p:val></p:tav><p:tav tm="40000"><p:val><p:strVal val="#ppt_x+0.01"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_x-0.01"/></p:val></p:tav><p:tav tm="60000"><p:val><p:strVal val="#ppt_x+0.01"/></p:val></p:tav><p:tav tm="70000"><p:val><p:strVal val="#ppt_x-0.01"/></p:val></p:tav><p:tav tm="80000"><p:val><p:strVal val="#ppt_x+0.01"/></p:val></p:tav><p:tav tm="90000"><p:val><p:strVal val="#ppt_x-0.01"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
+    hasFormula: false,
+  },
+  'emph:32:2': {
+    presetKey: 'emph:32:2',
+    presetClass: 'emph',
+    presetId: 32,
+    presetSubtype: 2,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="32" presetClass="emph" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="10000"><p:val><p:strVal val="#ppt_y-0.01"/></p:val></p:tav><p:tav tm="20000"><p:val><p:strVal val="#ppt_y+0.01"/></p:val></p:tav><p:tav tm="30000"><p:val><p:strVal val="#ppt_y-0.01"/></p:val></p:tav><p:tav tm="40000"><p:val><p:strVal val="#ppt_y+0.01"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_y-0.01"/></p:val></p:tav><p:tav tm="60000"><p:val><p:strVal val="#ppt_y+0.01"/></p:val></p:tav><p:tav tm="70000"><p:val><p:strVal val="#ppt_y-0.01"/></p:val></p:tav><p:tav tm="80000"><p:val><p:strVal val="#ppt_y+0.01"/></p:val></p:tav><p:tav tm="90000"><p:val><p:strVal val="#ppt_y-0.01"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
+    hasFormula: false,
+  },
   'emph:33:0': {
     presetKey: 'emph:33:0',
     presetClass: 'emph',
@@ -350,6 +416,17 @@ export const emphasisTemplates: Record<string, AnimationTemplate> = {
       '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="36" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="10000"/></p:iterate><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" autoRev="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="80000" y="100000"/></p:animScale><p:anim by="(#ppt_w*0.10)" calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" autoRev="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr></p:anim><p:anim by="(-#ppt_w*0.10)" calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" autoRev="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:anim><p:animRot by="-480000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" autoRev="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
     source: 'sample',
     defaultDuration: 250,
+    hasFormula: false,
+  },
+  'emph:36:1': {
+    presetKey: 'emph:36:1',
+    presetClass: 'emph',
+    presetId: 36,
+    presetSubtype: 1,
+    xml:
+      '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="36" presetClass="emph" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:iterate type="lt"><p:tmPct val="0"/></p:iterate><p:childTnLst><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_w*0.85"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_h*1.15"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:animRot by="-240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="#ppt_x-0.05"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+    source: 'handwritten',
+    defaultDuration: 1000,
     hasFormula: false,
   },
 };

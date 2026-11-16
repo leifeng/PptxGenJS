@@ -26,6 +26,7 @@ const { assertTemplate } = require('../scripts/assert-animation-templates.cjs');
 const exitModule = loadTsModule('src/animations/exit.ts');
 const entranceModule = loadTsModule('src/animations/entrance.ts');
 const emphasisModule = loadTsModule('src/animations/emphasis.ts');
+const pathModule = loadTsModule('src/animations/path.ts');
 const registry = loadTsModule('src/animations/registry.ts');
 
 const exitTemplates = exitModule.exitTemplates;
@@ -298,11 +299,12 @@ check('the four backOut* effects are two-template combos', comboProblems, []);
 // --- 5. 库容与覆盖率 ----------------------------------------------------
 
 check(
-  'the library stores 81 + 30 + 42 = 153 templates',
+  'the library stores 88 + 37 + 42 + 1 = 168 templates',
   Object.keys(entranceTemplates).length +
     Object.keys(emphasisTemplates).length +
-    Object.keys(exitTemplates).length,
-  153
+    Object.keys(exitTemplates).length +
+    Object.keys(pathModule.pathTemplates).length,
+  168
 );
 
 const usedKeys = Object.create(null);
