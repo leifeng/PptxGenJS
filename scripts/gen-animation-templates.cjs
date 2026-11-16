@@ -1,0 +1,542 @@
+/**
+ * scripts/gen-animation-templates.cjs —— 从只读样本切出占位符化动画模板。
+ *
+ * 输入：`动画示例.xml`（单行 XML，一份真实的 PPT 动画时间线，只读）。
+ * 输出：`src/animations/*.ts` —— 每个顶层 `<p:par>` 容器一条模板。
+ *
+ * 几条硬规矩（来自计划 02-01）：
+ *
+ *   1. 只读样本，绝不写回 `动画示例.xml`。
+ *   2. 不引入 XML 解析器。样本是单行、没有 CDATA、没有注释、没有
+ *      `mc:AlternateContent`，所以按标签偏移扫描就能精确切分；引一个解析器
+ *      反而会破坏 `presetID` / `presetClass` 的大小写和自闭合写法。
+ *   3. 只改属性「值」，不改属性「顺序」，不改实体写法，不改自闭合形式 ——
+ *      模板必须能逐字节还原回样本片段。
+ *   4. 输出确定性：同样的输入永远得到同样的字节，`--check` 才能当闸门用。
+ *
+ * 用法：
+ *   node scripts/gen-animation-templates.cjs            写入 src/animations/*.ts
+ *   node scripts/gen-animation-templates.cjs --check    只比对，不写盘
+ */
+
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertSampleExists } = require('./paths.cjs');
+
+/** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
+const PLACEHOLDER = {
+  id: '__ID__',
+  spid: '__SPID__',
+  grpId: '__GRPID__',
+  nodeType: '__NODETYPE__',
+  dur: '__DUR__',
+  delay: '__DELAY__',
+};
+
+/**
+ * 行为节点（真正产生动画效果的那些节点）。
+ *
+ * `p:set` 不在其中：OQ-08 规定 `<p:set>` 节点的 `dur="1"` 保持字面值，
+ * 只有行为节点的时长才占位符化。
+ */
+const BEHAVIOUR_TAGS = [
+  'animEffect',
+  'animScale',
+  'animMotion',
+  'animClr',
+  'animRot',
+  'anim',
+  'set',
+];
+
+/** 不产生动画效果的行为节点（占位符化 `dur` 时排除）。 */
+const DURATION_PLACEHOLDER_TAGS = BEHAVIOUR_TAGS.filter((tag) => tag !== 'set');
+
+/**
+ * 会被发射的模板类别 —— 每个类别一个文件。
+ *
+ * 这张表就是「按 presetClass 分文件」的约定本身：往里加第二个类别，
+ * 也就把这条约定跑通了第二遍（计划 02-01 的 Task 3 做这件事）。
+ */
+const TEMPLATE_CLASSES = [
+  {
+    presetClass: 'entr',
+    exportName: 'entranceTemplates',
+    fileName: 'entrance.ts',
+    label: '入场',
+  },
+];
+
+/**
+ * 读入只读样本。
+ *
+ * @returns {string} 样本全文
+ */
+function readSample() {
+  assertSampleExists();
+  return fs.readFileSync(SAMPLE_XML, 'utf8');
+}
+
+/**
+ * 定位 mainSeq 下 `childTnLst` 的起点。
+ *
+ * 样本里 `<p:seq>` 带属性（`<p:seq concurrent="1" nextAc="seek">`），
+ * 所以不能拿 `<p:seq>` 做字面匹配，改用 `nodeType="mainSeq"` 定位。
+ *
+ * @param {string} xml 样本全文
+ * @returns {number} `<p:childTnLst>` 之后的下标
+ */
+function findMainSequenceStart(xml) {
+  const mainSeq = xml.indexOf('nodeType="mainSeq"');
+  if (mainSeq === -1) {
+    throw new Error(`ERROR: no mainSeq found in ${SAMPLE_XML}`);
+  }
+  const open = xml.indexOf('<p:childTnLst>', mainSeq);
+  if (open === -1) {
+    throw new Error(`ERROR: mainSeq has no <p:childTnLst> in ${SAMPLE_XML}`);
+  }
+  return open + '<p:childTnLst>'.length;
+}
+
+/**
+ * 切出 mainSeq 下的顶层 `<p:par>` 容器（原始字符区间，不做任何改写）。
+ *
+ * 深度计数只看 `<p:par>` 的开闭标签：`tmRoot` 那个 `p:par` 在 mainSeq 之前，
+ * 所以必须从 mainSeq 之后开始数，否则会把整棵树当成一个容器。
+ *
+ * @param {string} xml 样本全文
+ * @returns {string[]} 每个容器的原始子串
+ */
+function extractRawContainers(xml) {
+  const containers = [];
+  const re = /<(\/?)p:par(?:\s|>)/g;
+  re.lastIndex = findMainSequenceStart(xml);
+
+  let depth = 0;
+  let open = -1;
+  let match = re.exec(xml);
+  while (match !== null) {
+    if (match[1] === '') {
+      if (depth === 0) {
+        open = match.index;
+      }
+      depth++;
+    } else {
+      depth--;
+      if (depth === 0 && open !== -1) {
+        const end = xml.indexOf('>', match.index) + 1;
+        containers.push(xml.slice(open, end));
+        open = -1;
+      }
+    }
+    match = re.exec(xml);
+  }
+
+  if (open !== -1) {
+    throw new Error(`ERROR: unbalanced <p:par> in ${SAMPLE_XML}`);
+  }
+  return containers;
+}
+
+/**
+ * 解析一个标签上的全部属性。
+ *
+ * @param {string} tag 形如 `<p:cTn id="5" ...>` 的标签文本
+ * @returns {Object<string,string>} 属性表
+ */
+function parseAttributes(tag) {
+  const attrs = {};
+  const re = /([A-Za-z_:][\w:.-]*)="([^"]*)"/g;
+  let match = re.exec(tag);
+  while (match !== null) {
+    attrs[match[1]] = match[2];
+    match = re.exec(tag);
+  }
+  return attrs;
+}
+
+/**
+ * 取出内层 `<p:cTn>` 的元数据。
+ *
+ * 三层骨架里第三个 `<p:cTn>` 才是带 preset 信息的那一个。
+ *
+ * @param {string} slice 容器原始子串
+ * @returns {{presetId:number,presetClass:string,presetSubtype:number,hasGrpId:boolean,nodeType:string}}
+ */
+function readMeta(slice) {
+  const cTnRe = /<p:cTn\b[^>]*>/g;
+  const tags = [];
+  let match = cTnRe.exec(slice);
+  while (match !== null) {
+    tags.push(match[0]);
+    match = cTnRe.exec(slice);
+  }
+  if (tags.length < 3) {
+    throw new Error('ERROR: template does not have the three-layer <p:cTn> skeleton');
+  }
+  const attrs = parseAttributes(tags[2]);
+  if (!attrs.presetID || !attrs.presetClass || attrs.presetSubtype === undefined) {
+    throw new Error('ERROR: inner <p:cTn> misses presetID / presetClass / presetSubtype');
+  }
+  return {
+    presetId: Number(attrs.presetID),
+    presetClass: attrs.presetClass,
+    presetSubtype: Number(attrs.presetSubtype),
+    hasGrpId: Object.prototype.hasOwnProperty.call(attrs, 'grpId'),
+    nodeType: attrs.nodeType || '',
+  };
+}
+
+/**
+ * 把容器里所有行为节点的 `dur` 读出来。
+ *
+ * @param {string} slice 容器原始子串
+ * @returns {Array<{tag:string,dur:string}>} 行为节点及其时长
+ */
+function collectBehaviourDurations(slice) {
+  const result = [];
+  const behaviourRe = new RegExp(
+    `<p:(${BEHAVIOUR_TAGS.join('|')})\\b[^>]*>([\\s\\S]*?)</p:\\1>`,
+    'g'
+  );
+  const durRe = /<p:cBhvr\b[^>]*>\s*<p:cTn\b[^>]*?\sdur="([^"]*)"/;
+  let match = behaviourRe.exec(slice);
+  while (match !== null) {
+    const dur = durRe.exec(match[2]);
+    if (dur) {
+      result.push({ tag: match[1], dur: dur[1] });
+    }
+    match = behaviourRe.exec(slice);
+  }
+  return result;
+}
+
+/**
+ * 断言 ⑤-b：每一条 `<p:anim>` 都必须指名至少一个可动画属性。
+ *
+ * `<p:attrNameLst><p:attrName/></p:attrNameLst>` 表示「不指名任何属性」，
+ * 这条 `<p:anim>` 不产生任何效果，整条模板因此不入库。
+ *
+ * 注意：抽取器里没有针对某个 presetKey 的跳过名单 ——
+ * 「82 个容器 ⇒ 81 条模板」是这条断言跑出来的结果。
+ *
+ * @param {string} slice 容器原始子串
+ * @returns {boolean} 存在「不指名属性」的 `<p:anim>` 时为 true
+ */
+function hasUnnamedAnim(slice) {
+  const animRe = /<p:anim\b[^>]*>([\s\S]*?)<\/p:anim>/g;
+  let match = animRe.exec(slice);
+  while (match !== null) {
+    const list = /<p:attrNameLst>([\s\S]*?)<\/p:attrNameLst>/.exec(match[1]);
+    const named = /<p:attrName>([^<]+)<\/p:attrName>/.exec(list ? list[1] : '');
+    if (!named) {
+      return true;
+    }
+    match = animRe.exec(slice);
+  }
+  return false;
+}
+
+/**
+ * 占位符化：只改属性值，不动属性顺序。
+ *
+ * @param {string} slice 容器原始子串
+ * @returns {string} 占位符化后的模板
+ */
+function placeholderize(slice) {
+  let out = slice;
+
+  // <p:cTn id="N"> → <p:cTn id="__ID__">
+  out = out.replace(/(<p:cTn\b[^>]*?)\sid="[^"]*"/g, (full, head) => `${head} id="${PLACEHOLDER.id}"`);
+
+  // spTgt@spid → __SPID__（一个模板里有 1~15 个 spTgt）
+  out = out.replace(/spid="[^"]*"/g, `spid="${PLACEHOLDER.spid}"`);
+
+  // 内层 cTn@grpId → __GRPID__（源切片没有 grpId 的模板自然不带这个占位符）
+  out = out.replace(/grpId="[^"]*"/g, `grpId="${PLACEHOLDER.grpId}"`);
+
+  // 内层 cTn@nodeType → __NODETYPE__
+  out = out.replace(/nodeType="[^"]*"/g, `nodeType="${PLACEHOLDER.nodeType}"`);
+
+  // 行为节点的时长 → __DUR__（`<p:set>` 的 dur="1" 保持字面值，OQ-08）
+  const durationRe = new RegExp(
+    `(<p:(?:${DURATION_PLACEHOLDER_TAGS.join('|')})\\b[^>]*>\\s*<p:cBhvr\\b[^>]*>\\s*<p:cTn\\b[^>]*?)\\sdur="[^"]*"`,
+    'g'
+  );
+  out = out.replace(durationRe, (full, head) => `${head} dur="${PLACEHOLDER.dur}"`);
+
+  // 中层与内层的 <p:cond delay="0"/> → __DELAY__
+  // 外层是 delay="indefinite"（不动），行为树内部的 delay="0" 是预设数学的一部分
+  //（不动），所以只替换最先出现的两处 —— 正好是中层与内层。
+  const delayNeedle = '<p:cond delay="0"/>';
+  for (let i = 0; i < 2; i++) {
+    const at = out.indexOf(delayNeedle);
+    if (at === -1) {
+      break;
+    }
+    out = out.slice(0, at) + `<p:cond delay="${PLACEHOLDER.delay}"/>` + out.slice(at + delayNeedle.length);
+  }
+
+  return out;
+}
+
+/**
+ * 算出模板的默认时长。
+ *
+ * 取样本自身的时长：第一个非 `<p:set>` 行为节点的有限 `dur`；
+ * 没有的话退回第一个行为节点的有限 `dur`；再没有就是 0。
+ *
+ * @param {string} slice 容器原始子串
+ * @returns {number} 毫秒数
+ */
+function computeDefaultDuration(slice) {
+  const durations = collectBehaviourDurations(slice);
+  const candidates = durations.filter((entry) => entry.tag !== 'set');
+  const pool = candidates.length ? candidates : durations;
+  for (const entry of pool) {
+    const value = Number(entry.dur);
+    if (Number.isFinite(value)) {
+      return value;
+    }
+  }
+  return 0;
+}
+
+/**
+ * 从样本切出全部可用模板。
+ *
+ * @returns {Array<Object>} 模板描述列表（已按 presetId / presetSubtype 排序）
+ */
+function extractTemplates() {
+  const xml = readSample();
+  const containers = extractRawContainers(xml);
+
+  const indefiniteCount = (xml.match(/<p:cond delay="indefinite"\/>/g) || []).length;
+  if (containers.length !== indefiniteCount) {
+    throw new Error(
+      `ERROR: cut ${containers.length} <p:par> containers but found ${indefiniteCount} ` +
+        '<p:cond delay="indefinite"/> markers in the sample'
+    );
+  }
+
+  const templates = [];
+  const seen = Object.create(null);
+
+  for (const slice of containers) {
+    const occurrences = (slice.match(/presetClass=/g) || []).length;
+    if (occurrences !== 1) {
+      throw new Error(`ERROR: a container carries ${occurrences} presetClass attributes (expected 1)`);
+    }
+    const meta = readMeta(slice);
+    const presetKey = `${meta.presetClass}:${meta.presetId}:${meta.presetSubtype}`;
+    if (Object.prototype.hasOwnProperty.call(seen, presetKey)) {
+      throw new Error(`ERROR: duplicated presetKey ${presetKey} in the sample`);
+    }
+    seen[presetKey] = true;
+
+    // 断言 ⑤-b：指名不了属性的 <p:anim> 所在的模板整条不入库。
+    if (hasUnnamedAnim(slice)) {
+      continue;
+    }
+
+    templates.push({
+      presetKey,
+      presetClass: meta.presetClass,
+      presetId: meta.presetId,
+      presetSubtype: meta.presetSubtype,
+      hasGrpId: meta.hasGrpId,
+      xml: placeholderize(slice),
+      source: 'sample',
+      defaultDuration: computeDefaultDuration(slice),
+      hasFormula: slice.indexOf('fmla="') !== -1,
+    });
+  }
+
+  templates.sort((a, b) => {
+    if (a.presetClass !== b.presetClass) {
+      return a.presetClass < b.presetClass ? -1 : 1;
+    }
+    if (a.presetId !== b.presetId) {
+      return a.presetId - b.presetId;
+    }
+    return a.presetSubtype - b.presetSubtype;
+  });
+
+  return templates;
+}
+
+/**
+ * 渲染一个模板模块的源文件文本。
+ *
+ * @param {Object} options 渲染选项
+ * @param {string} options.exportName 导出常量名
+ * @param {string} options.label 类别中文名
+ * @param {string} options.presetClass 类别
+ * @param {Array<Object>} options.templates 该类别的模板
+ * @returns {string} 文件文本
+ */
+function buildModuleText(options) {
+  const exportName = options.exportName;
+  const label = options.label;
+  const lines = [];
+
+  lines.push('/**');
+  lines.push(` * ${label}类动画模板 —— 由 scripts/gen-animation-templates.cjs 自动生成，请勿手改。`);
+  lines.push(' *');
+  lines.push(' * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：');
+  lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
+  lines.push(' *   __ID__       每个 `<p:cTn>` 的 id');
+  lines.push(' *   __SPID__     每个 `<p:spTgt>` 的 spid');
+  lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符）');
+  lines.push(' *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType');
+  lines.push(' *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /');
+  lines.push(' *                p:animClr / p:animMotion）的时长');
+  lines.push(' *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`');
+  lines.push(' *');
+  lines.push(' * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
+  lines.push(' */');
+  lines.push('');
+  lines.push("import type { AnimationTemplate } from './registry';");
+  lines.push('');
+  lines.push(`export const ${exportName}: Record<string, AnimationTemplate> = {`);
+
+  for (const template of options.templates) {
+    lines.push(`  '${template.presetKey}': {`);
+    lines.push(`    presetKey: '${template.presetKey}',`);
+    lines.push(`    presetClass: '${template.presetClass}',`);
+    lines.push(`    presetId: ${template.presetId},`);
+    lines.push(`    presetSubtype: ${template.presetSubtype},`);
+    lines.push('    xml:');
+    lines.push(`      '${template.xml}',`);
+    lines.push(`    source: '${template.source}',`);
+    lines.push(`    defaultDuration: ${template.defaultDuration},`);
+    lines.push(`    hasFormula: ${template.hasFormula},`);
+    lines.push('  },');
+  }
+
+  lines.push('};');
+  lines.push('');
+
+  return lines.join('\n');
+}
+
+/**
+ * 生成全部模板模块。
+ *
+ * @returns {Object<string,string>} 相对路径 → 文件文本
+ */
+function generateAll() {
+  const templates = extractTemplates();
+  const files = {};
+
+  for (const definition of TEMPLATE_CLASSES) {
+    const owned = templates.filter((template) => template.presetClass === definition.presetClass);
+    if (!owned.length) {
+      continue;
+    }
+    files[`src/animations/${definition.fileName}`] = buildModuleText({
+      exportName: definition.exportName,
+      label: definition.label,
+      templates: owned,
+    });
+  }
+
+  return files;
+}
+
+/**
+ * 逐字节比对生成结果与已入库的源文件。
+ *
+ * @returns {string[]} 已核对的文件相对路径（全部一致时返回）
+ * @throws {Error} 存在差异时抛出，错误信息里带上差异行号
+ */
+function checkAll() {
+  const files = generateAll();
+  const checked = [];
+
+  for (const relativePath of Object.keys(files).sort()) {
+    const absolute = path.join(REPO_ROOT, relativePath);
+    if (!fs.existsSync(absolute)) {
+      throw new Error(`ERROR: ${relativePath} does not exist — run node scripts/gen-animation-templates.cjs`);
+    }
+    const current = fs.readFileSync(absolute, 'utf8');
+    if (current !== files[relativePath]) {
+      const line = firstDifferingLine(current, files[relativePath]);
+      throw new Error(`ERROR: ${relativePath} differs from the generator output at line ${line}`);
+    }
+    checked.push(relativePath);
+  }
+
+  return checked;
+}
+
+/**
+ * 找出两段文本第一处不同的行号（1 起算）。
+ *
+ * @param {string} current 已入库的文本
+ * @param {string} expected 生成器产出的文本
+ * @returns {number} 行号
+ */
+function firstDifferingLine(current, expected) {
+  const a = current.split('\n');
+  const b = expected.split('\n');
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    if (a[i] !== b[i]) {
+      return i + 1;
+    }
+  }
+  return 0;
+}
+
+/**
+ * CLI 入口。
+ *
+ * @param {string[]} argv 命令行参数
+ */
+function main(argv) {
+  const checkOnly = argv.indexOf('--check') !== -1;
+
+  if (checkOnly) {
+    const checked = checkAll();
+    console.log(`OK: ${checked.length} generated file(s) match the committed sources:`);
+    for (const relativePath of checked) {
+      console.log(`  - ${relativePath}`);
+    }
+    return;
+  }
+
+  const files = generateAll();
+  for (const relativePath of Object.keys(files).sort()) {
+    const absolute = path.join(REPO_ROOT, relativePath);
+    fs.mkdirSync(path.dirname(absolute), { recursive: true });
+    fs.writeFileSync(absolute, files[relativePath], 'utf8');
+    console.log(`wrote ${relativePath}`);
+  }
+  console.log(`(source of truth: ${SAMPLE_XML}, never modified)`);
+  console.log(`(output directory: ${ANIMATIONS_DIR})`);
+}
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error && error.message ? error.message : error);
+    process.exit(1);
+  }
+}
+
+module.exports = {
+  generateAll,
+  checkAll,
+  extractTemplates,
+  extractRawContainers,
+  placeholderize,
+  readMeta,
+  readSample,
+  computeDefaultDuration,
+  hasUnnamedAnim,
+};
