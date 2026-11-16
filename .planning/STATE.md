@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
 status: executing
-stopped_at: Completed 02-02-PLAN.md
-last_updated: "2026-11-16T08:57:20.056Z"
+stopped_at: Completed 02-03-PLAN.md
+last_updated: "2026-11-16T10:21:51.008Z"
 last_activity: 2026-11-16
 last_activity_desc: Phase 02 execution started
-state_head: a715b1882526218ba7af137ab4f349bdd5a6e550
+state_head: 7e74a2dfe13ce91b7388fcba99784406dc6821d1
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 2
+  completed_plans: 3
   percent: 0
 ---
 
@@ -118,7 +118,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 02 (动画模板库与效果命名映射) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-16 — Phase 02 execution started
@@ -132,8 +132,8 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session
 
-**Last session:** 2026-11-16T08:57:13.330Z
-**Stopped at:** Completed 02-02-PLAN.md
+**Last session:** 2026-11-16T10:21:50.912Z
+**Stopped at:** Completed 02-03-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -142,6 +142,7 @@ Progress: [░░░░░░░░░░] 0%
 |------|----------|-------|-------|
 | Phase 02 P01 | 32min | 3 tasks | 8 files |
 | Phase 02 P02 | 70min | 2 tasks | 5 files |
+| Phase 02 P03 | 80min | 3 tasks | 9 files |
 
 ## Decisions
 
@@ -161,3 +162,13 @@ Progress: [░░░░░░░░░░] 0%
 - 46 个退场效果名逐字取自 animation-format.md §4.2（D-18），逐条登记 note（与目录描述的差异）与 source（出处章节）；方向按 §5.3 / §9.1 映射。
 - 确实做不到的映射（斜向支点、wheel 扇区数、lightSpeed 出射方向、bounceOut 原地收缩等）标 degraded:true 并写 degrade 文案，由 resolveEffect 在运行期推成 warning，绝不静默（D-11 / T-02-08）。
 - 4 个 backOut* 记为 D-13 组合体：presetKeys = [位移模板, 弹跳模板]，不新增第三条模板体（42 条模板体 ↔ 46 个效果名）。 — 派生退场模板（42 条）与退场效果名映射（46 条）都由数据表驱动并可逐条回溯：EXIT_VARIANTS 表登记「来源入场模板 + 旋钮」，presetKey 按同族基础模板的 presetID 递增分配；任何一条映射都能顺着 sourcePresetKey 找到它的来源模板，为 Phase 5 的 COM 逐条实测留下审计路径。degraded + degrade + note 三件套让「做不到」的映射显式出声，而不是静默给出错误观感。
+- [Phase 02]: 方向语义两套并存并互相印证：效果名后缀按文档 §9.2 读（水平 = 来源侧、纵向 = 移动方向、角落 = 起点角 / 支点角），注册表 direction 字段按 §5.1 记「元素移动方向」，测试里从模板几何反算向量做三方互校
+- [Phase 02]: fade 家族纵向绑定按计划 OQ-12 定为 entr:42:1 = fadeInUp（#ppt_y+.1 → #ppt_y，起点在下、元素上移）、entr:42:2 = fadeInDown（#ppt_y-.1 → #ppt_y 纵向镜像）；水平同理 entr:40:1 = fadeInLeft、entr:40:2 = fadeInRight
+- [Phase 02]: 方向落位的唯一证据是模板正文的 #ppt_x / #ppt_y from→to 相对偏移：测试从模板反算实际移动向量，与效果名后缀、条目 direction 三方比对，不做字符串拼接猜来源侧
+- [Phase 02]: 8 个 …Big 长距变体用样本自身的相对因子写法（#ppt_x-2 / #ppt_x+2 / #ppt_y+2 / #ppt_y-2），不写固定像素；条目 note 明说这是对文档固定 2000px 的相对化近似，match 记 approx
+- [Phase 02]: 新 presetKey 走工程命名 class:<同族基础模板 presetID>:<该 base 既有最大 subtype+1 起递增>（例 entr:40:1）；不是官方 PowerPoint presetKey，待 Phase 5 COM 实测
+- [Phase 02]: flipInX / flipInY 用「旋转 ±90° + 单轴压扁到 2%」近似 3D 翻转（库内不生成 p:scene3d / p:sp3d），match=approx + degraded=true + degrade 文案 + 运行期 warning，绝不静默（D-11）
+- [Phase 02]: fxPeek 写成独立模板（平移 + 打开裁剪窗口的近似），不降级复用 fxWipeIn；样本无同族件故取新工程 presetID 60
+- [Phase 02]: fx 家族的角度与方向一律走 D-20 参数变量（directionEncoding=params + paramsRules），不因方向再派生新模板（D-10）
+- [Phase 02]: lightSpeed 镜像变体按文档 §4.1 / §9.2 判为 lightSpeedInRight（样本 entr:34:0 起点在负 ppt_x 侧 ⇒ 元素右移 ⇒ 它本身就是 lightSpeedInLeft）；计划第 247 行的表述以验收口径「名字后缀必须与实际移动向量一致」为准
+- [Phase 02]: 手写模板一律以「样本原始形态」交付，由生成器统一占位符化后过共享断言：派生件与手写件在断言面上与样本件完全同权，不放宽任何一条 D-03 不变量
