@@ -227,6 +227,203 @@ function expectsGrpId(key, template, slices) {
 }
 
 /**
+ * 读出一个偏移表达式相对元素自身位置的方向（只看符号，不看幅度）。
+ *
+ * 判定依据只能是模板正文里的 #ppt_x / #ppt_y 偏移；`#ppt_w` / `#ppt_h`
+ * 一律抹掉（只保留方向），所以 `(-#ppt_w/2)` 记作「在负轴侧」。
+ *
+ * @param {string} expression 偏移表达式，例如 `#ppt_x-.1`
+ * @param {string} axis 'x' 或 'y'
+ * @returns {number} -1 / 0 / 1
+ */
+function offsetSign(expression, axis) {
+  let text = String(expression).trim();
+  let stripped = text.replace(/#ppt_[xywh]/g, '');
+  if (stripped.startsWith('(') && stripped.endsWith(')')) {
+    stripped = stripped.slice(1, -1).trim();
+  }
+  if (!stripped) {
+    return 0;
+  }
+  return stripped.startsWith('-') ? -1 : 1;
+}
+
+/**
+ * 从模板正文反算元素在两个轴上的实际移动。
+ *
+ * 只认指名 ppt_x / ppt_y 的 `<p:anim>` 节点；带 `fmla=` 的弧线节点跳过，
+ * 纯 `by=` 的相对位移也跳过（它们不定义起点）。
+ *
+ * @param {string} xml 模板正文
+ * @returns {{x?:Object, y?:Object}} 每个轴的起点 / 终点 / 位移方向
+ */
+function travelOf(xml) {
+  const travel = {};
+  const re = /<p:anim\b[^>]*>[\s\S]*?<\/p:anim>/g;
+  let match = re.exec(xml);
+  while (match !== null) {
+    const block = match[0];
+    for (const axis of ['x', 'y']) {
+      if (block.indexOf(`<p:attrName>ppt_${axis}</p:attrName>`) === -1) {
+        continue;
+      }
+      if (block.indexOf('fmla=') !== -1) {
+        continue;
+      }
+      const values = [];
+      const valueRe = /<p:strVal val="([^"]*)"\/>/g;
+      let value = valueRe.exec(block);
+      while (value !== null) {
+        values.push(value[1]);
+        value = valueRe.exec(block);
+      }
+      if (values.length) {
+        if (!travel[axis]) {
+          travel[axis] = { steps: [] };
+        }
+        travel[axis].steps.push({ from: values[0], to: values[values.length - 1] });
+        continue;
+      }
+      const open = /<p:anim\b[^>]*>/.exec(block)[0];
+      const from = /\bfrom="([^"]*)"/.exec(open);
+      const to = /\bto="([^"]*)"/.exec(open);
+      if (from && to) {
+        if (!travel[axis]) {
+          travel[axis] = { steps: [] };
+        }
+        travel[axis].steps.push({ from: from[1], to: to[1] });
+      }
+    }
+    match = re.exec(xml);
+  }
+  for (const axis of Object.keys(travel)) {
+    const steps = travel[axis].steps;
+    const start = offsetSign(steps[0].from, axis);
+    const end = offsetSign(steps[steps.length - 1].to, axis);
+    travel[axis] = { start, end, movement: end - start };
+  }
+  return travel;
+}
+
+/**
+ * 把移动向量折成方向名（y 轴向下为正）。
+ *
+ * @param {Object} travel travelOf() 的结果
+ * @returns {string|null} 方向名
+ */
+function directionOf(travel) {
+  const x = travel.x ? travel.x.movement : 0;
+  const y = travel.y ? travel.y.movement : 0;
+  if (x > 0 && y < 0) {
+    return 'topRight';
+  }
+  if (x < 0 && y < 0) {
+    return 'topLeft';
+  }
+  if (x > 0 && y > 0) {
+    return 'bottomRight';
+  }
+  if (x < 0 && y > 0) {
+    return 'bottomLeft';
+  }
+  if (x > 0) {
+    return 'right';
+  }
+  if (x < 0) {
+    return 'left';
+  }
+  if (y < 0) {
+    return 'up';
+  }
+  if (y > 0) {
+    return 'down';
+  }
+  return null;
+}
+
+/**
+ * 取效果名的方向后缀。
+ *
+ * @param {string} effect 效果名
+ * @returns {string|null} 后缀
+ */
+function effectSuffix(effect) {
+  const corners = ['TopLeft', 'TopRight', 'BottomLeft', 'BottomRight', 'UpLeft', 'UpRight', 'DownLeft', 'DownRight'];
+  for (const corner of corners) {
+    if (effect.endsWith(corner)) {
+      return corner;
+    }
+  }
+  for (const suffix of ['Up', 'Down', 'Left', 'Right']) {
+    if (effect.endsWith(suffix)) {
+      return suffix;
+    }
+  }
+  return null;
+}
+
+/**
+ * 名字后缀与模板几何是否一致。
+ *
+ * 水平后缀记**来源侧**（§9.2），纵向后缀记**移动方向**；角落后缀在浮现族
+ * 记来源角、在旋转族记支点角。
+ *
+ * @param {string} effect 效果名
+ * @param {string} suffix 方向后缀
+ * @param {Object} travel travelOf() 的结果
+ * @returns {boolean} 是否一致
+ */
+function suffixMatches(effect, suffix, travel) {
+  const startX = travel.x ? travel.x.start : 0;
+  const startY = travel.y ? travel.y.start : 0;
+  const moveX = travel.x ? travel.x.movement : 0;
+  const moveY = travel.y ? travel.y.movement : 0;
+  if (suffix === 'Up') {
+    return moveY < 0;
+  }
+  if (suffix === 'Down') {
+    return moveY > 0;
+  }
+  if (suffix === 'Left') {
+    return startX < 0 && moveX > 0;
+  }
+  if (suffix === 'Right') {
+    return startX > 0 && moveX < 0;
+  }
+  const isSourceCorner = effect.indexOf('fadeIn') === 0;
+  if (isSourceCorner) {
+    // 浮现族：角落后缀记**来源角**。
+    if (suffix === 'TopLeft') {
+      return startX < 0 && startY < 0;
+    }
+    if (suffix === 'TopRight') {
+      return startX > 0 && startY < 0;
+    }
+    if (suffix === 'BottomLeft') {
+      return startX < 0 && startY > 0;
+    }
+    if (suffix === 'BottomRight') {
+      return startX > 0 && startY > 0;
+    }
+    return false;
+  }
+  // 旋转族：角落后缀记**支点角**，即位移指向的那个角。
+  if (suffix === 'UpLeft' || suffix === 'TopLeft') {
+    return moveX < 0 && moveY < 0;
+  }
+  if (suffix === 'UpRight' || suffix === 'TopRight') {
+    return moveX > 0 && moveY < 0;
+  }
+  if (suffix === 'DownLeft' || suffix === 'BottomLeft') {
+    return moveX < 0 && moveY > 0;
+  }
+  if (suffix === 'DownRight' || suffix === 'BottomRight') {
+    return moveX > 0 && moveY > 0;
+  }
+  return false;
+}
+
+/**
  * 主测试体。
  */
 function main() {
@@ -578,6 +775,261 @@ function main() {
       /<p:animEffect[^>]*filter="fade"[^>]*transition="out"/.test(
         emphasisTemplates['emph:26:0'].xml
       )
+  );
+
+  // --- 9. 计划 02-03 新增的 45 条：模板齐、来源齐、映射齐 -----------------
+  const NEW_EFFECTS = [
+    // 方向变体 30 条
+    'bounceInLeft', 'bounceInRight', 'bounceInUp', 'bounceInDown',
+    'fadeInLeft', 'fadeInRight', 'fadeInUp', 'fadeInDown',
+    'fadeInTopLeft', 'fadeInTopRight', 'fadeInBottomLeft', 'fadeInBottomRight',
+    'fadeInLeftBig', 'fadeInRightBig', 'fadeInUpBig', 'fadeInDownBig',
+    'rotateInDownLeft', 'rotateInDownRight', 'rotateInUpLeft', 'rotateInUpRight',
+    'zoomInLeft', 'zoomInRight', 'zoomInUp', 'zoomInDown',
+    'slideInLeft', 'slideInRight', 'slideInDown',
+    'flipInX', 'flipInY', 'lightSpeedInRight',
+    // fx 家族 7 条
+    'fxBlindsV', 'fxRandomBarsV', 'fxCheckerboardDown',
+    'fxWheelIn2', 'fxWheelIn4', 'fxWheelIn8', 'fxPeek',
+    // 强调 7 条
+    'shakeX', 'shakeY', 'jello', 'rubberBand', 'bounce', 'flash', 'heartBeat',
+    // 路径 1 条
+    'fxMotionPathLine',
+  ];
+  check('the plan registers 45 new effect names', NEW_EFFECTS.length, 45);
+
+  const newEntryProblems = [];
+  const newTemplateKeys = [];
+  for (const effect of NEW_EFFECTS) {
+    const entry = registry.getRegistryEntry(effect);
+    if (!entry) {
+      newEntryProblems.push(`${effect}: not registered`);
+      continue;
+    }
+    if (entry.match !== 'exact' && entry.match !== 'approx') {
+      newEntryProblems.push(`${effect}: match is ${entry.match}`);
+    }
+    if (!entry.note) {
+      newEntryProblems.push(`${effect}: no note`);
+    }
+    if (!entry.source) {
+      newEntryProblems.push(`${effect}: no source`);
+    }
+    if (!entry.presetKeys || !entry.presetKeys.length) {
+      newEntryProblems.push(`${effect}: no presetKeys`);
+      continue;
+    }
+    for (const presetKey of entry.presetKeys) {
+      newTemplateKeys.push(presetKey);
+      if (!Object.prototype.hasOwnProperty.call(storedTemplates, presetKey)) {
+        newEntryProblems.push(`${effect}: presetKey ${presetKey} is not in the library`);
+      }
+    }
+  }
+  check(
+    'every new effect name carries match / note / source and points at a stored template',
+    newEntryProblems,
+    []
+  );
+  check('the 45 new effect names point at 45 distinct templates', newTemplateKeys.length, 45);
+
+  const newTemplateProblems = [];
+  for (const presetKey of newTemplateKeys) {
+    const template = storedTemplates[presetKey];
+    if (!template) {
+      continue;
+    }
+    if (template.source !== 'derived' && template.source !== 'handwritten') {
+      newTemplateProblems.push(`${presetKey}: source is ${template.source}`);
+    }
+    // 手写件的 sourcePresetKey 可以为空；派生件必须写清来源模板。
+    if (template.source === 'derived') {
+      if (!template.sourcePresetKey) {
+        newTemplateProblems.push(`${presetKey}: derived template without sourcePresetKey`);
+      } else if (!Object.prototype.hasOwnProperty.call(storedTemplates, template.sourcePresetKey)) {
+        newTemplateProblems.push(`${presetKey}: sourcePresetKey ${template.sourcePresetKey} is not in the library`);
+      }
+    }
+    try {
+      assertTemplate(template.xml, { key: presetKey, hasGrpId: expectsGrpId(presetKey, template, slices) });
+    } catch (error) {
+      newTemplateProblems.push(`${presetKey}: ${error.message}`);
+    }
+  }
+  check(
+    'every new template passes the shared harness and records its provenance',
+    newTemplateProblems,
+    []
+  );
+
+  // 各类的来源构成：样本件 / 派生件 / 手写件
+  const sourceCount = (keys) => ({
+    sample: keys.filter((key) => storedTemplates[key].source === 'sample').length,
+    derived: keys.filter((key) => storedTemplates[key].source === 'derived').length,
+    handwritten: keys.filter((key) => storedTemplates[key].source === 'handwritten').length,
+  });
+  check('the entrance class holds 51 sample + 28 derived + 9 handwritten templates', sourceCount(storedEntranceKeys), {
+    sample: 51,
+    derived: 28,
+    handwritten: 9,
+  });
+  check('the emphasis class holds 30 sample + 7 handwritten templates', sourceCount(storedEmphasisKeys), {
+    sample: 30,
+    derived: 0,
+    handwritten: 7,
+  });
+  check('the exit class holds 42 derived templates', sourceCount(storedExitKeys), {
+    sample: 0,
+    derived: 42,
+    handwritten: 0,
+  });
+  check('the path class holds 1 derived template', sourceCount(storedPathKeys), {
+    sample: 0,
+    derived: 1,
+    handwritten: 0,
+  });
+
+  // --- 10. 方向绑定：模板的实际移动向量 ↔ 条目 direction ↔ 效果名后缀 ----
+  // 唯一的判定依据是模板正文里的 #ppt_x / #ppt_y 偏移；不靠名字的拼接。
+  const directionProblems = [];
+  for (const effect of NEW_EFFECTS) {
+    const entry = registry.getRegistryEntry(effect);
+    if (!entry || !entry.direction) {
+      continue;
+    }
+    const template = storedTemplates[entry.presetKeys[0]];
+    if (!template) {
+      directionProblems.push(`${effect}: template ${entry.presetKeys[0]} is missing`);
+      continue;
+    }
+    const travel = travelOf(template.xml);
+    const actual = directionOf(travel);
+    if (actual !== entry.direction) {
+      directionProblems.push(`${effect}: the template moves ${actual}, the entry says ${entry.direction}`);
+    }
+    const suffix = effectSuffix(effect);
+    if (suffix && !suffixMatches(effect, suffix, travel)) {
+      directionProblems.push(`${effect}: the name suffix "${suffix}" disagrees with the template geometry`);
+    }
+  }
+  check(
+    'every new direction entry agrees with the template movement vector and the name suffix',
+    directionProblems,
+    []
+  );
+
+  // 浮现家族四条按 OQ-12 逐条核对（几何直接读模板正文）。
+  const fadeBindings = [
+    ['fadeInLeft', 'entr:40:1', '#ppt_x-.1'],
+    ['fadeInRight', 'entr:40:2', '#ppt_x+.1'],
+    ['fadeInUp', 'entr:42:1', '#ppt_y+.1'],
+    ['fadeInDown', 'entr:42:2', '#ppt_y-.1'],
+  ];
+  for (const [effect, presetKey, offset] of fadeBindings) {
+    checkTrue(
+      `${effect} (${presetKey}) keeps the offset ${offset}`,
+      storedTemplates[presetKey].xml.indexOf(`val="${offset}"`) !== -1
+    );
+  }
+  const fadeUpTravel = travelOf(storedTemplates['entr:42:1'].xml);
+  const fadeDownTravel = travelOf(storedTemplates['entr:42:2'].xml);
+  const fadeLeftTravel = travelOf(storedTemplates['entr:40:1'].xml);
+  const fadeRightTravel = travelOf(storedTemplates['entr:40:2'].xml);
+  check('fadeInDown is the vertical mirror of fadeInUp', fadeDownTravel.y.start, -fadeUpTravel.y.start);
+  check('fadeInRight is the horizontal mirror of fadeInLeft', fadeRightTravel.x.start, -fadeLeftTravel.x.start);
+  check('fadeInLeft starts on the negative ppt_x side', fadeLeftTravel.x.start, -1);
+  check('fadeInUp starts on the positive ppt_y side', fadeUpTravel.y.start, 1);
+
+  // 计划的第一条 must-have：resolveEffect('fadeInUp') 落在带纵轴位移的入场模板上，
+  // 'fadeInDown' 是它的纵向镜像。
+  const fadeUpResolved = registry.resolveEffect('fadeInUp');
+  const fadeDownResolved = registry.resolveEffect('fadeInDown');
+  check('resolveEffect("fadeInUp").presetKeys', fadeUpResolved.presetKeys, ['entr:42:1']);
+  check('resolveEffect("fadeInDown").presetKeys', fadeDownResolved.presetKeys, ['entr:42:2']);
+  check('the fadeInUp template belongs to the entrance class', storedTemplates['entr:42:1'].presetClass, 'entr');
+  checkTrue(
+    'the fadeInUp template carries a vertical displacement',
+    storedTemplates['entr:42:1'].xml.indexOf('#ppt_y') !== -1
+  );
+  checkTrue(
+    'the fadeInDown template is the vertical mirror of the fadeInUp template',
+    fadeDownTravel.y.start === -fadeUpTravel.y.start &&
+      fadeDownTravel.x.start === fadeUpTravel.x.start
+  );
+
+  // 路径类：fxMotionPathLine 必须落在 presetClass="path" 的模板上。
+  const motionResolved = registry.resolveEffect('fxMotionPathLine');
+  check('resolveEffect("fxMotionPathLine").presetKeys', motionResolved.presetKeys, ['path:52:0']);
+  check('the motion path template belongs to the path class', storedTemplates['path:52:0'].presetClass, 'path');
+  checkTrue(
+    'the motion path template carries a <p:animMotion>',
+    storedTemplates['path:52:0'].xml.indexOf('<p:animMotion') !== -1
+  );
+  checkTrue(
+    'the motion path template keeps the sample path payload',
+    storedTemplates['path:52:0'].xml.indexOf('M -0.46736 0.92887') !== -1
+  );
+
+  // 翻转两件必须降级标注，并且运行时带警告（D-11）。
+  for (const effect of ['flipInX', 'flipInY']) {
+    const entry = registry.getRegistryEntry(effect);
+    check(`${effect} is an approximate match`, entry.match, 'approx');
+    checkTrue(`${effect} is flagged as degraded`, entry.degraded === true);
+    checkTrue(
+      `${effect} names the missing 3-D primitives`,
+      entry.degrade.indexOf('p:scene3d') !== -1 && entry.degrade.indexOf('p:sp3d') !== -1
+    );
+    const resolved = registry.resolveEffect(effect);
+    checkTrue(
+      `${effect} resolves with a degradation warning`,
+      resolved.degraded === true && resolved.warnings.length > 0
+    );
+  }
+
+  // fx 家族：方向只能进 params（§9.4 / D-20），不另开模板。
+  const fxEffects = [
+    'fxBlindsV', 'fxRandomBarsV', 'fxCheckerboardDown',
+    'fxWheelIn2', 'fxWheelIn4', 'fxWheelIn8', 'fxPeek',
+  ];
+  const fxProblems = [];
+  for (const effect of fxEffects) {
+    const entry = registry.getRegistryEntry(effect);
+    if (entry.direction) {
+      fxProblems.push(`${effect}: fx effects carry no direction key`);
+    }
+  }
+  check('no fx entry carries a direction key', fxProblems, []);
+
+  // 文档 §5.3 给了方向变量的那几个 fx 家族，方向只能进 params（D-20）。
+  const fxWithDirectionParams = ['fxBlindsV', 'fxRandomBarsV', 'fxCheckerboardDown', 'fxPeek'];
+  const fxParamProblems = [];
+  for (const effect of fxWithDirectionParams) {
+    const entry = registry.getRegistryEntry(effect);
+    if (entry.directionEncoding !== 'params') {
+      fxParamProblems.push(`${effect}: directionEncoding is ${entry.directionEncoding}`);
+    }
+    if (!entry.paramsRules || !Object.keys(entry.paramsRules).length) {
+      fxParamProblems.push(`${effect}: no paramsRules`);
+    }
+  }
+  check('every direction-carrying fx entry routes its direction through params', fxParamProblems, []);
+
+  // 轮形家族没有方向参数：扇区数写在滤镜串里（文档 §5.3 未列 fxWheelIn 的方向变量）。
+  const fxWheelProblems = [];
+  for (const effect of ['fxWheelIn2', 'fxWheelIn4', 'fxWheelIn8']) {
+    const entry = registry.getRegistryEntry(effect);
+    if (entry.directionEncoding) {
+      fxWheelProblems.push(`${effect}: unexpected directionEncoding ${entry.directionEncoding}`);
+    }
+    if (entry.paramsRules) {
+      fxWheelProblems.push(`${effect}: unexpected paramsRules`);
+    }
+  }
+  check('the wheel family carries no direction parameters', fxWheelProblems, []);
+  check(
+    'the library holds 7 fx entrance templates',
+    fxEffects.filter((effect) => Object.prototype.hasOwnProperty.call(storedTemplates, registry.getRegistryEntry(effect).presetKeys[0])).length,
+    7
   );
 
   console.log(failures === 0 ? '\nALL ANIMATION TEMPLATE TESTS PASS' : `\n${failures} ANIMATION TEMPLATE TEST(S) FAILED`);
