@@ -143,7 +143,7 @@ Each task was committed atomically:
 2. **Task 2: 解析器四道校验闸门** - `75a7c47c` (feat)
 3. **Task 3: 方向与参数两个专用断言文件** - `4a51c7cc` (test)
 
-**Plan metadata:** 本文件与 STATE/ROADMAP 更新同一次 `docs(02-04)` 提交
+**Plan metadata:** `fbb6bc8c` 本 SUMMARY（docs: complete 02-04）＋ `53379082` STATE/ROADMAP 进度更新（docs: update STATE and ROADMAP progress after 02-04）
 
 ## Files Created/Modified
 
