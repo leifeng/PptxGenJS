@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
-current_phase: 2
+current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
 status: executing
-stopped_at: Phase 2 口径修订：动画来源切换为传入参数说明文档（117 个效果名 / 82 条模板基线）
-last_updated: "2026-11-16T06:52:28.049Z"
+stopped_at: Completed 02-01-PLAN.md
+last_updated: "2026-11-16T07:41:59.373Z"
 last_activity: 2026-11-16
-last_activity_desc: Phase 2 planning complete — 6 plans ready
-state_head: 6bf8f305896df349b5631fad2622598c465165fd
+last_activity_desc: Phase 02 execution started
+state_head: c5024f462205a9cf3f2bb7251cc873890740796a
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 0
+  completed_plans: 1
   percent: 0
 ---
 
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-04)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 2 ready to execute — 6 plans（动画模板库与效果命名映射）
+**Current focus:** Phase 02 — 动画模板库与效果命名映射
 
 ---
 
@@ -117,12 +117,12 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 2 (动画模板库与效果命名映射) — READY TO EXECUTE
-Plan: 0 of 6 in current phase
+Phase: 02 (动画模板库与效果命名映射) — EXECUTING
+Plan: 2 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-11-16 — Phase 2 planning complete — 6 plans ready
-Last Activity Description: Phase 2 planning complete — 6 plans ready
+Last activity: 2026-11-16 — Phase 02 execution started
+Last Activity Description: Phase 02 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -132,6 +132,23 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session
 
-**Last session:** 2026-11-16T04:35:23.051Z
-**Stopped at:** Phase 2 口径修订：动画来源切换为传入参数说明文档（117 个效果名 / 82 条模板基线）
-**Resume file:** .planning/phases/02-animation-template-library/02-CONTEXT.md
+**Last session:** 2026-11-16T07:41:59.277Z
+**Stopped at:** Completed 02-01-PLAN.md
+**Resume file:** None
+
+## Performance Metrics
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
+| Phase 02 P01 | 32min | 3 tasks | 8 files |
+
+## Decisions
+
+- [Phase 02]: 模板库用生成脚本产出 + --check 逐字节幂等闸门：src/animations/*.ts 由 scripts/gen-animation-templates.cjs 说了算，人不手改。
+- [Phase 02]: 抽取器用手写偏移扫描器而不是 XML 解析器（样本单行、无 CDATA/注释/p14:），避免引入 htmlparser2 这类 HTML 语义的依赖。
+- [Phase 02]: 占位符化只改属性值不动属性顺序与写法，于是「逐字节可还原」可用通用属性级还原实现，测试不必复述抽取器规则。
+- [Phase 02]: __DUR__ 只落在行为节点（p:anim/p:animEffect/p:animScale/p:animRot/p:animClr/p:animMotion）的 p:cBhvr/p:cTn 上，p:set 的时长保持字面值（OQ-08）。
+- [Phase 02]: __DELAY__ 只替换中层与内层各一处 p:cond delay="0"，行为树里的 delay 保持原样（预设自身的时序数学）。
+- [Phase 02]: 排除 entr:24:0 的理由写成断言 ⑤-b 并施加于每一条模板，抽取器与测试里都没有针对某个 presetKey 的跳过名单。
+- [Phase 02]: 注册表用 Object.create(null) 构造，查找前显式拒绝 __proto__/constructor/prototype（T-02-01）。
+- [Phase 02]: 未知效果名的错误信息只回显被拒的名字与全部可用名，不回显调用方参数值（T-02-04）。

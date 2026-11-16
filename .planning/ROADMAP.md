@@ -54,7 +54,7 @@
   5. 开发者用传入效果名（如 `fadeIn`、`zoomIn`、`fxWipeIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致；映射不到时抛错并列出可用名
 **Plans**:
 **Wave 1**
-- [ ] 02-01-PLAN.md — 抽取与占位符化：从 `动画示例.xml` 拆出 81 条模板（`entr:24:0` 按空 `<p:attrName/>` 断言排除）、建立 `registry.ts` 与 D-15 查询面，tracer 验证 `resolveEffect('fadeIn')` 与 `getTemplateByPresetKey('entr:10:0')` 指向同一条模板
+- [x] 02-01-PLAN.md — 抽取与占位符化：从 `动画示例.xml` 拆出 81 条模板（`entr:24:0` 按空 `<p:attrName/>` 断言排除）、建立 `registry.ts` 与 D-15 查询面，tracer 验证 `resolveEffect('fadeIn')` 与 `getTemplateByPresetKey('entr:10:0')` 指向同一条模板
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-02-PLAN.md — 由同族入场模板派生 42 条退场模板并通过 TPL-04 特征校验（46 个退场名覆盖）
@@ -113,7 +113,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 0/TBD | Not started | - |
+| 2. 动画模板库与效果命名映射 | v1.1 | 1/6 | In Progress | - |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 0/TBD | Not started | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |
