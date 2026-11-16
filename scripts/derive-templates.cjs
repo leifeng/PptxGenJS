@@ -1,0 +1,664 @@
+/**
+ * scripts/derive-templates.cjs —— 退场模板派生（D-08）。
+ *
+ * 输入：02-01 的生成器切出来的入场 / 强调模板池（已经占位符化）。
+ * 输出：退场模板池 —— 占位符化 + 行为反向 + 末尾追加终态隐藏节点。
+ *
+ * 派生规则（计划 02-02 锁定）：
+ *
+ *   1. 内层 `<p:cTn>`：`presetClass` → `exit`，`presetSubtype` → 分配到的
+ *      subtype，`fill="hold"` → `fill="remove"`（本来就是 `remove` 就保持）。
+ *   2. `<p:animEffect transition="in">` → `transition="out"`。
+ *   3. 运动反向：`<p:anim>` 的 from/to 互换、`<p:tavLst>` 的取值序列逆序、
+ *      `<p:animScale>` 的 from/to 互换、`<p:animRot>` / `<p:anim by>` 取反。
+ *   4. 行为树末尾追加终态隐藏 `<p:set>`：目标 `style.visibility`，终值
+ *      `hidden`，`dur` 保持字面 `1`（OQ-08）。
+ *
+ * 三条硬规矩：
+ *
+ *   a. 只改属性「值」，不改属性「顺序」，不改自闭合形式。
+ *   b. 每条派生结果都要再跑一遍 `assertTemplate` —— 派生坏了就修派生逻辑，
+ *      不放宽断言。
+ *   c. 纯字符串改写：不引 XML 解析器，不加依赖。
+ *
+ * 方向旋钮（工程决定，见 02-02-SUMMARY.md 的 Decisions）：
+ *
+ *   样本里只有「一个方向」的入场模板（方向变体属于 02-03），所以退场家族的
+ *   方向靠三个旋钮从同族入场模板里推出来：
+ *
+ *   - `flip`：把该轴上形如 `#ppt_x-.1` 的带符号偏移取反（`'x'` / `'y'` / `'xy'`）。
+ *   - `swap`：把 `ppt_x` 与 `ppt_y` 互换（属性名与 `#ppt_x` / `#ppt_y` 引用同步换）。
+ *   - `scale`：把该轴上带符号偏移的幅度乘以系数（「一屏」「2000px」的量级）。
+ *
+ *   旋钮先作用在「入场方向」的取值上，再做运动反向，于是退场的方向 =
+ *   入场方向的反向（flip/swap 再翻一次）。
+ */
+
+'use strict';
+
+const { assertTemplate } = require('./assert-animation-templates.cjs');
+
+/** 占位符字面量 —— 只用于终态隐藏片段，行为树里的占位符由 02-01 的生成器负责。 */
+const PLACEHOLDER = {
+  id: '__ID__',
+  spid: '__SPID__',
+};
+
+/** 退场模板条数 —— 计数自检（T-02-09）：不等于 42 就报错退出。 */
+const EXPECTED_EXIT_COUNT = 42;
+
+/**
+ * 终态隐藏片段 —— 原始写法，不带任何占位符。
+ *
+ * 占位符化由 `placeholderizeFragment()` 单独做（只换 `id` 与 `spid`）：
+ * 整份 `placeholderize()` 会把最先出现的两处 `<p:cond delay="0"/>` 换成
+ * `__DELAY__`，对已经占位符化的模板重跑会改坏行为树里的延时。
+ */
+const TERMINAL_HIDE_FRAGMENT = [
+  '<p:set>',
+  '<p:cBhvr>',
+  '<p:cTn id="0" dur="1" fill="hold">',
+  '<p:stCondLst><p:cond delay="0"/></p:stCondLst>',
+  '</p:cTn>',
+  '<p:tgtEl><p:spTgt spid="0"/></p:tgtEl>',
+  '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>',
+  '</p:cBhvr>',
+  '<p:to><p:strVal val="hidden"/></p:to>',
+  '</p:set>',
+].join('');
+
+/**
+ * 退场变体表 —— 46 个退场效果名里，42 个各有自己的模板体，
+ * 另外 4 个（backOut*）是 D-13 的组合体（位移模板 + 弹跳模板），不占模板体。
+ *
+ * 表的顺序决定 subtype 的编号顺序：同一个 base 的变体按出现顺序拿
+ * 0、1、2……（`assignPresetKeys()`）。
+ *
+ * `effect` 逐字取自 `animation-format.md` §4.2 的退场目录（D-18）。
+ */
+const EXIT_VARIANTS = [
+  // —— 浮现（fade）家族 ——
+  { effect: 'fadeOut', base: 'entr:10:0' },
+  { effect: 'fadeOutLeft', base: 'entr:40:0', scale: { axis: 'x', factor: 10 } },
+  { effect: 'fadeOutLeftBig', base: 'entr:40:0', scale: { axis: 'x', factor: 20 } },
+  { effect: 'fadeOutRight', base: 'entr:40:0', flip: 'x', scale: { axis: 'x', factor: 10 } },
+  { effect: 'fadeOutRightBig', base: 'entr:40:0', flip: 'x', scale: { axis: 'x', factor: 20 } },
+  { effect: 'fadeOutDown', base: 'entr:42:0', scale: { axis: 'y', factor: 10 } },
+  { effect: 'fadeOutDownBig', base: 'entr:42:0', scale: { axis: 'y', factor: 20 } },
+  { effect: 'fadeOutUp', base: 'entr:47:0', scale: { axis: 'y', factor: 10 } },
+  { effect: 'fadeOutUpBig', base: 'entr:47:0', scale: { axis: 'y', factor: 20 } },
+  { effect: 'fadeOutTopLeft', base: 'entr:25:0', flip: 'x' },
+  { effect: 'fadeOutTopRight', base: 'entr:25:0' },
+  { effect: 'fadeOutBottomLeft', base: 'entr:25:0', flip: 'xy' },
+  { effect: 'fadeOutBottomRight', base: 'entr:25:0', flip: 'y' },
+
+  // —— 旋转（rotate）家族 ——
+  { effect: 'rotateOut', base: 'entr:48:0' },
+  { effect: 'rotateOutUpRight', base: 'entr:30:0' },
+  { effect: 'rotateOutUpLeft', base: 'entr:30:0', flip: 'x' },
+  { effect: 'rotateOutDownRight', base: 'entr:30:0', flip: 'y' },
+  { effect: 'rotateOutDownLeft', base: 'entr:30:0', flip: 'xy' },
+
+  // —— 缩放（zoom）家族 ——
+  { effect: 'zoomOut', base: 'entr:41:0' },
+  { effect: 'zoomOutLeft', base: 'entr:54:0' },
+  { effect: 'zoomOutRight', base: 'entr:54:0', flip: 'x' },
+  { effect: 'zoomOutUp', base: 'entr:54:0', swap: true },
+  { effect: 'zoomOutDown', base: 'entr:54:0', flip: 'y', swap: true },
+
+  // —— 滑出（slide）家族 ——
+  { effect: 'slideOutDown', base: 'entr:2:4' },
+  { effect: 'slideOutUp', base: 'entr:38:0' },
+  { effect: 'slideOutLeft', base: 'entr:29:0', scale: { axis: 'x', factor: 5 } },
+  { effect: 'slideOutRight', base: 'entr:29:0', flip: 'x', scale: { axis: 'x', factor: 5 } },
+
+  // —— 弹跳（bounce）家族 ——
+  { effect: 'bounceOut', base: 'entr:26:0' },
+  { effect: 'bounceOutLeft', base: 'entr:54:0', scale: { axis: 'x', factor: 5 } },
+  { effect: 'bounceOutRight', base: 'entr:54:0', flip: 'x', scale: { axis: 'x', factor: 5 } },
+  { effect: 'bounceOutUp', base: 'entr:54:0', swap: true, scale: { axis: 'y', factor: 5 } },
+  { effect: 'bounceOutDown', base: 'entr:54:0', flip: 'y', swap: true, scale: { axis: 'y', factor: 5 } },
+
+  // —— 翻转（flip）家族 ——
+  { effect: 'flipOutX', base: 'entr:35:0' },
+  { effect: 'flipOutY', base: 'entr:15:0' },
+
+  // —— 飞出（lightSpeed）家族 ——
+  { effect: 'lightSpeedOutRight', base: 'entr:34:0', flip: 'x' },
+  { effect: 'lightSpeedOutLeft', base: 'entr:34:0' },
+
+  // —— fx 家族 ——
+  { effect: 'fxWipeOut', base: 'entr:22:4' },
+  { effect: 'fxBoxOut', base: 'entr:4:16' },
+  { effect: 'fxWheelOut1', base: 'entr:21:1' },
+  { effect: 'fxWheelOut2', base: 'entr:21:1', filter: 'wheel(2)' },
+  { effect: 'fxWheelOut4', base: 'entr:21:1', filter: 'wheel(4)' },
+  { effect: 'fxWheelOut8', base: 'entr:21:1', filter: 'wheel(8)' },
+];
+
+/** 退场模板的默认时长（D-23）：animate.css 家族 1000ms，fx* 家族 700ms。 */
+const FX_EFFECTS = ['fxWipeOut', 'fxBoxOut', 'fxWheelOut1', 'fxWheelOut2', 'fxWheelOut4', 'fxWheelOut8'];
+const FX_DURATION = 700;
+const DEFAULT_DURATION = 1000;
+
+/** 过滤器方向词的逆向表 —— 退场的擦除方向与入场相反。 */
+const FILTER_DIRECTIONS = {
+  up: 'down',
+  down: 'up',
+  left: 'right',
+  right: 'left',
+  in: 'out',
+  out: 'in',
+};
+
+/**
+ * 给终态隐藏片段单独做占位符化。
+ *
+ * 只换 `<p:cTn>` 的 `id` 与 `<p:spTgt>` 的 `spid`：
+ * `<p:set>` 的 `dur` 按 OQ-08 保持字面值，`<p:cond delay="0"/>` 也不动。
+ *
+ * @param {string} fragment 原始片段
+ * @returns {string} 占位符化后的片段
+ */
+function placeholderizeFragment(fragment) {
+  let out = fragment.replace(/(<p:cTn\b[^>]*?)\sid="[^"]*"/g, (full, head) => `${head} id="${PLACEHOLDER.id}"`);
+  out = out.replace(/spid="[^"]*"/g, `spid="${PLACEHOLDER.spid}"`);
+  return out;
+}
+
+/**
+ * 分配退场模板的 presetKey。
+ *
+ * 规则（计划 02-02 锁定）：`exit:<同族入场模板的 presetID>:<递增的 subtype>`。
+ * subtype 从 0 开始，按变体表里的出现顺序递增 —— 也就是「该 base 既有最大
+ * subtype + 1 起」的等价写法（退场类别一开始是空的）。
+ *
+ * @param {Array<{baseKey:string,variantKey:string}>} candidates 变体清单
+ * @returns {Object<string,string>} variantKey → presetKey
+ */
+function assignPresetKeys(candidates) {
+  const counters = Object.create(null);
+  const result = Object.create(null);
+
+  for (const candidate of candidates) {
+    const parts = String(candidate.baseKey).split(':');
+    const presetId = parts[1];
+    if (!/^\d+$/.test(presetId || '')) {
+      throw new Error(`ERROR: base key "${candidate.baseKey}" carries no numeric presetID`);
+    }
+    const next = counters[presetId] === undefined ? 0 : counters[presetId] + 1;
+    counters[presetId] = next;
+    result[candidate.variantKey] = `exit:${presetId}:${next}`;
+  }
+
+  return result;
+}
+
+/**
+ * 找出内层 `<p:cTn>`（第 3 个 `<p:cTn>`）。
+ *
+ * @param {string} xml 模板文本
+ * @returns {{start:number,end:number,tag:string}|null} 位置与标签文本
+ */
+function findInnerCTn(xml) {
+  const re = /<p:cTn\b[^>]*>/g;
+  let count = 0;
+  let match = re.exec(xml);
+  while (match !== null) {
+    count += 1;
+    if (count === 3) {
+      return { start: match.index, end: match.index + match[0].length, tag: match[0] };
+    }
+    match = re.exec(xml);
+  }
+  return null;
+}
+
+/**
+ * 改写内层 `<p:cTn>`：presetClass → exit，presetSubtype → 分配值，
+ * `fill="hold"` → `fill="remove"`。
+ *
+ * @param {string} xml 模板文本
+ * @param {number} presetSubtype 分配到的 subtype
+ * @returns {string} 改写后的文本
+ */
+function rewriteInnerCTn(xml, presetSubtype) {
+  const inner = findInnerCTn(xml);
+  if (!inner) {
+    throw new Error('ERROR: the source template carries no inner <p:cTn>');
+  }
+
+  let tag = inner.tag;
+  tag = tag.replace(/presetClass="[^"]*"/, 'presetClass="exit"');
+  tag = tag.replace(/presetSubtype="[^"]*"/, `presetSubtype="${presetSubtype}"`);
+  if (/fill="[^"]*"/.test(tag)) {
+    tag = tag.replace(/fill="[^"]*"/, 'fill="remove"');
+  } else {
+    tag = tag.replace(/(presetSubtype="[^"]*")/, '$1 fill="remove"');
+  }
+
+  return xml.slice(0, inner.start) + tag + xml.slice(inner.end);
+}
+
+/**
+ * 数字格式化：去掉浮点尾巴。
+ *
+ * @param {number} value 数值
+ * @returns {string} 文本
+ */
+function formatNumber(value) {
+  const rounded = Math.round(value * 1e6) / 1e6;
+  return String(rounded);
+}
+
+/**
+ * 交换 `ppt_x` 与 `ppt_y`（属性名与 `#ppt_x` / `#ppt_y` 引用同步换）。
+ *
+ * @param {string} text 文本
+ * @returns {string} 交换后的文本
+ */
+function swapAxes(text) {
+  return text.replace(/ppt_x|ppt_y/g, (match) => (match === 'ppt_x' ? 'ppt_y' : 'ppt_x'));
+}
+
+/**
+ * 取出 `<p:anim>` / `<p:animScale>` / `<p:animRot>` 块里被动画的属性名。
+ *
+ * @param {string} block 行为节点
+ * @returns {string} 属性名（没有就返回空串）
+ */
+function attrNameOf(block) {
+  const match = /<p:attrName>([^<]+)<\/p:attrName>/.exec(block);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * 把某一轴上形如 `#ppt_x-.1` 的带符号偏移按旋钮改写。
+ *
+ * `mode` 为 `flip` 时取反符号，为 `scale` 时把幅度乘以 `factor`。
+ * 只认「轴名 + 符号 + 数字」这种写法，`#ppt_w*0.05`（比例）与
+ * `#ppt_h/10`（商）不动。
+ *
+ * @param {string} text 文本
+ * @param {string} axis 轴名（'x' / 'y'）
+ * @param {string} mode 'flip' / 'scale'
+ * @param {number} factor 系数（scale 模式用）
+ * @returns {string} 改写后的文本
+ */
+function transformOffsets(text, axis, mode, factor) {
+  const pattern = new RegExp(`#ppt_${axis}([+-])(\\d*\\.?\\d+)`, 'g');
+  return text.replace(pattern, (full, sign, number) => {
+    if (mode === 'flip') {
+      return `#ppt_${axis}${sign === '-' ? '+' : '-'}${number}`;
+    }
+    return `#ppt_${axis}${sign}${formatNumber(Number(number) * factor)}`;
+  });
+}
+
+/**
+ * 取反一个公式表达式（`by` 属性与 from/to 属性里的表达式）。
+ *
+ * 逐项取反：`-a + b` ⇒ `+a - b`，`a - b` ⇒ `-a + b`。
+ * 取反两次回到原值（flip 与运动反向都会用到它）。
+ *
+ * @param {string} expression 表达式
+ * @returns {string} 取反后的表达式
+ */
+function negateExpression(expression) {
+  const value = String(expression).trim();
+  if (!/[0-9]/.test(value)) {
+    return value;
+  }
+
+  const wrapped = value.startsWith('(') && value.endsWith(')');
+  const inner = wrapped ? value.slice(1, -1) : value;
+  const tokens = inner.match(/[+-]?[^+-]+/g);
+  if (!tokens || !tokens.length) {
+    return value;
+  }
+
+  let rebuilt = '';
+  tokens.forEach((token, index) => {
+    const sign = token[0] === '+' || token[0] === '-' ? token[0] : '+';
+    const body = sign === '+' || sign === '-' ? token.slice(1) : token;
+    const flipped = sign === '+' ? '-' : '+';
+    if (index === 0) {
+      rebuilt += (flipped === '-' ? '-' : '') + body;
+    } else {
+      rebuilt += flipped + body;
+    }
+  });
+
+  return wrapped ? `(${rebuilt})` : rebuilt;
+}
+
+/**
+ * 取反属性值里的表达式（只认带括号的写法）。
+ *
+ * 样本里的 from/to 属性值写成 `(-#ppt_w/2)` 这种带括号的形式 ——
+ * 反向运动要交换 from/to，方向旋钮要把括号里的偏移取反。
+ *
+ * @param {string} block 行为节点
+ * @param {Array<string>} names 属性名
+ * @returns {string} 改写后的块
+ */
+function negateAttributeExpressions(block, names) {
+  const pattern = new RegExp(`\\s(${names.join('|')})="([^"]*)"`, 'g');
+  return block.replace(pattern, (full, name, value) => {
+    const trimmed = value.trim();
+    if (!trimmed.startsWith('(') || !trimmed.endsWith(')')) {
+      return full;
+    }
+    return ` ${name}="${negateExpression(value)}"`;
+  });
+}
+
+/**
+ * 互换 `<p:anim>` 的 `from` 与 `to` 属性值。
+ *
+ * @param {string} block 行为节点
+ * @returns {string} 改写后的块
+ */
+function swapFromToAttributes(block) {
+  const from = /\sfrom="([^"]*)"/.exec(block);
+  const to = /\sto="([^"]*)"/.exec(block);
+  if (!from || !to) {
+    return block;
+  }
+  let out = block.replace(/\sfrom="[^"]*"/, ` from="${to[1]}"`);
+  out = out.replace(/\sto="[^"]*"/, ` to="${from[1]}"`);
+  return out;
+}
+
+/**
+ * 取反 `<p:anim by="...">` 的增量。
+ *
+ * @param {string} block 行为节点
+ * @returns {string} 改写后的块
+ */
+function negateByAttribute(block) {
+  const by = /\sby="([^"]*)"/.exec(block);
+  if (!by) {
+    return block;
+  }
+  return block.replace(/\sby="[^"]*"/, ` by="${negateExpression(by[1])}"`);
+}
+
+/**
+ * 把 `<p:tavLst>` 里的取值序列逆序（每个 `<p:tav>` 保留自己的 `tm`）。
+ *
+ * @param {string} block 行为节点
+ * @returns {string} 改写后的块
+ */
+function reverseTavValues(block) {
+  return block.replace(/<p:tavLst>([\s\S]*?)<\/p:tavLst>/g, (full, inner) => {
+    const tavRe = /<p:tav\b([^>]*)>([\s\S]*?)<\/p:tav>/g;
+    const parts = [];
+    let match = tavRe.exec(inner);
+    while (match !== null) {
+      parts.push({ open: match[1], body: match[2] });
+      match = tavRe.exec(inner);
+    }
+    if (parts.length < 2) {
+      return full;
+    }
+    const bodies = parts.map((part) => part.body).reverse();
+    let rebuilt = '';
+    for (let i = 0; i < parts.length; i += 1) {
+      rebuilt += `<p:tav${parts[i].open}>${bodies[i]}</p:tav>`;
+    }
+    return `<p:tavLst>${rebuilt}</p:tavLst>`;
+  });
+}
+
+/**
+ * 互换 `<p:animScale>` / `<p:animRot>` 的 `<p:from>` 与 `<p:to>` 子元素。
+ *
+ * @param {string} block 行为节点
+ * @returns {string} 改写后的块
+ */
+function swapFromToElements(block) {
+  const from = /<p:from\b[^>]*\/>/.exec(block);
+  const to = /<p:to\b[^>]*\/>/.exec(block);
+  if (!from || !to) {
+    return block;
+  }
+  let out = block.replace(from[0], '@@FROM@@');
+  out = out.replace(to[0], from[0]);
+  out = out.replace('@@FROM@@', to[0]);
+  return out;
+}
+
+/**
+ * 取反 `<p:animRot>` 的 `<p:by x="..." y="..."/>`。
+ *
+ * @param {string} block 行为节点
+ * @returns {string} 改写后的块
+ */
+function negateByElements(block) {
+  return block.replace(/<p:by\b[^>]*\/>/g, (full) => {
+    let out = full;
+    out = out.replace(/="(-?\d*\.?\d+)"/g, (match, number) => `="${formatNumber(-Number(number))}"`);
+    return out;
+  });
+}
+
+/**
+ * 把连续的 `<p:animScale>` 序列逆序。
+ *
+ * 弹跳（`entr:26:0`）的挤压-拉伸是一串 to-only 的 `<p:animScale>`：
+ * 入场是「压扁 → 弹回」，退场就该倒着播，于是逆序这一串即可。
+ *
+ * @param {string} xml 模板文本
+ * @returns {string} 改写后的文本
+ */
+function reverseAnimScaleRuns(xml) {
+  const runRe = /(?:\s*<p:animScale\b[^>]*>[\s\S]*?<\/p:animScale>)+/g;
+  return xml.replace(runRe, (run) => {
+    // split 带上捕获组 ⇒ 偶数位是块、奇数位是块之间的分隔空白。
+    const segments = run.split(/(<p:animScale\b[^>]*>[\s\S]*?<\/p:animScale>)/);
+    const blocks = segments.filter((segment, index) => index % 2 === 1);
+    if (blocks.length < 2) {
+      return run;
+    }
+    let cursor = 0;
+    return segments
+      .map((segment, index) => (index % 2 === 1 ? blocks[blocks.length - 1 - cursor++] : segment))
+      .join('');
+  });
+}
+
+/**
+ * 行为反向：把入场运动倒过来播。
+ *
+ * @param {string} xml 模板文本
+ * @returns {string} 改写后的文本
+ */
+function reverseMotion(xml) {
+  let out = xml.replace(/<p:(anim|animScale|animRot|animMotion)\b[^>]*>[\s\S]*?<\/p:\1>/g, (block, tag) => {
+    let result = block;
+    if (tag === 'anim' || tag === 'animMotion') {
+      result = swapFromToAttributes(result);
+      result = negateByAttribute(result);
+    } else {
+      result = swapFromToElements(result);
+      result = negateByElements(result);
+    }
+    result = reverseTavValues(result);
+    return result;
+  });
+  out = reverseAnimScaleRuns(out);
+  return out;
+}
+
+/**
+ * 方向旋钮：flip / swap / scale。
+ *
+ * 旋钮先作用在「入场方向」的取值上，之后才做运动反向 ——
+ * 于是退场方向 = 入场方向的反向（flip / swap 再翻一次）。
+ *
+ * @param {string} xml 模板文本
+ * @param {Object} options 变体选项
+ * @returns {string} 改写后的文本
+ */
+function applyOrientation(xml, options) {
+  let out = options.swap ? swapAxes(xml) : xml;
+
+  const flip = options.flip || '';
+  const scale = options.scale;
+
+  out = out.replace(/<p:(anim|animScale|animRot|animMotion)\b[^>]*>[\s\S]*?<\/p:\1>/g, (block) => {
+    const attrName = attrNameOf(block);
+    const axis = attrName === 'ppt_x' ? 'x' : attrName === 'ppt_y' ? 'y' : '';
+    if (!axis) {
+      return block;
+    }
+    let result = block;
+    if (flip.indexOf(axis) !== -1) {
+      result = transformOffsets(result, axis, 'flip', 1);
+      result = negateAttributeExpressions(result, ['from', 'to']);
+      result = negateAttributeExpressions(result, ['by']);
+    }
+    if (scale && scale.axis === axis) {
+      result = transformOffsets(result, axis, 'scale', scale.factor);
+    }
+    return result;
+  });
+
+  return out;
+}
+
+/**
+ * 过滤器的方向取反（擦除方向与入场相反）。
+ *
+ * @param {string} xml 模板文本
+ * @returns {string} 改写后的文本
+ */
+function reverseFilterDirection(xml) {
+  return xml.replace(/filter="([^"]*)"/g, (full, value) => {
+    const reversed = value.replace(/\(([^)]*)\)/, (match, inner) => {
+      const key = inner.trim().toLowerCase();
+      return FILTER_DIRECTIONS[key] ? `(${FILTER_DIRECTIONS[key]})` : match;
+    });
+    return `filter="${reversed}"`;
+  });
+}
+
+/**
+ * 覆盖 `<p:animEffect>` 的过滤器（fxWheelOut2/4/8 的扇区数）。
+ *
+ * @param {string} xml 模板文本
+ * @param {string} filter 新的过滤器
+ * @returns {string} 改写后的文本
+ */
+function overrideFilter(xml, filter) {
+  return xml.replace(/filter="[^"]*"/, `filter="${filter}"`);
+}
+
+/**
+ * 在行为树末尾追加终态隐藏节点。
+ *
+ * @param {string} xml 模板文本
+ * @returns {string} 改写后的文本
+ */
+function appendTerminalHide(xml) {
+  const marker = '</p:childTnLst>';
+  const at = xml.indexOf(marker);
+  if (at === -1) {
+    throw new Error('ERROR: the source template carries no inner <p:childTnLst>');
+  }
+  const fragment = placeholderizeFragment(TERMINAL_HIDE_FRAGMENT);
+  return xml.slice(0, at) + fragment + xml.slice(at);
+}
+
+/**
+ * 把一条入场模板派生成一条退场模板。
+ *
+ * @param {string} sourceXml 源模板（已占位符化）
+ * @param {Object} options 派生选项
+ * @returns {string} 退场模板
+ */
+function deriveExitXml(sourceXml, options) {
+  let xml = rewriteInnerCTn(sourceXml, options.presetSubtype);
+  xml = xml.replace(/transition="in"/g, 'transition="out"');
+  xml = applyOrientation(xml, options);
+  xml = reverseMotion(xml);
+  xml = reverseFilterDirection(xml);
+  if (options.filter) {
+    xml = overrideFilter(xml, options.filter);
+  }
+  xml = appendTerminalHide(xml);
+  return xml;
+}
+
+/**
+ * 从入场 / 强调模板池派生退场模板池。
+ *
+ * @param {Object<string,Object>} extracted 源模板池（presetKey → 模板）
+ * @returns {Object<string,Object>} 退场模板池（presetKey → 模板）
+ */
+function deriveExitTemplates(extracted) {
+  if (EXIT_VARIANTS.length !== EXPECTED_EXIT_COUNT) {
+    throw new Error(
+      `ERROR: the exit variant table carries ${EXIT_VARIANTS.length} entries (expected ${EXPECTED_EXIT_COUNT})`
+    );
+  }
+
+  const candidates = EXIT_VARIANTS.map((variant) => ({ baseKey: variant.base, variantKey: variant.effect }));
+  const presetKeys = assignPresetKeys(candidates);
+  const templates = Object.create(null);
+
+  for (const variant of EXIT_VARIANTS) {
+    const source = extracted ? extracted[variant.base] : null;
+    if (!source) {
+      throw new Error(`ERROR: exit variant "${variant.effect}" has no source template "${variant.base}"`);
+    }
+
+    const presetKey = presetKeys[variant.effect];
+    const parts = presetKey.split(':');
+    const presetId = Number(parts[1]);
+    const presetSubtype = Number(parts[2]);
+
+    const xml = deriveExitXml(source.xml, {
+      presetId,
+      presetSubtype,
+      flip: variant.flip,
+      swap: variant.swap,
+      scale: variant.scale,
+      filter: variant.filter,
+    });
+
+    // 派生结果也要过同一道闸门 —— 派生坏了就修派生逻辑。
+    assertTemplate(xml, { key: presetKey, hasGrpId: source.hasGrpId });
+
+    templates[presetKey] = {
+      presetKey,
+      presetClass: 'exit',
+      presetId,
+      presetSubtype,
+      hasGrpId: source.hasGrpId,
+      xml,
+      source: 'derived',
+      sourcePresetKey: variant.base,
+      defaultDuration: FX_EFFECTS.indexOf(variant.effect) !== -1 ? FX_DURATION : DEFAULT_DURATION,
+      hasFormula: xml.indexOf('fmla="') !== -1,
+    };
+  }
+
+  const count = Object.keys(templates).length;
+  if (count !== EXPECTED_EXIT_COUNT) {
+    throw new Error(`ERROR: derived ${count} exit templates (expected ${EXPECTED_EXIT_COUNT})`);
+  }
+
+  return templates;
+}
+
+module.exports = {
+  deriveExitTemplates,
+  deriveExitXml,
+  assignPresetKeys,
+  placeholderizeFragment,
+  EXIT_VARIANTS,
+  TERMINAL_HIDE_FRAGMENT,
+  EXPECTED_EXIT_COUNT,
+};

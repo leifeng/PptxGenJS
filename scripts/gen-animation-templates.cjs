@@ -26,6 +26,7 @@ const path = require('path');
 
 const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertSampleExists } = require('./paths.cjs');
 const { assertTemplate } = require('./assert-animation-templates.cjs');
+const { deriveExitTemplates } = require('./derive-templates.cjs');
 
 /** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
 const PLACEHOLDER = {
@@ -74,6 +75,14 @@ const TEMPLATE_CLASSES = [
     exportName: 'emphasisTemplates',
     fileName: 'emphasis.ts',
     label: '强调',
+  },
+  {
+    presetClass: 'exit',
+    exportName: 'exitTemplates',
+    fileName: 'exit.ts',
+    label: '退场',
+    // 退场模板不是样本切片，而是从同族入场模板派生出来的（计划 02-02 / D-08）。
+    origin: 'derived',
   },
 ];
 
@@ -379,8 +388,14 @@ function buildModuleText(options) {
   lines.push('/**');
   lines.push(` * ${label}类动画模板 —— 由 scripts/gen-animation-templates.cjs 自动生成，请勿手改。`);
   lines.push(' *');
-  lines.push(' * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：');
-  lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
+  if (options.origin === 'derived') {
+    lines.push(' * 每条模板都由同族入场模板派生而来（scripts/derive-templates.cjs）：');
+    lines.push(' * 行为树被反向（位移 / 缩放 / 旋转取反），末尾追加终态隐藏节点；');
+    lines.push(' * 属性顺序、实体写法、自闭合形式仍与样本逐字节一致，只有下列取值被换成占位符：');
+  } else {
+    lines.push(' * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：');
+    lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
+  }
   lines.push(' *   __ID__       每个 `<p:cTn>` 的 id');
   lines.push(' *   __SPID__     每个 `<p:spTgt>` 的 spid');
   lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符）');
@@ -389,7 +404,12 @@ function buildModuleText(options) {
   lines.push(' *                p:animClr / p:animMotion）的时长');
   lines.push(' *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`');
   lines.push(' *');
-  lines.push(' * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
+  if (options.origin === 'derived') {
+    lines.push(' * `defaultDuration` 取自效果目录（D-23）：animate.css 家族 1000ms，fx* 家族 700ms。');
+    lines.push(' * `sourcePresetKey` 记着这条退场模板的来源入场模板（Phase 5 的 COM 校验按它回溯）。');
+  } else {
+    lines.push(' * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
+  }
   lines.push(' */');
   lines.push('');
   lines.push("import type { AnimationTemplate } from './registry';");
@@ -405,6 +425,9 @@ function buildModuleText(options) {
     lines.push('    xml:');
     lines.push(`      '${template.xml}',`);
     lines.push(`    source: '${template.source}',`);
+    if (template.sourcePresetKey) {
+      lines.push(`    sourcePresetKey: '${template.sourcePresetKey}',`);
+    }
     lines.push(`    defaultDuration: ${template.defaultDuration},`);
     lines.push(`    hasFormula: ${template.hasFormula},`);
     lines.push('  },');
@@ -425,14 +448,34 @@ function generateAll() {
   const templates = extractTemplates();
   const files = {};
 
+  // 退场模板由同族入场模板派生（D-08）—— 派生池走的是同一道占位符化 +
+  // assertTemplate 闸门（scripts/derive-templates.cjs）。
+  const extracted = Object.create(null);
+  for (const template of templates) {
+    extracted[template.presetKey] = template;
+  }
+  const derived = deriveExitTemplates(extracted);
+  const derivedList = Object.keys(derived)
+    .map((key) => derived[key])
+    .sort((a, b) => {
+      if (a.presetId !== b.presetId) {
+        return a.presetId - b.presetId;
+      }
+      return a.presetSubtype - b.presetSubtype;
+    });
+
   for (const definition of TEMPLATE_CLASSES) {
-    const owned = templates.filter((template) => template.presetClass === definition.presetClass);
+    const owned =
+      definition.origin === 'derived'
+        ? derivedList
+        : templates.filter((template) => template.presetClass === definition.presetClass);
     if (!owned.length) {
       continue;
     }
     files[`src/animations/${definition.fileName}`] = buildModuleText({
       exportName: definition.exportName,
       label: definition.label,
+      origin: definition.origin,
       templates: owned,
     });
   }
