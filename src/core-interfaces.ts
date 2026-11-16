@@ -2036,6 +2036,116 @@ export interface PresentationProps {
   theme: ThemeProps;
   title: string;
 }
+/* ------------------------------------------------------------------------- *
+ * Animation library (Phase 2) — public type mirror.
+ *
+ * Field-for-field mirror of the internal types in `src/animations/registry.ts`,
+ * which stays the single source of truth. Types only: Phase 2 publishes the
+ * internal asset layer (D-16), never a user-facing animation entry point, so no
+ * animation call is declared here.
+ *
+ * The same five names are mirrored in `types/index.d.ts`; the dual-write
+ * assertion in `tests/animation-templates.test.cjs` fails the regression when
+ * one side drifts.
+ * ------------------------------------------------------------------------- */
+
+/** Animation direction. */
+export type AnimationDirection =
+  | 'up'
+  | 'down'
+  | 'left'
+  | 'right'
+  | 'topLeft'
+  | 'topRight'
+  | 'bottomLeft'
+  | 'bottomRight';
+
+/** Metadata of one placeholderized template. */
+export interface AnimationTemplate {
+  /** presetKey triple: `presetClass:presetID:presetSubtype`. */
+  presetKey: string;
+  /** Template family. */
+  presetClass: 'entr' | 'emph' | 'exit' | 'path';
+  /** PowerPoint presetID. */
+  presetId: number;
+  /** PowerPoint presetSubtype (literal value, never direction-encoded). */
+  presetSubtype: number;
+  /** Template body with placeholders (`__ID__` / `__SPID__` / `__DUR__` / ...). */
+  xml: string;
+  /** Provenance. */
+  source: 'sample' | 'derived' | 'handwritten';
+  /** Source presetKey of a derived template. */
+  sourcePresetKey?: string;
+  /** Default duration in milliseconds. */
+  defaultDuration: number;
+  /** Whether the body carries a formula. */
+  hasFormula: boolean;
+}
+
+/** One effect-name => template mapping entry. */
+export interface EffectMapping {
+  /** Effect name (unique). */
+  effect: string;
+  /** Effect family. */
+  type: 'in' | 'out' | 'attention' | 'path';
+  /** Hit presetKey list. */
+  presetKeys: string[];
+  /** Direction. */
+  direction?: AnimationDirection;
+  /**
+   * How the direction is encoded (D-10):
+   * `key` folds it into the effect name, `params` writes it into the params
+   * variables, `none` means the effect has no direction.
+   */
+  directionEncoding?: 'key' | 'params' | 'none';
+  /** Match quality. */
+  match: 'exact' | 'approx' | 'none';
+  /** Whether the mapping is degraded. */
+  degraded?: boolean;
+  /** Degradation reason (`degraded` true implies a non-empty string, D-11). */
+  degrade?: string;
+  /** Mapping note: differences against the effect catalog description. */
+  note?: string;
+  /** Where the effect name comes from (document section). */
+  source?: string;
+  /** Per-parameter value rules. */
+  paramsRules?: Record<string, { min?: number; max?: number; step?: number; unit?: string; default: string }>;
+  /** Fallback templates. */
+  alternates?: { presetKey: string; degrade: boolean; note: string }[];
+  /** Fill behaviour after the animation ends. */
+  defaultFill?: 'hold' | 'remove';
+  /** Default duration in milliseconds (D-23): 1000, 700 for `fx*`, 100 for `fxAppear`. */
+  defaultDuration?: number;
+}
+
+/** Options of `resolveEffect()`. */
+export interface ResolveOptions {
+  /** Expected effect family. */
+  type?: 'in' | 'out' | 'attention' | 'path';
+  /** Expected direction. */
+  direction?: AnimationDirection;
+  /** Caller-supplied parameters. */
+  params?: Record<string, string>;
+}
+
+/** Result of `resolveEffect()`. */
+export interface ResolveResult {
+  /** Hit presetKey list. */
+  presetKeys: string[];
+  /** Template bodies, one per presetKey. */
+  templates: string[];
+  /** Resolved direction (absent when the effect has none). */
+  direction?: AnimationDirection;
+  /** Whether the result is degraded (absent otherwise). */
+  degraded?: boolean;
+  /** Degradation reason (`degraded` true implies a non-empty string, D-11). */
+  degrade?: string;
+  /** Validated and escaped parameters (direction variables + caller parameters). */
+  params?: Record<string, string>;
+  /** Warnings. */
+  warnings: string[];
+}
+
 // PRIVATE interface
 export interface IPresentationProps extends PresentationProps {
   sections: SectionProps[];

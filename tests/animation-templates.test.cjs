@@ -4,7 +4,7 @@
  * 房内写法沿用 `tests/custom-id.test.cjs`：`let failures = 0` + `check()` +
  * 末尾 `process.exit(failures === 0 ? 0 : 1)`。
  *
- * 断言分成八组：
+ * 断言分成九组：
  *
  *   1. 注册表查得到：`resolveEffect('fadeIn')` 与 `getTemplateByPresetKey()`
  *      返回同一段 XML；
@@ -14,7 +14,10 @@
  *   5. 共享 harness：把 `scripts/assert-animation-templates.cjs` 的不变量逐条跑一遍；
  *   6. 幂等：重新生成的产物与已入库的源文件逐字节相同，`checkAll()` 不写盘；
  *   7. 浏览器安全：`src/animations/` 里没有 fs / path 依赖；
- *   8. 强调类：第二个 presetClass 走同一条入库 / 断言 / 还原的路。
+ *   8. 强调类：第二个 presetClass 走同一条入库 / 断言 / 还原的路；
+ *   9. 公开类型双写：五个动画类型名在 `src/core-interfaces.ts` 与
+ *      `types/index.d.ts` 两侧必须同时声明，且两侧都不许出现用户可见的
+ *      `addAnimation`（D-16：本阶段只出内部资产层）。
  *
  * 测试自己重新切一遍容器，不复用生成器的实现 —— 否则生成器与断言会一起错。
  */
@@ -33,6 +36,56 @@ const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR } = require('../scripts/paths.cjs'
 const PLACEHOLDERS = ['__ID__', '__SPID__', '__GRPID__', '__NODETYPE__', '__DUR__', '__DELAY__'];
 
 let failures = 0;
+
+/**
+ * 公开类型双写断言（计划 02-05 Task 2）。
+ *
+ * 从 `src/core-interfaces.ts` 抽出动画相关的导出名（`Animation*` 与
+ * `EffectMapping` / `ResolveOptions` / `ResolveResult`），逐个确认
+ * `types/index.d.ts` 里有同名声明；再拿固定的一组动画名反向比对一遍。
+ * 只比这组名字，不做整文件 diff —— 两个文件本来就有各自的历史差异。
+ *
+ * @returns {{checked: string[], missingInDts: string[], missingInSrc: string[], apiLeaks: string[]}} 比对结果
+ */
+function dualWriteProblems() {
+  const srcFile = path.join(REPO_ROOT, 'src/core-interfaces.ts');
+  const dtsFile = path.join(REPO_ROOT, 'types/index.d.ts');
+  const srcText = fs.readFileSync(srcFile, 'utf8');
+  const dtsText = fs.readFileSync(dtsFile, 'utf8');
+
+  // 固定的一组动画类型名（缺一个都算漂移）。
+  const KNOWN_NAMES = ['AnimationTemplate', 'AnimationDirection', 'EffectMapping', 'ResolveOptions', 'ResolveResult'];
+
+  // src 侧：interface Animation* / EffectMapping / Resolve* + type AnimationDirection。
+  const declaredInSrc = [];
+  const interfaceRe = /export interface (Animation\w+|EffectMapping|ResolveOptions|ResolveResult)\b/g;
+  let match = interfaceRe.exec(srcText);
+  while (match !== null) {
+    declaredInSrc.push(match[1]);
+    match = interfaceRe.exec(srcText);
+  }
+  if (/export type AnimationDirection\b/.test(srcText)) {
+    declaredInSrc.push('AnimationDirection');
+  }
+  const checked = KNOWN_NAMES.concat(declaredInSrc.filter((name) => KNOWN_NAMES.indexOf(name) === -1));
+
+  const hasDeclaration = (text, name) =>
+    new RegExp('(?:export\\s+)?(?:interface|type|class)\\s+' + name + '\\b').test(text);
+
+  const missingInDts = checked.filter((name) => !hasDeclaration(dtsText, name));
+  const missingInSrc = KNOWN_NAMES.filter((name) => !hasDeclaration(srcText, name));
+
+  // D-16：本阶段只出类型，不出用户可见的动画调用入口。
+  const apiLeaks = [];
+  if (/\baddAnimation\b/.test(srcText)) {
+    apiLeaks.push('src/core-interfaces.ts');
+  }
+  if (/\baddAnimation\b/.test(dtsText)) {
+    apiLeaks.push('types/index.d.ts');
+  }
+
+  return { checked, missingInDts, missingInSrc, apiLeaks };
+}
 
 /**
  * 比较两个值（数组 / 对象按 JSON 结构比，字符串按内容比）。
@@ -1033,6 +1086,22 @@ function main() {
     fxEffects.filter((effect) => Object.prototype.hasOwnProperty.call(storedTemplates, registry.getRegistryEntry(effect).presetKeys[0])).length,
     7
   );
+
+  // 组 9（本计划新增）—— 公开类型双写：五个动画类型名必须在
+  // src/core-interfaces.ts 与 types/index.d.ts 两侧同时存在。这条断言是
+  // 02-VALIDATION.md 的 Wave-0「Dual-write assertion」条目，删掉任一侧的
+  // 任一名字都会让回归变红。
+  const dualWrite = dualWriteProblems();
+  check('the dual-write assertion covers the five animation type names', dualWrite.checked.length, 5);
+  if (dualWrite.missingInDts.length) {
+    console.error('MISSING-IN-DTS: ' + dualWrite.missingInDts.join(','));
+  }
+  if (dualWrite.missingInSrc.length) {
+    console.error('MISSING-IN-SRC: ' + dualWrite.missingInSrc.join(','));
+  }
+  check('every animation type declared in src/core-interfaces.ts is mirrored in types/index.d.ts', dualWrite.missingInDts, []);
+  check('every animation type mirrored in types/index.d.ts exists in src/core-interfaces.ts', dualWrite.missingInSrc, []);
+  check('neither type file declares a user-facing animation call (D-16)', dualWrite.apiLeaks, []);
 
   console.log(failures === 0 ? '\nALL ANIMATION TEMPLATE TESTS PASS' : `\n${failures} ANIMATION TEMPLATE TEST(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);
