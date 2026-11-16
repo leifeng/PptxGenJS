@@ -4,12 +4,12 @@ milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 2
 current_phase_name: 动画模板库与效果命名映射
-status: planning
+status: executing
 stopped_at: Phase 2 口径修订：动画来源切换为传入参数说明文档（117 个效果名 / 82 条模板基线）
-last_updated: "2026-11-16T06:47:16.733Z"
-last_activity: 2026-11-04
-last_activity_desc: v1.1 路线图创建完成（Phase 2-5，21/21 需求映射）
-state_head: de8c86c098459d99d17da084826b1c6668db21f5
+last_updated: "2026-11-16T06:52:28.049Z"
+last_activity: 2026-11-16
+last_activity_desc: Phase 2 planning complete — 6 plans ready
+state_head: 6bf8f305896df349b5631fad2622598c465165fd
 progress:
   total_phases: 1
   completed_phases: 0
@@ -20,7 +20,7 @@ progress:
 
 # 项目状态
 
-**最后更新:** 2026-11-04
+**最后更新:** 2026-11-16
 
 ## 当前状态
 
@@ -35,14 +35,14 @@ progress:
 | v1.0 里程碑 | ✅ 完成 |
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
-| v1.1 Phase 2 | ⏸ 待规划（Planning next phase） |
+| v1.1 Phase 2 | ✅ 已规划（6 个计划 · 待执行） |
 
 ## 阶段进度
 
 | Phase | 名称 | 状态 | 完成度 |
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
-| 2 | 动画模板库与效果命名映射 | ⏳ 待规划 | 0% |
+| 2 | 动画模板库与效果命名映射 | ✅ 已规划 · 待执行 | 0% |
 | 3 | XML 拼接引擎与触发时序 | ⏳ 待规划 | 0% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
@@ -68,10 +68,10 @@ progress:
 ## 下一步行动
 
 ```
-/gsd-plan-phase 2
+/gsd-execute-phase 2
 ```
 
-规划 Phase 2「动画模板库与效果命名映射」（TPL-01..05）—— 从 `动画示例.xml` 拆解 82 条占位符化模板 + 按 `E:\test\ppt\analysis\传入参数说明文档` 的 117 个效果名补齐退场 / 路径模板 + 117 名 ↔ presetKey 映射表。
+执行 Phase 2「动画模板库与效果命名映射」（TPL-01..05）：6 个计划 / 6 个 wave —— 抽取 81 条占位符化模板 → 派生 42 条退场模板 → 新写 45 条（入场方向变体 30 + fx 7 + 强调 7 + 路径 1）→ 117 条效果名映射表与解析面加固 → 对外发布面（MANIFEST / 公共类型双写 / 测试聚合器）→ 口径回写与验证契约收口；库内模板总数 168（81 + 87）。
 
 ## Project Reference
 
@@ -79,7 +79,7 @@ See: .planning/PROJECT.md (updated 2026-11-04)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Planning next phase — Phase 2 动画模板库与效果命名映射
+**Current focus:** Phase 2 ready to execute — 6 plans（动画模板库与效果命名映射）
 
 ---
 
@@ -118,15 +118,17 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 2 (动画模板库与效果命名映射) — READY TO EXECUTE
-Plan: — （尚未规划）
-Status: Planning next phase
-Last activity: 2026-11-04 — v1.1 路线图创建完成（Phase 2-5，21/21 需求映射）
+Plan: 0 of 6 in current phase
+Total Plans in Phase: 6
+Status: Ready to execute
+Last activity: 2026-11-16 — Phase 2 planning complete — 6 plans ready
+Last Activity Description: Phase 2 planning complete — 6 plans ready
 
 Progress: [░░░░░░░░░░] 0%
 
 ## Operator Next Steps
 
-- `/gsd-plan-phase 2` — 规划 Phase 2「动画模板库与效果命名映射」（TPL-01..05）
+- `/gsd-execute-phase 2` — 执行 Phase 2「动画模板库与效果命名映射」（6 个计划 / 6 个 wave）
 
 ## Session
 
