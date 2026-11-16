@@ -25,6 +25,7 @@ const fs = require('fs');
 const path = require('path');
 
 const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertSampleExists } = require('./paths.cjs');
+const { assertTemplate } = require('./assert-animation-templates.cjs');
 
 /** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
 const PLACEHOLDER = {
@@ -215,32 +216,6 @@ function collectBehaviourDurations(slice) {
 }
 
 /**
- * 断言 ⑤-b：每一条 `<p:anim>` 都必须指名至少一个可动画属性。
- *
- * `<p:attrNameLst><p:attrName/></p:attrNameLst>` 表示「不指名任何属性」，
- * 这条 `<p:anim>` 不产生任何效果，整条模板因此不入库。
- *
- * 注意：抽取器里没有针对某个 presetKey 的跳过名单 ——
- * 「82 个容器 ⇒ 81 条模板」是这条断言跑出来的结果。
- *
- * @param {string} slice 容器原始子串
- * @returns {boolean} 存在「不指名属性」的 `<p:anim>` 时为 true
- */
-function hasUnnamedAnim(slice) {
-  const animRe = /<p:anim\b[^>]*>([\s\S]*?)<\/p:anim>/g;
-  let match = animRe.exec(slice);
-  while (match !== null) {
-    const list = /<p:attrNameLst>([\s\S]*?)<\/p:attrNameLst>/.exec(match[1]);
-    const named = /<p:attrName>([^<]+)<\/p:attrName>/.exec(list ? list[1] : '');
-    if (!named) {
-      return true;
-    }
-    match = animRe.exec(slice);
-  }
-  return false;
-}
-
-/**
  * 占位符化：只改属性值，不动属性顺序。
  *
  * @param {string} slice 容器原始子串
@@ -337,9 +312,21 @@ function extractTemplates() {
     }
     seen[presetKey] = true;
 
-    // 断言 ⑤-b：指名不了属性的 <p:anim> 所在的模板整条不入库。
-    if (hasUnnamedAnim(slice)) {
-      continue;
+    const template = placeholderize(slice);
+
+    // 共享 harness 说了算：任何一条不变量被违反都拦下这条模板。
+    //
+    // 其中 ⑤-b（「`<p:anim>` 的 `<p:attrName/>` 为空 ⇒ 不指名任何可动画属性」）
+    // 是「排除」而非「错误」—— 这条模板不产生任何动画效果，不入库。
+    // 于是「82 个容器 ⇒ 81 条入库」是断言跑出来的结果，
+    // 抽取器里没有任何针对某个 presetKey 的跳过名单。
+    try {
+      assertTemplate(template, { key: presetKey, hasGrpId: meta.hasGrpId });
+    } catch (error) {
+      if (error && error.code === 'E-ANIM-005B') {
+        continue;
+      }
+      throw error;
     }
 
     templates.push({
@@ -348,7 +335,7 @@ function extractTemplates() {
       presetId: meta.presetId,
       presetSubtype: meta.presetSubtype,
       hasGrpId: meta.hasGrpId,
-      xml: placeholderize(slice),
+      xml: template,
       source: 'sample',
       defaultDuration: computeDefaultDuration(slice),
       hasFormula: slice.indexOf('fmla="') !== -1,
@@ -538,5 +525,4 @@ module.exports = {
   readMeta,
   readSample,
   computeDefaultDuration,
-  hasUnnamedAnim,
 };

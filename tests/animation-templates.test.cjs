@@ -4,13 +4,16 @@
  * 房内写法沿用 `tests/custom-id.test.cjs`：`let failures = 0` + `check()` +
  * 末尾 `process.exit(failures === 0 ? 0 : 1)`。
  *
- * 断言分成四组：
+ * 断言分成七组：
  *
  *   1. 注册表查得到：`resolveEffect('fadeIn')` 与 `getTemplateByPresetKey()`
  *      返回同一段 XML；
  *   2. 排除规则可复现：从样本重新切容器、套用同一条规则，得到同一个排除集合；
  *   3. 模板形态：占位符齐全、样本里没有的硬编码值一个都不许残留；
- *   4. 逐字节可还原：把占位符换回样本原值，得到的字符串与样本片段完全相同。
+ *   4. 逐字节可还原：把占位符换回样本原值，得到的字符串与样本片段完全相同；
+ *   5. 共享 harness：把 `scripts/assert-animation-templates.cjs` 的不变量逐条跑一遍；
+ *   6. 幂等：重新生成的产物与已入库的源文件逐字节相同，`checkAll()` 不写盘；
+ *   7. 浏览器安全：`src/animations/` 里没有 fs / path 依赖。
  *
  * 测试自己重新切一遍容器，不复用生成器的实现 —— 否则生成器与断言会一起错。
  */
@@ -21,10 +24,9 @@ const fs = require('fs');
 const path = require('path');
 
 const { loadTsModule } = require('./load-animation-module.cjs');
-
-const REPO_ROOT = path.join(__dirname, '..');
-const SAMPLE_XML = path.join(REPO_ROOT, '动画示例.xml');
-const ANIMATIONS_DIR = path.join(REPO_ROOT, 'src', 'animations');
+const { assertTemplate, countOf } = require('../scripts/assert-animation-templates.cjs');
+const { generateAll, checkAll, placeholderize } = require('../scripts/gen-animation-templates.cjs');
+const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR } = require('../scripts/paths.cjs');
 
 /** 本测试用到的占位符字面量。 */
 const PLACEHOLDERS = ['__ID__', '__SPID__', '__GRPID__', '__NODETYPE__', '__DUR__', '__DELAY__'];
@@ -371,7 +373,92 @@ function main() {
     );
   }
 
-  // --- 5. 浏览器安全：src/animations/ 里不许有 fs / path ----------------
+  // --- 5. 共享 harness：把 D-03 的不变量逐条跑一遍 ---------------------
+  const harnessProblems = [];
+  for (const key of storedEntranceKeys) {
+    const source = slices.get(key);
+    if (!source) {
+      harnessProblems.push(`${key}: not found in the sample`);
+      continue;
+    }
+    try {
+      assertTemplate(entranceTemplates[key].xml, { key, hasGrpId: source.info.hasGrpId });
+    } catch (error) {
+      harnessProblems.push(`${key}: ${error.message}`);
+    }
+  }
+  check('every stored template passes the shared harness', harnessProblems, []);
+
+  check(
+    'countOf() counts the outer indefinite condition',
+    countOf(entranceTemplates['entr:10:0'].xml, /<p:cond delay="indefinite"\/>/g),
+    1
+  );
+
+  // 断言 ④ 按 meta.hasGrpId 条件生效：带 grpId 的模板在 hasGrpId=false 时必须被拒。
+  let grpIdError = null;
+  try {
+    assertTemplate(entranceTemplates['entr:10:0'].xml, {
+      key: 'entr:10:0',
+      hasGrpId: false,
+    });
+  } catch (error) {
+    grpIdError = error;
+  }
+  checkTrue(
+    'the harness rejects a grpId-bearing template when meta.hasGrpId is false',
+    grpIdError !== null && grpIdError.message.indexOf('grpId') !== -1
+  );
+
+  // 样本里那两条没有 grpId 的容器（emph:1:2 / emph:7:2）走「无 grpId」分支。
+  const grpIdlessProblems = [];
+  for (const key of ['emph:1:2', 'emph:7:2']) {
+    const source = slices.get(key);
+    if (!source) {
+      grpIdlessProblems.push(`${key}: not found in the sample`);
+      continue;
+    }
+    const placeholderized = placeholderize(source.slice);
+    try {
+      assertTemplate(placeholderized, { key, hasGrpId: false });
+    } catch (error) {
+      grpIdlessProblems.push(`${key} (hasGrpId=false): ${error.message}`);
+    }
+    let demanded = null;
+    try {
+      assertTemplate(placeholderized, { key, hasGrpId: true });
+    } catch (error) {
+      demanded = error;
+    }
+    if (!demanded || demanded.message.indexOf('grpId') === -1) {
+      grpIdlessProblems.push(`${key}: the harness did not demand a grpId placeholder`);
+    }
+  }
+  check('the grpId-less templates take the "no grpId" branch', grpIdlessProblems, []);
+
+  // --- 6. 幂等：重新生成一遍 == 已入库的源文件；--check 不写盘 ------------
+  const generated = generateAll();
+  const idempotenceProblems = [];
+  const generatedPaths = [];
+  for (const relativePath of Object.keys(generated)) {
+    const absolute = path.join(REPO_ROOT, relativePath);
+    generatedPaths.push(absolute);
+    if (!fs.existsSync(absolute)) {
+      idempotenceProblems.push(`${relativePath}: missing on disk`);
+      continue;
+    }
+    if (fs.readFileSync(absolute, 'utf8') !== generated[relativePath]) {
+      idempotenceProblems.push(`${relativePath}: differs from the generator output`);
+    }
+  }
+  check('the generator is idempotent', idempotenceProblems, []);
+
+  const mtimesBefore = generatedPaths.map((absolute) => fs.statSync(absolute).mtimeMs);
+  checkAll();
+  const mtimesAfter = generatedPaths.map((absolute) => fs.statSync(absolute).mtimeMs);
+  check('checkAll() leaves the generated files untouched', mtimesAfter, mtimesBefore);
+
+  // --- 7. 浏览器安全：src/animations/ 里不许有 fs / path ----------------
   const fsPathImports = [];
   for (const file of fs.readdirSync(ANIMATIONS_DIR)) {
     if (!/\.ts$/.test(file)) {
