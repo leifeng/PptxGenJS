@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
-status: executing
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-11-16T11:01:54.130Z"
+status: verifying
+stopped_at: Phase 2 全部 6 个计划执行完毕，等待 phase verification / execute-phase 收尾
+last_updated: "2026-11-16T11:21:47.729Z"
 last_activity: 2026-11-16
 last_activity_desc: Phase 02 execution started
-state_head: 8c2c757bb9924dd7b0a57edc537e1400d4164e7d
+state_head: 85135d75723a351af0521818b7713cd360b1d015
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -120,7 +120,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 Phase: 02 (动画模板库与效果命名映射) — EXECUTING
 Plan: 6 of 6
 Total Plans in Phase: 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-16 — Phase 02 execution started
 Last Activity Description: Phase 02 execution started
 
@@ -132,9 +132,9 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session
 
-**Last session:** 2026-11-16T11:01:54.074Z
-**Stopped at:** Completed 02-05-PLAN.md
-**Resume file:** None
+**Last session:** 2026-11-16T11:21:47.672Z
+**Stopped at:** Phase 2 全部 6 个计划执行完毕，等待 phase verification / execute-phase 收尾
+**Resume file:** .planning/phases/02-animation-template-library/02-06-SUMMARY.md
 
 ## Performance Metrics
 
@@ -145,6 +145,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 02 P03 | 80min | 3 tasks | 9 files |
 | Phase 2 P04 | 22min | 3 tasks | 6 files |
 | Phase 02 P05 | 14min | 3 tasks | 7 files |
+| Phase 02 P06 | 17min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -185,3 +186,4 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 02]: 用 hasGrpId 替代 hasAnimBg：<p:bldP> 住在 slide 级 <p:bldLst>、在 82 个 <p:par> 之外，且 grpId 已占位符化成 __GRPID__，库内数据还原不出「有没有 animBg」；<p:bldLst> 的再生留给 Phase 3。
 - [Phase 02]: 公开类型双写只守「五个动画名两处都在 + 两侧都没有 addAnimation（D-16）」，不做整文件 diff（两文件本就有历史差异）；registry.ts 仍是唯一权威，src/animations/index.ts 是零逻辑 barrel（D-15）。
 - [Phase 02]: tests/run-all.cjs 用 spawnSync(stdio:'inherit') 逐文件跑并聚合退出码，status===null（被信号杀掉）计为 1，绝不吞失败；头注释写明 npm test 依赖 npm run build（tests/custom-id.test.cjs 装载 dist/pptxgen.cjs.js，而 dist/ 被 gitignore）。
+- [Phase 02]: 02-06：三份规划文档与库内产物同源 —— 117 个效果名 / 82 个容器 / 81 条入库样本 / 87 条新写 / 168 条总数；02-VALIDATION 收口为 validated + nyquist_compliant + wave_0_complete，签核可 grep
