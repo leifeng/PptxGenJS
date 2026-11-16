@@ -29,12 +29,12 @@ Phase 2 交付「库内动画资产层」，不产出公开 API：
   - 其中 **92 个沿用 animate.css 命名**（默认时长 1000ms），**25 个 `fx*` 是本项目自带 CSS 实现**（默认时长 700ms；`fxAppear` 100ms）。
 - **D-19:** **计数口径 v2（替换旧 44 / 29 / 111 / 67）**：
   - **映射表条目数 = 117**（每个传入效果名一条，含 type、方向规则、`params` 规则、match 等级、alternates）；
-  - **模板基线 = 82 条**（`动画示例.xml` 的真实 PowerPoint 产物：入场 52 + 强调 30；每个 presetID 恰好 1 条；全部 `nodeType="clickEffect"`、`spid` 指向同一个目标 id、`grpId` 成对出现）；
+  - **模板基线 = 82 个容器**（`动画示例.xml` 的真实 PowerPoint 产物：入场 52 + 强调 30；每个 presetID 恰好 1 条；全部 `nodeType="clickEffect"`、`spid` 指向同一个目标 id、`grpId` 成对出现）；其中 **`entr:24:0` 不入库**（它那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），故**实际入库的样本模板 = 81 条**；
   - **退场 46 + 路径 1 无样本覆盖** → 需由同族入场模板派生或新写；
   - 强调 12 与入场 58 中未被样本命中的形态（尤其 `fx*` 家族）→ 新写或按文档 §7.3 降级；
-  - **库内模板总数 = 82 + 新增 N，N 在计划阶段随映射表逐条固化**（写成 PLAN 的验收项），本阶段不预设具体数字；
+  - **库内模板总数 = 81（入库样本）+ 87（新增）= 168 条**；新增 87 = 退场 42 条推导 + 入场方向变体 30 + `fx*` 7 + 强调 7 + 路径 1，按来源计为 **推导 71 + 手写 16**，按类计为 **入场 88 / 强调 37 / 退场 42 / 路径 1**；
   - 旧口径（44 presetKey / 缺 29 / 总数 111 / 样本富余 67）**作废** —— 它们来自已作废的外部预设统计口径。
-  - ⚠ **待同步**：`ROADMAP.md`（4 处）与 `REQUIREMENTS.md`（TPL-02）仍写着旧口径（44 / 29 / 111 / 67 与「92 名」），与本口径冲突；本次按指示只改这 2 个阶段文档，ROADMAP / REQUIREMENTS 的同步留到计划阶段一并处理。
+  - ✅ **已同步**：`ROADMAP.md`（概述条目 + 成功标准 1–4 + v1.1 补充决策）与 `REQUIREMENTS.md`（TPL-01 / TPL-02）的旧口径已在 **02-06** 按本口径同步完成；库内实际条数与文档承诺的 168 由 `tests/animation-registry.test.cjs` 的计数断言在每次回归时守住。
 - **D-07:** 文档数字的处理方式不变 —— gsd CLI 的 `roadmap` / `requirements` 子命令没有可改正文数字的 handler（只有 analyze / get-phase / mark-complete / ready-ids 等状态类命令），正文数字改用 **revision 校验的定点编辑**（逐条 oldText 唯一匹配）；**STATE.md 与 ROADMAP.md 的状态字段一律不手改**，状态变更仍走 gsd query handler。（2026-11-16 补充：STATE.md 的**正文叙述行**——下一步行动描述、技术决策表、已知限制——同样没有 handler 可改，已用同一套 revision 校验定点编辑同步到新口径；状态字段 Last session / Stopped At / state_head / 锁文件仍全部走 gsd handler。）
 
 ### 模板形态与来源
@@ -58,6 +58,7 @@ Phase 2 交付「库内动画资产层」，不产出公开 API：
 ### 查询接口与映射表
 
 - **D-05:** `presetKey` 定义为三元组 `presetClass:presetID:presetSubtype`（如 `entr:2:4`），即 PowerPoint 侧原生标识。
+  - 注记（02-06）：`presetSubtype` 的占位符字面值是 `__SUBTYPE__`（规则见 `xml拆解说明.md` §三），回填时替换为数字 —— 后续阶段不必把 §三 的规则当成新口径重新导入。本阶段交付的模板因每条只对应一个 preset，已把 `presetClass` / `presetID` / `presetSubtype` 固化为具体值，上面这个三段式结构本身未变。
 - **D-12:** 映射表条目结构化：`{ effect, type, presetKeys[], direction?, match: 'exact'|'approx'|'none', paramsRules?, alternates: [{ presetKey, degrade, note }] }`；`alternates` 的候选来源为文档 §7.2「外部叫法 → 建议 effect」对照与 §7.3 兜底原则。
 - **D-13:** **combo 效果**（`backIn*` / `backOut*` = 位移 + 弹跳两段）建模为 **combo + 双模板**，映射表记 `presets: [位移模板, 弹跳模板]`，Phase 3 拼接引擎按序生成两段 par；不改动模板本体。
 - **D-14:** 存储形态 = **TS 模块 + 字符串常量**：`src/animations/{entrance,emphasis,exit,path}.ts` 存模板字符串，`src/animations/registry.ts` 存映射表。PptxGenJS 同时要支持 Node 与浏览器，运行时读文件不可行。
@@ -130,13 +131,13 @@ Phase 2 交付「库内动画资产层」，不产出公开 API：
 
 ### 样本模板行为画像（本次实测，从 `动画示例.xml` 提取；82 条模板共 61 种行为签名）
 
-- **掩码类**（`<p:animEffect transition="in" filter="...">`）：`fade`（19 条入场 + 1 条强调）、`wipe(up)`(`entr:12:4`) / `wipe(down)`(`entr:22:4`) / `wipe(right)`(`entr:29:0`)、`blinds(horizontal)`(`entr:3:10`)、`box(in)`(`entr:4:16`)、`checkerboard(across)`(`entr:5:10`)、`circle(in)`(`entr:6:16`)、`diamond(in)`(`entr:8:16`)、`dissolve`(`entr:9:0`)、`plus(in)`(`entr:13:16`)、`randombar(horizontal)`(`entr:14:10`)、`barn(inVertical)`(`entr:16:21`)、`strips(downLeft)`(`entr:18:12`)、`wedge`(`entr:20:0`)、`wheel(1)`(`entr:21:1`)、`image`(`emph:9:0`)
+- **掩码类**（`<p:animEffect transition="in" filter="...">`）：`fade`（22 次 = 21 条入场 `transition="in"` + 1 条 `transition="out"`，后者落在 `emph:26:0`）、`wipe(up)`(`entr:12:4`) / `wipe(down)`(`entr:22:4`) / `wipe(right)`(`entr:29:0`)、`blinds(horizontal)`(`entr:3:10`)、`box(in)`(`entr:4:16`)、`checkerboard(across)`(`entr:5:10`)、`circle(in)`(`entr:6:16`)、`diamond(in)`(`entr:8:16`)、`dissolve`(`entr:9:0`)、`plus(in)`(`entr:13:16`)、`randombar(horizontal)`(`entr:14:10`)、`barn(inVertical)`(`entr:16:21`)、`strips(downLeft)`(`entr:18:12`)、`wedge`(`entr:20:0`)、`wheel(1)`(`entr:21:1`)、`image`(`emph:9:0`)
 - **位移类**（`<p:anim>` on `ppt_x` / `ppt_y`）：`entr:2:4`、`entr:7:4`、`entr:15:0`、`entr:17:10`、`entr:19:10`、`entr:23:16`、`entr:24:0`、`entr:27:0`、`entr:28:0`、`entr:34:0`、`entr:38:0`、`entr:39:0`、`entr:56:0`
 - **缩放类**（`<p:animScale>` on `ppt_w` + `ppt_h`）：`entr:23:16`、`entr:53:16`、`emph:6:0`、`emph:36:0` 等
 - **旋转类**（`<p:animRot>` on `r`）：`entr:56:0`、`emph:8:0`、`emph:32:0`、`emph:36:0`
 - **显隐 / 外观类**（`<p:set>`）：入场模板普遍 `style.visibility`；强调类覆盖 `style.color`、`fillcolor`、`fill.type`、`fill.on`、`stroke.color`、`stroke.on`、`style.fontWeight`、`style.fontStyle`、`style.fontFamily`、`style.fontSize`、`style.textDecorationUnderline`
 - ⇒ **映射方法**：传入文档 §4 给出每个效果的**视觉形态**，样本给出每个 preset 的**行为原语**，两者按形态对齐即得映射表；无形态对齐者按 §7.3 降级并标注。
-- **`fx*` 家族命中情况（实测）**：命中 —— `fxWipeIn/Out` → wipe 三条；`fxBlindsH` → `blinds(horizontal)`；`fxRandomBarsH` → `randombar(horizontal)`；`fxCheckerboardAcross` → `checkerboard(across)`；`fxDissolve` → `dissolve`；`fxBoxIn/Out` → `box(in)`；`fxWheelIn1` → `wheel(1)`；`fxStrips` → `strips(downLeft)`（其余角度需补）；`fxAppear` → 无等价滤镜（仅透明度）走近似。**未命中** —— `fxSplit`、`fxStretch`、`fxPeek`、`fxBlindsV`、`fxRandomBarsV`、`fxCheckerboardDown`、`fxWheelIn2/4/8`、`fxWheelOut1/2/4/8` → 按 §7.3 降级或新写。
+- **`fx*` 家族命中情况（实测）**：命中 —— `fxWipeIn/Out` → wipe 三条；`fxBlindsH` → `blinds(horizontal)`；`fxRandomBarsH` → `randombar(horizontal)`；`fxCheckerboardAcross` → `checkerboard(across)`；`fxDissolve` → `dissolve`；`fxBoxIn/Out` → `box(in)`；`fxWheelIn1` → `wheel(1)`；`fxStrips` → `strips(downLeft)`（其余角度需补）；`fxSplit` → `entr:16:21`（滤镜 `barn(inVertical)`，`xml拆解说明.md` §八 命名为「劈裂·垂直向内」）；`fxAppear` → 无等价滤镜（仅透明度）走近似。**近似命中** —— `fxStretch` → `entr:17:10`（行为是 `ppt_w` 从 `0` 到 `#ppt_w` 的纯水平拉伸，与文档描述吻合，但起止比例不同）。**未命中** —— `fxPeek`、`fxBlindsV`、`fxRandomBarsV`、`fxCheckerboardDown`、`fxWheelIn2/4/8`、`fxWheelOut1/2/4/8` → 按 §7.3 降级或新写。
 
 ### Integration Points
 

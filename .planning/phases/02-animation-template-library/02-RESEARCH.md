@@ -32,7 +32,7 @@ Headline findings from this research session:
 
 **The single biggest structural insight:** the 82-template baseline and the 117-name catalog are **two different axes**. The sample is a full PowerPoint preset gallery; the document catalog is a CSS-oriented subset. Only ~20 of the 82 extracted templates are actually referenced by the 117 upstream names — the other ~62 are *reserve* presets (emphasis colour/font effects, `entr:27:0` coloured lettering, `entr:39:0`/`entr:41:0` zip/thin-line style presets, `entr:43:0` curve keyframes, …). The library therefore legitimately contains templates that no upstream effect name maps to; the mapping table must not pretend otherwise.
 
-**The single biggest unknown:** the upstream document contains **zero** occurrences of `preset`, `presetKey` or `entr:` (verified by grep over the whole `传入参数说明文档` directory). PresetKey values exist **only** in the sample XML. Every doc-name → presetKey assignment in this research is therefore an inference, anchored on (a) the 17 template names published in `xml拆解说明.md` §八, (b) the measured behaviour signatures, and (c) the document's own visual descriptions. Items resting only on (b)+(c) are marked `[ASSUMED]` throughout.
+**The single biggest unknown:** the upstream document contains **zero** occurrences of `preset`, `presetKey` or `entr:` (verified by grep over the whole `传入参数说明文档` directory). PresetKey values exist **only** in the sample XML. Every doc-name → presetKey assignment in this research is therefore an inference, anchored on (a) the 19 template names published in `xml拆解说明.md` §八（`entr:` 14 + `emph:` 5）, (b) the measured behaviour signatures, and (c) the document's own visual descriptions. Items resting only on (b)+(c) are marked `[ASSUMED]` throughout.
 
 ---
 
