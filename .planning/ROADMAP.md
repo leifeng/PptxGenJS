@@ -63,7 +63,7 @@
 - [x] 02-03-PLAN.md — 新写其余 45 条模板（入场方向变体 30 + fx 7 + 强调 7 + 路径 1）并把全库条数固定为 168
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-04-PLAN.md — 补全 117 条映射表、加固解析面（未知名 / 原型名 / 方向混用 / 参数越界）并补方向与参数专项测试
+- [x] 02-04-PLAN.md — 补全 117 条映射表、加固解析面（未知名 / 原型名 / 方向混用 / 参数越界）并补方向与参数专项测试
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 02-05-PLAN.md — 对外发布面：全库 168 条模板清单、纯 barrel、公开类型双写（含 `tests/animation-templates.test.cjs` 里的 dual-write grep 断言）、测试运行器与 npm 脚本（头注释写明 `npm test` 依赖 `npm run build`）
@@ -113,7 +113,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 3/6 | In Progress | - |
+| 2. 动画模板库与效果命名映射 | v1.1 | 4/6 | In Progress | - |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 0/TBD | Not started | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |

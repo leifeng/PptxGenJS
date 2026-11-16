@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
 status: executing
-stopped_at: Completed 02-03-PLAN.md
-last_updated: "2026-11-16T10:21:51.008Z"
+stopped_at: Completed 02-04-PLAN.md
+last_updated: "2026-11-16T10:44:05.737Z"
 last_activity: 2026-11-16
 last_activity_desc: Phase 02 execution started
-state_head: 7e74a2dfe13ce91b7388fcba99784406dc6821d1
+state_head: 4a51c7ccb8c4ada8c3da4bf18db29cbafadb46bd
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 3
+  completed_plans: 4
   percent: 0
 ---
 
@@ -118,7 +118,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 02 (动画模板库与效果命名映射) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-16 — Phase 02 execution started
@@ -133,7 +133,7 @@ Progress: [░░░░░░░░░░] 0%
 ## Session
 
 **Last session:** 2026-11-16T10:21:50.912Z
-**Stopped at:** Completed 02-03-PLAN.md
+**Stopped at:** Completed 02-04-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -143,6 +143,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 02 P01 | 32min | 3 tasks | 8 files |
 | Phase 02 P02 | 70min | 2 tasks | 5 files |
 | Phase 02 P03 | 80min | 3 tasks | 9 files |
+| Phase 2 P04 | 22min | 3 tasks | 6 files |
 
 ## Decisions
 
@@ -172,3 +173,9 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 02]: fx 家族的角度与方向一律走 D-20 参数变量（directionEncoding=params + paramsRules），不因方向再派生新模板（D-10）
 - [Phase 02]: lightSpeed 镜像变体按文档 §4.1 / §9.2 判为 lightSpeedInRight（样本 entr:34:0 起点在负 ppt_x 侧 ⇒ 元素右移 ⇒ 它本身就是 lightSpeedInLeft）；计划第 247 行的表述以验收口径「名字后缀必须与实际移动向量一致」为准
 - [Phase 02]: 手写模板一律以「样本原始形态」交付，由生成器统一占位符化后过共享断言：派生件与手写件在断言面上与样本件完全同权，不放宽任何一条 D-03 不变量
+- [Phase 02]: 117 条映射全部带 source（animation-format.md §4.x，D-18）与 note；「117 个效果名 ↔ 模板」本身是推导结论（文档里 preset / presetKey / entr: 出现 0 次），留待 Phase 5 COM 实测。
+- [Phase 02]: 方向落地由 DIRECTION_LANDINGS 查表：方向 key 家族落到具体效果名（fadeIn+right→fadeInLeft 等 8 个家族），fx 家族落到 --ppt-reveal-pos / --ppt-strip-angle / --ppt-motion-* / --ppt-peek-* / --ppt-wipe-*；方向不改模板体、不引第七个占位符（D-09），解析器只做转发。
+- [Phase 02]: fxWipeIn / fxWipeOut 强制写法 B：给 direction key 直接抛错，方向只能由 --ppt-wipe-* 参数表达（§5.2「两种写法只能选一种」，§8 第⑧项）。
+- [Phase 02]: directionEncoding 三值化（key / params / none）：none 让「不声明方向」成为显式事实，注意力 12 条据此显式拒绝方向（§4.3），不再靠 undefined 隐式判断。
+- [Phase 02]: 参数校验先形状后白名单后区间：未知键、非字符串、非法字符、形状不符、非有限数、越界各自抛错，错误文案统一 ERROR: <api>() error: … 并回列全部可用取值，绝不静默降级（D-11）。
+- [Phase 02]: D-21 阶段边界写进 resolveEffect 文档注释：Phase 2 只承担 §8 的 ①（目录内且大小写敏感）②（type 与家族一致）⑦（参数键与字符串值）⑧（方向只写一种）；③elId ④id 唯一 ⑤时长≥1 ⑥delay≥0 ⑦触发/缓动/填充值属 Phase 3/4，不假装覆盖。
