@@ -11,7 +11,7 @@
 ### TPL 模板库
 
 - [ ] **TPL-01**: 开发者能从 `动画示例.xml` 拆解出 82 条占位符化效果模板，按 presetClass 分文件落地到 `src/animations/`
-- [ ] **TPL-02**: 模板库覆盖样本缺失的 28 个 presetKey（9 个入场方向变体 + 19 个退场），补齐来源为 `ppt-master` 注册表
+- [ ] **TPL-02**: 模板库覆盖样本缺失的 29 个 presetKey（10 个入场 + 19 个退场；实测口径见 `02-CONTEXT.md` D-06），补齐来源为 `ppt-master` 注册表
 - [ ] **TPL-03**: 注册表来源的模板经修复后才可使用 —— 公式引用补 `#` 前缀、`ns0:` 归一化为 `p:`、`nodeType` 与 `spid` 参数化
 - [ ] **TPL-04**: 退场模板通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一），校验不通过则从同族入场模板派生
 - [ ] **TPL-05**: 库提供 PPTist 92 个效果名 → presetKey 的映射表，同时接受 PowerPoint presetKey 直通（`entr:10:0`）

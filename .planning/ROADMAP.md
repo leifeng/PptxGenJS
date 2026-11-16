@@ -21,7 +21,7 @@
 **Milestone Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
 配置进、XML 出 —— 中间没有需要调用方自己拼 OOXML 的环节。
 
-- [ ] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 82 条占位符化模板、补齐缺失的 28 条，并建立 PPTist 92 名 ↔ presetKey 映射
+- [ ] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 82 条占位符化模板、补齐缺失的 29 条，并建立 PPTist 92 名 ↔ presetKey 映射
 - [ ] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `bldLst` 对应
 - [ ] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向 / 重复 / 倒放 / 加减速等扩展参数一并渲染
 - [ ] **Phase 5: 静态校验、PowerPoint 实测与回归测试** - 静态校验清单、真实 PowerPoint 打开并回读 `MainSequence` 计数、`npm test` 回归
@@ -48,7 +48,7 @@
 **Requirements**: TPL-01, TPL-02, TPL-03, TPL-04, TPL-05
 **Success Criteria** (what must be TRUE):
   1. 开发者从 `动画示例.xml` 拆出 82 条占位符化效果模板，按 presetClass 分文件落在 `src/animations/`；每条模板内的 `cTn@id` / `spTgt@spid` / `cTn@grpId` / `cTn@nodeType` / `dur` / `cond@delay` 均已占位符化，行为树本体原样保留（含 `<p:iterate type="lt">`）
-  2. 模板库覆盖样本缺失的 28 个 presetKey（9 个入场方向变体 + 19 个退场），补齐后 PPTist 92 个效果名所需的 44 个 presetKey 全部可查；样本富余的 67 条 PowerPoint 专属效果也能用 presetKey 直通命中
+  2. 模板库覆盖样本缺失的 29 个 presetKey（10 个入场 + 19 个退场；实测口径见 `02-CONTEXT.md` D-06），补齐后 PPTist 92 个效果名所需的 44 个 presetKey 全部可查；样本富余的 67 条 PowerPoint 专属效果也能用 presetKey 直通命中
   3. 来自注册表的模板在入库前已完成修复 —— 公式引用带 `#` 前缀、命名空间前缀归一为 `p:`、`nodeType` 与 `spid` 已参数化；库中不残留硬编码的 `spid="2"` 或 `ns0:` 前缀
   4. 每条退场模板都通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一）；未通过的已从同族入场模板派生，派生结果同样通过该校验
   5. 开发者用 PPTist 效果名（如 `fadeIn`、`zoomIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致
@@ -85,7 +85,7 @@
 **Success Criteria** (what must be TRUE):
   1. 开发者可以对拼接结果跑一次静态校验，返回清单覆盖：`cTn@id` 唯一、`grpId` ↔ `bldLst` 一一对应、`spid` 指向真实存在的元素、`nodeType` 合法、首个效果非 `afterEffect`、`presetClass` 与内部行为树匹配；任一项不满足时校验不通过并指出具体项
   2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
-  3. `npm test` 跑通回归测试，覆盖模板库完整性（82 条基线 + 28 条补齐齐备、映射表可查）、三种触发方式的拼接结构、编号唯一性
+  3. `npm test` 跑通回归测试，覆盖模板库完整性（82 条基线 + 29 条补齐齐备、映射表可查）、三种触发方式的拼接结构、编号唯一性
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
 **Plans**: TBD
 
@@ -127,7 +127,7 @@
 
 ### v1.1 补充决策
 
-- **模板库以样本 82 条为基线，注册表补 28 条** —— 样本是真实 PowerPoint 产物；样本与注册表的 82 个效果本体实测逐字节一致，两源同源可信
+- **模板库以样本 82 条为基线，注册表补 29 条** —— 样本是真实 PowerPoint 产物；样本与注册表的 82 个效果本体实测逐字节一致，两源同源可信
 - **退场模板 = 注册表 exit + 修复 3 类缺陷 + 特征校验兜底派生** —— 注册表 exit 家族 29 个 key 的公式引用缺 `#` 前缀（非法 OOXML），必须修复；特征校验不过则从同族入场模板派生
 - **效果命名沿用上游 PPTist 92 名 + presetKey 直通** —— 上游 JSON 直接给 PPTist 名；presetKey 直通覆盖样本中 67 条无 PPTist 对应的 PowerPoint 效果
 - **元素 id 用字符串自定义 ID，库内查表解析为数字 `spid`** —— 与上游 JSON 的 `elId` 直接对齐；v1.0 交付的锚点成为库自身的查表键
