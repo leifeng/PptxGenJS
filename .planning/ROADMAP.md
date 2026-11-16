@@ -113,7 +113,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | In Progress | - |
+| 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete    | 2026-11-16 |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 0/TBD | Not started | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |
