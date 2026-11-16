@@ -5,11 +5,11 @@ milestone_name: 库内动画支持
 current_phase: 2
 current_phase_name: 动画模板库与效果命名映射
 status: planning
-stopped_at: Phase 2 context gathered
-last_updated: "2026-11-16T03:41:34.925Z"
+stopped_at: Phase 2 口径修订：动画来源切换为传入参数说明文档（117 个效果名 / 82 条模板基线）
+last_updated: "2026-11-16T04:32:44.899Z"
 last_activity: 2026-11-04
 last_activity_desc: v1.1 路线图创建完成（Phase 2-5，21/21 需求映射）
-state_head: 9a94e2d925cd7891aff818206ef6d249174ca880
+state_head: 562c751e7a55f220c6703d6da8e20df4ad37ef9e
 progress:
   total_phases: 1
   completed_phases: 0
@@ -130,6 +130,6 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session
 
-**Last session:** 2026-11-16T03:41:34.848Z
-**Stopped at:** Phase 2 context gathered
+**Last session:** 2026-11-16T04:32:44.854Z
+**Stopped at:** Phase 2 口径修订：动画来源切换为传入参数说明文档（117 个效果名 / 82 条模板基线）
 **Resume file:** .planning/phases/02-animation-template-library/02-CONTEXT.md

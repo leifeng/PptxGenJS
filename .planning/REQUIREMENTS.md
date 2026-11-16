@@ -6,15 +6,15 @@
 
 ## v1 Requirements
 
-需求面向本库使用者（在前端 / Node 端调用 PptxGenJS 生成带动画的演示文稿的开发者）与上游 JSON 驱动链路。
+需求面向本库使用者（在前端 / Node 端调用 PptxGenJS 生成带动画的演示文稿的开发者）与上游 JSON 驱动链路（效果名以 `E:\test\ppt\analysis\传入参数说明文档` 的 117 个为准）。
 
 ### TPL 模板库
 
 - [ ] **TPL-01**: 开发者能从 `动画示例.xml` 拆解出 82 条占位符化效果模板，按 presetClass 分文件落地到 `src/animations/`
-- [ ] **TPL-02**: 模板库覆盖样本缺失的 29 个 presetKey（10 个入场 + 19 个退场；实测口径见 `02-CONTEXT.md` D-06），补齐来源为 `ppt-master` 注册表
-- [ ] **TPL-03**: 注册表来源的模板经修复后才可使用 —— 公式引用补 `#` 前缀、`ns0:` 归一化为 `p:`、`nodeType` 与 `spid` 参数化
-- [ ] **TPL-04**: 退场模板通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一），校验不通过则从同族入场模板派生
-- [ ] **TPL-05**: 库提供 PPTist 92 个效果名 → presetKey 的映射表，同时接受 PowerPoint presetKey 直通（`entr:10:0`）
+- [ ] **TPL-02**: 模板库覆盖传入参数说明文档的全部 117 个效果名（入场 58 / 退场 46 / 强调 12 / 路径 1）所需的模板：命中样本的 82 条直接引用，缺样本的由同族入场模板派生或新写（口径见 `02-CONTEXT.md` D-19）
+- [ ] **TPL-03**: 入库模板由生成脚本产出并通过产物断言 —— 公式引用带 `#` 前缀、命名空间前缀统一 `p:`（无内联 `xmlns:p`）、`nodeType` 与 `spid` 参数化、三层 par 骨架完整、标签闭合
+- [ ] **TPL-04**: 退场模板（对应传入目录的 46 个退场效果）通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一），校验不通过则从同族入场模板派生，派生结果同样受该校验约束
+- [ ] **TPL-05**: 库提供传入参数说明文档的 117 个效果名 → presetKey 的映射表，同时接受 PowerPoint presetKey 直通（`entr:10:0`）
 - [ ] **TPL-06**: 映射表覆盖不到的效果名，生成时抛出明确错误并列出可用名（不降级、不静默跳过）
 
 ### GEN 生成与注入
@@ -33,8 +33,8 @@
 
 ### PRM 参数与扩展
 
-- [ ] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type`
-- [ ] **PRM-02**: 支持 `effectOptions.direction` 覆盖效果名内置方向
+- [ ] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type` / `easing` / `fill` / `params`（传入文档 §6 的方向与幅度变量）
+- [ ] **PRM-02**: 支持按传入文档 §5.2 表达方向：写法 A 用带方向的独立效果名（`fadeIn` + `right` → `fadeInLeft`），写法 B 用 `fx*` 家族的 `params` 方向变量
 - [ ] **PRM-03**: 支持 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`
 - [ ] **PRM-04**: 未识别的 `extensions` 字段被忽略，不报错
 
@@ -55,17 +55,17 @@
 
 ### 扩展效果族
 
-- **PATH-01**: 支持运动路径效果（`path_*`，64 条）
+- **PATH-01**: 支持完整的运动路径效果族（v1.1 只实现传入目录要求的 `fxMotionPathLine`）
 - **PARA-01**: 支持文本段落级动画
 - **TBLM-01**: 支持表格与媒体元素动画（前提：二者具备可定位的自定义 ID）
-- **CUST-01**: 支持颜色 / 字体类强调效果（24 条）
+- **CUST-01**: 支持颜色 / 字体类强调效果
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| 颜色 / 字体类强调 | PPTist 侧 92 个效果无一映射到此类，PPTist 动画模型不含改色改字体 |
-| 运行时可交互触发（`trigger_shape`） | 属 ppt-master 独有能力，需形状间引用关系，超出"生成侧"范围 |
+| 颜色 / 字体类强调 | 传入参数说明文档的 117 个效果无一映射到此类，该动画模型不含改色改字体 |
+| 运行时可交互触发（`trigger_shape`） | 需形状间引用关系，超出"生成侧"范围 |
 | 动画反向导出（从 pptx 读回动画配置） | 本里程碑只做配置 → XML 的正向链路 |
 | 表格 / 媒体 `@id` 方案重构 | 既有问题，与动画实现无关 |
 | 声音 / 视频同步动画 | 需媒体时间轴对齐，随媒体元素动画一起延后 |
@@ -106,4 +106,4 @@
 
 ---
 *Requirements defined: 2026-11-04*
-*Last updated: 2026-11-04 after v1.1 roadmap created（Phase 2-5 映射，21/21 覆盖）*
+*Last updated: 2026-11-04 after v1.1 roadmap created（Phase 2-5 映射，21/21 覆盖）；2026-11-16 动画来源口径修订（117 个效果名 / 82 条模板基线）*

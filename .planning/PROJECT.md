@@ -8,7 +8,7 @@
 
 ## What This Is
 
-PptxGenJS 的**动画支持**能力：用户为幻灯片上的对象（形状 / 文本 / 图片 / 图表）设置一个字符串自定义 ID，再用动画配置描述该对象要播放的效果（PPTist 风格的 `fadeIn` / `zoomOut` 等 92 个命名，或 PowerPoint 的 `presetKey`），库负责把它渲染成合法的 OOXML `<p:timing>` 行为树，直接产出**能被 PowerPoint 正常放映**的 `.pptx`。
+PptxGenJS 的**动画支持**能力：用户为幻灯片上的对象（形状 / 文本 / 图片 / 图表）设置一个字符串自定义 ID，再用动画配置描述该对象要播放的效果（传入参数说明文档里的 `fadeIn` / `zoomOut` 等 117 个命名，或 PowerPoint 的 `presetKey`），库负责把它渲染成合法的 OOXML `<p:timing>` 行为树，直接产出**能被 PowerPoint 正常放映**的 `.pptx`。
 
 v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本身交给后端实现；**v1.1 把动画实现收回库内** —— 自定义 ID 从"后端的定位手段"变成"库自身的查表键"。
 
@@ -27,12 +27,12 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 **Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
 
 **Target features:**
-- 动画模板库：从真实 PowerPoint 产物 `动画示例.xml` 拆解出 82 条效果模板（`src/animations/` 按 presetClass 分文件），并补齐缺失的 28 个 presetKey（9 个入场方向变体 + 19 个退场）
-- 效果命名：沿用上游 PPTist 92 个效果名为主，同时支持 PowerPoint `presetKey`（`entr:10:0`）直通
+- 动画模板库：从真实 PowerPoint 产物 `动画示例.xml` 拆解出 82 条效果模板（`src/animations/` 按 presetClass 分文件），并为传入目录的 117 个效果名补齐其余模板（退场 46、路径 1 与未命中形态由同族入场模板派生或新写）
+- 效果命名：以 `E:\test\ppt\analysis\传入参数说明文档` 的 117 个效果名为主，同时支持 PowerPoint `presetKey`（`entr:10:0`）直通
 - 拼接方法：`genXmlAnimation(elementId, config｜config[])` —— 传入 v1.0 的字符串自定义 ID 与动画配置（单个或数组），返回拼接后的 XML
 - 自动注入：`slide.addAnimation(elementId, config)`，写盘时把 `<p:timing>` 写进 `slideX.xml`
 - 三种触发方式：`clickEffect` / `withEffect` / `afterEffect`（含 with/after 的嵌套拼接结构）
-- 扩展参数：duration / delay / trigger / type + `effectOptions.direction` + repeatCount / autoReverse / accelerate / decelerate
+- 扩展参数：duration / delay / trigger / type / easing / fill + `params`（方向与幅度变量，按 §5.2 两种写法）+ repeatCount / autoReverse / accelerate / decelerate
 - 静态校验 + PowerPoint COM 实测验证（可打开 + `MainSequence` 效果计数回读）
 
 ---
@@ -53,14 +53,14 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 
 ### Active
 
-- [ ] 动画模板库（82 条拆解基线 + 28 条补齐，按 presetClass 分文件）
-- [ ] PPTist 92 名 → presetKey 映射表，同时支持 presetKey 直通
+- [ ] 动画模板库（82 条拆解基线 + 其余模板派生 / 新写，按 presetClass 分文件）
+- [ ] 传入目录 117 名 → presetKey 映射表，同时支持 presetKey 直通
 - [ ] `genXmlAnimation(elementId, config｜config[])` 拼接方法
 - [ ] `slide.addAnimation(elementId, config)` 与写盘自动注入
 - [ ] 三种触发方式的结构拼接（clickEffect / withEffect / afterEffect）
 - [ ] 扩展参数渲染（duration / delay / direction / repeatCount / autoReverse / accelerate / decelerate）
 - [ ] 静态校验清单（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect）
-- [ ] 退场动画支持（注册表 exit + 缺陷修复 + 特征校验兜底派生）
+- [ ] 退场动画支持（同族入场模板派生 + 特征校验）
 - [ ] 表格单元格级定位方案 —— 表格整体只有一个 `<p:cNvPr>`，单元格级锚点需另设机制（如 `descr` 或行列索引）
 - [ ] 媒体（音/视频）自定义 ID —— 其 `@id` 锁定在预览图 `rId` 上，需在不破坏该绑定的前提下另寻落点
 
@@ -68,8 +68,8 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 
 - 音效 `sound` —— 需 `<p:audio>` + 媒体关系与 `ppt/media` 资源，v1.1 不做
 - 页面切换 `turningMode`（12 种翻页方式）—— 属于 `<p:transition>`，与元素动画是两条独立链路
-- 运动路径（`path_*`，64 条）—— pptist 92 个效果无一映射到路径效果，结构性缺口
-- 颜色 / 字体类强调（ppt-master 强调家族 33 条中的 24 条）—— PPTist 侧无对应能力
+- 运动路径的完整家族 —— v1.1 只实现传入目录要求的 `fxMotionPathLine`，其余路径效果后续再议
+- 颜色 / 字体类强调 —— 传入目录的 117 个效果无一映射到此类
 - 文本段落级动画 —— 上游 JSON 的动画只挂在元素级，无段落索引
 - 表格 / 媒体元素动画 —— 二者尚无自定义 ID，无 `spid` 定位依据
 - 表格 / 媒体的 `@id` 方案重构 —— 既有问题，与本里程碑无关
@@ -87,9 +87,9 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | 图片 options 逐字段重建 → 必须显式透传 `id` | 否则 ID 在到达 XML 前被静默丢弃 | ✓ Good |
 | `<p:cSld id>` 保持现状 | 该属性 `cNvSl` 并无正式定义，但 PowerPoint 容忍（实测可打开） | ⚠️ Revisit —— 若将来 PowerPoint 收紧，需改为 `<p:sld>` 根元素上的数字 id |
 | 表格 `<p:cNvPr @id>` 的冲突自增方案 | 既有问题，本次未改动 | — Pending |
-| 模板库以**样本 82 条**为基线，注册表补 28 条 | 样本是真实 PowerPoint 产物；样本与注册表的 82 个效果本体已实测**逐字节一致**，两源同源可信 | ✓ Good |
-| 退场模板：注册表 exit + 修复 3 类缺陷 + 特征校验兜底派生 | 注册表 exit 家族 29 个 key 公式引用缺 `#` 前缀（非法 OOXML），必须修复；特征校验不过则从入场模板派生 | ✓ Good |
-| 效果命名沿用上游 PPTist 92 名 + presetKey 直通 | 上游 JSON 直接给 PPTist 名；presetKey 直通覆盖样本中 67 条无 PPTist 对应的 PowerPoint 效果 | ✓ Good |
+| 模板库以**样本 82 条**为基线，其余按需派生 / 新写 | 样本是真实 PowerPoint 产物（入场 52 + 强调 30）；退场 46、路径 1 与未命中形态由同族入场模板派生或新写 | ✓ Good |
+| 退场模板：同族入场模板派生 + 特征校验 | 退场模板由同族入场模板派生（行为体反转 + 终态隐藏 `style.visibility`），派生结果同样须通过特征校验 | ✓ Good |
+| 效果命名以传入参数说明文档的 117 个效果名 + presetKey 直通 | 传入 JSON 直接给效果名；presetKey 直通覆盖 PowerPoint 侧预设 | ✓ Good |
 | 元素 id 用字符串自定义 ID，库内查表解析为数字 `spid` | 与上游 JSON 的 `elId` 字段直接对齐；v1.0 交付的锚点成为库自身的查表键 | ✓ Good |
 | 映射不到的效果名 → 报错并列出可用名 | 不静默降级、不跳过 —— 上游 JSON 里出现未覆盖名时应立刻暴露 | ✓ Good |
 | 三种触发方式全支持 | with/after 不是顶层 `p:par` 而是嵌进上一个效果的中层 `childTnLst`，结构与 click 不同，必须一并实现 | ✓ Good |
@@ -108,18 +108,19 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | `动画示例.xml` 效果数 | 82（52 入场 + 30 强调，**0 退场**），全部 `nodeType="clickEffect"`，全部指向同一形状 `spid="4"` |
 | `bldLst` 条目 | 80 条 `bldP`（`grpId` 0–79，多数带 `animBg="1"`） |
 | 模板 XML 总量 | 131 KB（单条最大 5.2 KB） |
-| PPTist 92 个效果的 presetKey 需求 | 入场 20 + 退场 19 + 强调 5 = **44 个** |
-| 样本覆盖 | 16 个 → **缺 28 个**（9 个入场方向变体 + 19 个退场） |
-| 样本富余 | 67 条无 PPTist 对应名（纯 PowerPoint 效果，靠 presetKey 直通暴露） |
-| 样本 ↔ 注册表一致性 | 82 个效果本体**逐字节一致**（归一化 id/spid/dur/nodeType/命名空间前缀后） |
+| 需实现的效果名（传入参数说明文档） | 入场 58 + 退场 46 + 强调 12 + 路径 1 = **117 个** |
+| 样本覆盖 | 82 条模板命中入场 52 + 强调 30；退场 46、路径 1 与未命中形态需派生 / 新写 |
+| presetKey 直通 | 样本中的 PowerPoint 专属效果也能用 presetKey 命中 |
+| 模板形态基准 | 82 条样本均为三层 par 骨架（外层 delay=indefinite / 中层 delay=0 / 内层行为树） |
 
-**注册表（`ppt-master/skills/ppt-master/scripts/pptx_animation_presets.json`，203 canonical key）已知缺陷：**
+**模板产物不变量（生成脚本断言）：**
 
-1. `exit_*` 家族 29 个 key 的公式引用漏 `#` 前缀（`val="ppt_x"` 不是合法 OOXML 公式引用）
-2. 122 / 325 个 XML 实例用 `ns0:` 命名空间前缀，需归一化为 `p:`
-3. 全部 325 个实例硬编码 `nodeType="afterEffect"` 与 `spid="2"`，需参数化
+1. 公式引用必须带 `#` 前缀（`val="#ppt_x"` 才是合法 OOXML 公式引用）
+2. 命名空间前缀统一为 `p:`，无内联 `xmlns:p`
+3. `nodeType` 与 `spid` 一律占位符化，不留硬编码
+4. 三层 par 骨架完整、标签闭合
 
-**上游 JSON 契约**（`animation-in-generated-json.md` / `a.json`）：`slides[].animations[]`，每项含 `elId`（元素 id）/ `effect`（PPTist 名）/ `type`（`in`｜`out`｜`attention`）/ `duration`（毫秒）/ `trigger`（`click`｜`meantime`｜`auto`）/ `extensions`（`effectOptions.direction`、`repeatCount`、`autoReverse`、`accelerate`、`decelerate` 等）。
+**上游 JSON 契约**（`animation-in-generated-json.md` / `a.json`，以及 `E:\test\ppt\analysis\传入参数说明文档`）：`slides[].animations[]`，每项含 `elId`（元素 id）/ `effect`（效果名，取自传入目录的 117 个）/ `type`（`in`｜`out`｜`attention`｜`path`）/ `duration`（毫秒）/ `trigger`（`click`｜`meantime`｜`auto`）/ `params`（方向与幅度变量）/ `extensions`（`repeatCount`、`autoReverse`、`accelerate`、`decelerate` 等）。
 
 **技术栈：** TypeScript 5.9 / Rollup 2 / Gulp 5 / ESLint 9（flat config），纯前端库，产物为 IIFE / CJS / ES / min / browser bundle 五种。
 
@@ -155,8 +156,7 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 - 动画拆解说明：`xml拆解说明.md`（占位符化规则、约束检查清单）
 - 动画样本：`动画示例.xml`（82 条真实 PowerPoint 产物）
 - 上游 JSON 契约：`animation-in-generated-json.md` / `a.json`
-- PPTist ↔ PowerPoint 映射：`E:\git\pptist-react\doc\ELEMENT_ANIMATIONS_MAPPING.md`（92 个 PPTist 效果的逐条对照）
-- PowerPoint 效果注册表（203 条）：`E:\git\ppt-master\skills\ppt-master\scripts\pptx_animation_presets.json`
+- 动画参数与效果目录（权威来源）：`E:\test\ppt\analysis\传入参数说明文档\animation-format.md`（117 个效果、方向与参数规则、校验清单）
 - v1.0 需求与交付范围：`.planning/REQUIREMENTS.md`（归档后为 `milestones/v1.0-REQUIREMENTS.md`）
 - 调试知识库：`.planning/debug/knowledge-base.md`
 
@@ -181,4 +181,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-11-04 after starting milestone v1.1 库内动画支持*
+*Last updated: 2026-11-04 after starting milestone v1.1 库内动画支持；2026-11-16 动画来源口径修订（117 个效果名 / 82 条模板基线）*
