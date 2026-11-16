@@ -1,7 +1,10 @@
 /**
  * 强调类动画模板 —— 由 scripts/gen-animation-templates.cjs 自动生成，请勿手改。
  *
- * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：
+ * 每条模板来自三个来源，但都走同一条占位符化 + 断言路径：
+ *   source: sample      —— `动画示例.xml` 里一个顶层 `<p:par>` 容器的原文；
+ *   source: derived     —— 同族模板的确定性改写（scripts/derive-templates.cjs）；
+ *   source: handwritten —— 手写模板的原始形态（scripts/handwritten-templates.cjs）；
  * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：
  *   __ID__       每个 `<p:cTn>` 的 id
  *   __SPID__     每个 `<p:spTgt>` 的 spid
@@ -11,7 +14,9 @@
  *                p:animClr / p:animMotion）的时长
  *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`
  *
- * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。
+ * `defaultDuration`：抽取件取样本自身的时长；派生件与手写件取自效果目录
+ * （D-23：animate.css 家族 1000ms，fx* 家族 700ms）。
+ * `sourcePresetKey` 记着派生件的来源模板（Phase 5 的 COM 校验按它回溯）。
  */
 
 import type { AnimationTemplate } from './registry';

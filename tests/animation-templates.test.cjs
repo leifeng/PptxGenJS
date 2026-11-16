@@ -204,6 +204,29 @@ function restoreTemplate(template, raw) {
 }
 
 /**
+ * 这条模板应当带 grpId 占位符吗？
+ *
+ * 抽取件看样本本身；派生件看它的来源模板；手写件按计划 02-03 的要求必须带
+ * （harness 会反过来检查占位符确实在模板里）。
+ *
+ * @param {string} key 模板的 presetKey
+ * @param {Object} template 模板
+ * @param {Map<string,Object>} slices 样本切片表
+ * @returns {boolean} 是否应当带 grpId
+ */
+function expectsGrpId(key, template, slices) {
+  if (template.source === 'sample') {
+    const source = slices.get(key);
+    return source ? source.info.hasGrpId : false;
+  }
+  if (template.source === 'derived') {
+    const source = slices.get(template.sourcePresetKey);
+    return source ? source.info.hasGrpId : false;
+  }
+  return true;
+}
+
+/**
  * 主测试体。
  */
 function main() {
@@ -284,11 +307,23 @@ function main() {
   // 库里全部已入库的模板：入场类 + 强调类。
   const storedTemplates = Object.assign({}, entranceTemplates, emphasisTemplates);
   const storedKeys = Object.keys(storedTemplates);
-  check('entranceTemplates exports 51 templates', storedEntranceKeys.length, 51);
+  // 库里现在混着三种来源（计划 02-03 起）：样本切片、派生件、手写件。
+  // 只有样本切片能被逐字节还原回样本；派生件与手写件走的是同一道
+  // 占位符化 + assertTemplate 闸门，但不来自任何一段样本原文。
+  const sampleKeys = storedKeys.filter((key) => storedTemplates[key].source === 'sample');
+  const derivedKeys = storedKeys.filter((key) => storedTemplates[key].source === 'derived');
+  const handwrittenKeys = storedKeys.filter((key) => storedTemplates[key].source === 'handwritten');
+  check('entranceTemplates exports 81 templates', storedEntranceKeys.length, 81);
   check('emphasisTemplates exports 30 templates', storedEmphasisKeys.length, 30);
+  check('every stored template is tagged with its source', storedKeys.length, sampleKeys.length + derivedKeys.length + handwrittenKeys.length);
   checkTrue(
-    'every stored template is an admissible one',
-    storedKeys.every((key) => admissible.indexOf(key) !== -1)
+    'every stored template is either an admissible sample slice or a tagged derived / handwritten one',
+    storedKeys.every(
+      (key) =>
+        admissible.indexOf(key) !== -1 ||
+        storedTemplates[key].source === 'derived' ||
+        storedTemplates[key].source === 'handwritten'
+    )
   );
   const notStoredYet = admissible.filter((key) => storedKeys.indexOf(key) === -1);
   check('every admissible template is stored', notStoredYet, []);
@@ -337,22 +372,30 @@ function main() {
 
   const iterateProblems = [];
   for (const key of storedKeys) {
-    const source = slices.get(key);
-    if (!source) {
-      iterateProblems.push(`${key}: not found in the sample`);
+    const template = storedTemplates[key];
+    const has = template.xml.indexOf('<p:iterate type="lt">') !== -1;
+    if (template.source === 'sample') {
+      const source = slices.get(key);
+      if (!source) {
+        iterateProblems.push(`${key}: not found in the sample`);
+        continue;
+      }
+      const expected = source.slice.indexOf('<p:iterate type="lt">') !== -1;
+      if (has !== expected) {
+        iterateProblems.push(`${key}: iterate presence differs from the sample`);
+      }
       continue;
     }
-    const has = storedTemplates[key].xml.indexOf('<p:iterate type="lt">') !== -1;
-    const expected = source.slice.indexOf('<p:iterate type="lt">') !== -1;
-    if (has !== expected) {
-      iterateProblems.push(`${key}: iterate presence differs from the sample`);
+    // 派生件与手写件按计划 02-03 必须保留 iterate 与 grpId 占位符。
+    if (!has) {
+      iterateProblems.push(`${key}: ${template.source} template lost its <p:iterate type="lt">`);
     }
   }
   check('<p:iterate> presence matches the sample for every template', iterateProblems, []);
 
   // --- 4. 逐字节可还原 -------------------------------------------------
   const restoreProblems = [];
-  for (const key of storedKeys) {
+  for (const key of sampleKeys) {
     const source = slices.get(key);
     if (!source) {
       restoreProblems.push(`${key}: not found in the sample`);
@@ -367,7 +410,7 @@ function main() {
       restoreProblems.push(`${key}: ${error.message}`);
     }
   }
-  check('every template is byte-restorable to its sample slice', restoreProblems, []);
+  check('every sample template is byte-restorable to its sample slice', restoreProblems, []);
   for (const key of ['entr:10:0', 'entr:2:4']) {
     const source = slices.get(key);
     checkTrue(
@@ -378,15 +421,12 @@ function main() {
   }
 
   // --- 5. 共享 harness：把 D-03 的不变量逐条跑一遍 ---------------------
+  // 派生件与手写件也必须过同一道闸门（D-03）：不许为「新写的」放宽任何一条。
   const harnessProblems = [];
   for (const key of storedKeys) {
-    const source = slices.get(key);
-    if (!source) {
-      harnessProblems.push(`${key}: not found in the sample`);
-      continue;
-    }
+    const template = storedTemplates[key];
     try {
-      assertTemplate(storedTemplates[key].xml, { key, hasGrpId: source.info.hasGrpId });
+      assertTemplate(template.xml, { key, hasGrpId: expectsGrpId(key, template, slices) });
     } catch (error) {
       harnessProblems.push(`${key}: ${error.message}`);
     }
@@ -494,11 +534,12 @@ function main() {
       emphasisTemplates['emph:7:2'].xml.indexOf('<p:iterate type="lt">') === -1
   );
 
-  // 数量是算出来的：容器数 − 入库数 = 断言排除的那一条。
+  // 数量是算出来的：样本容器数 − 抽取入库数 = 断言排除的那一条；
+  // 派生件与手写件是另外加进来的，不参与这个差值。
   const storedTotal = storedKeys.length;
-  check('the library stores 51 + 30 = 81 templates', storedTotal, 81);
+  check('the library stores 81 + 30 = 111 templates', storedTotal, 111);
   check('the sample yields 82 containers', containers.length, 82);
-  check('the difference between the containers and the library', containers.length - storedTotal, 1);
+  check('the difference between the containers and the sample-sourced templates', containers.length - sampleKeys.length, 1);
   check('the excluded template is the one with an empty <p:attrName/>', excluded, ['entr:24:0']);
   check('the excluded template is not stored', storedKeys.indexOf('entr:24:0'), -1);
 

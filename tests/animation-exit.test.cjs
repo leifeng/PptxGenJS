@@ -298,11 +298,11 @@ check('the four backOut* effects are two-template combos', comboProblems, []);
 // --- 5. 库容与覆盖率 ----------------------------------------------------
 
 check(
-  'the library stores 51 + 30 + 42 = 123 templates',
+  'the library stores 81 + 30 + 42 = 153 templates',
   Object.keys(entranceTemplates).length +
     Object.keys(emphasisTemplates).length +
     Object.keys(exitTemplates).length,
-  123
+  153
 );
 
 const usedKeys = Object.create(null);

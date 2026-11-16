@@ -653,12 +653,378 @@ function deriveExitTemplates(extracted) {
   return templates;
 }
 
+// ───────────────────────────────────────────────────────────────────────────
+// 方向变体（计划 02-03 Task 1 / D-09）
+// ───────────────────────────────────────────────────────────────────────────
+
+/**
+ * 方向变体表里的条目数（派生 28 条）。
+ *
+ * 计划 02-03 锁定的方向变体总数是 30 条 = 这里的 28 条派生件
+ * + 2 条手写的翻转降级体（entr:30:5 / entr:30:6，在
+ * scripts/handwritten-templates.cjs 里）。
+ */
+const EXPECTED_DERIVED_DIRECTION_COUNT = 28;
+
+/**
+ * 方向变体总数（计划 02-03 锁定 30 条）。
+ */
+const EXPECTED_DIRECTION_COUNT = 30;
+
+/**
+ * 方向变体表。
+ *
+ * 每条记录写清三件事：
+ *   - `base`：来源模板（样本抽取件）的 presetKey；
+ *   - `presetKey`：变体自己的 presetKey —— 工程命名
+ *     `class:<base 的 presetID>:<该 presetID 既有最大 subtype + 1 起递增>`；
+ *   - `transform` + `params`：对来源模板正文做的确定性改写。
+ *
+ * 方向判读统一按文档 animation-format.md §9.2（D-18 唯一权威源）：
+ *   - 纵向后缀 Up/Down = 元素的移动方向（Up ⇒ 起点在 +ppt_y 侧 ⇒ 元素向上移动）；
+ *   - 水平后缀 Left/Right = 来源侧（Left ⇒ 起点在 -ppt_x 侧 ⇒ 元素向 +x 移动）。
+ *
+ * 判定依据只能是模板正文里 `#ppt_x` / `#ppt_y` 的 from→to 相对偏移 ——
+ * 每条的偏移都写进注册表 note，测试会拿 note 与正文反算的移动向量比对。
+ */
+const DIRECTION_VARIANTS = [
+  // ── 弹跳族（bounceIn*）：基础体 entr:26:0，只改位移分量的起点偏移；
+  //    4 条 fmla 弹跳弧线一个字节都不动。
+  { effect: 'bounceInLeft', base: 'entr:26:0', presetKey: 'entr:26:1', transform: 'travel', params: { from: { ppt_x: '#ppt_x-0.25' } } },
+  { effect: 'bounceInRight', base: 'entr:26:0', presetKey: 'entr:26:2', transform: 'travel', params: { from: { ppt_x: '#ppt_x+0.25' } } },
+  { effect: 'bounceInUp', base: 'entr:26:0', presetKey: 'entr:26:3', transform: 'bounceVertical', params: { from: '#ppt_y+0.25' } },
+  { effect: 'bounceInDown', base: 'entr:26:0', presetKey: 'entr:26:4', transform: 'bounceVertical', params: { from: '#ppt_y-0.25' } },
+
+  // ── 浮现线性族（fadeIn*）：entr:40:0 是横向位移体，entr:42:0 是纵向位移体。
+  { effect: 'fadeInLeft', base: 'entr:40:0', presetKey: 'entr:40:1', transform: 'travel', params: { from: { ppt_x: '#ppt_x-.1' } } },
+  { effect: 'fadeInRight', base: 'entr:40:0', presetKey: 'entr:40:2', transform: 'travel', params: { from: { ppt_x: '#ppt_x+.1' } } },
+  { effect: 'fadeInUp', base: 'entr:42:0', presetKey: 'entr:42:1', transform: 'travel', params: { from: { ppt_y: '#ppt_y+.1' } } },
+  { effect: 'fadeInDown', base: 'entr:42:0', presetKey: 'entr:42:2', transform: 'travel', params: { from: { ppt_y: '#ppt_y-.1' } } },
+
+  // ── 浮现角落族（fadeIn*）：起点落在对应角上（横竖各走一份偏移）。
+  { effect: 'fadeInTopLeft', base: 'entr:40:0', presetKey: 'entr:40:3', transform: 'travel', params: { from: { ppt_x: '#ppt_x-.1', ppt_y: '#ppt_y-.1' } } },
+  { effect: 'fadeInTopRight', base: 'entr:40:0', presetKey: 'entr:40:4', transform: 'travel', params: { from: { ppt_x: '#ppt_x+.1', ppt_y: '#ppt_y-.1' } } },
+  { effect: 'fadeInBottomLeft', base: 'entr:40:0', presetKey: 'entr:40:5', transform: 'travel', params: { from: { ppt_x: '#ppt_x-.1', ppt_y: '#ppt_y+.1' } } },
+  { effect: 'fadeInBottomRight', base: 'entr:40:0', presetKey: 'entr:40:6', transform: 'travel', params: { from: { ppt_x: '#ppt_x+.1', ppt_y: '#ppt_y+.1' } } },
+
+  // ── 浮现长距族（fadeIn*Big）：长距写成样本自己的相对因子形式
+  //    （#ppt_x-2 / #ppt_y+2 一类），不写死像素。
+  { effect: 'fadeInLeftBig', base: 'entr:40:0', presetKey: 'entr:40:7', transform: 'travel', params: { from: { ppt_x: '#ppt_x-2' } } },
+  { effect: 'fadeInRightBig', base: 'entr:40:0', presetKey: 'entr:40:8', transform: 'travel', params: { from: { ppt_x: '#ppt_x+2' } } },
+  { effect: 'fadeInUpBig', base: 'entr:42:0', presetKey: 'entr:42:3', transform: 'travel', params: { from: { ppt_y: '#ppt_y+2' } } },
+  { effect: 'fadeInDownBig', base: 'entr:42:0', presetKey: 'entr:42:4', transform: 'travel', params: { from: { ppt_y: '#ppt_y-2' } } },
+
+  // ── 旋转角落族（rotateIn*）：基础体 entr:30:0（旋转 + 淡入 + 位移）。
+  //    角度按文档统一成 45°（§9.4 由本项目接管上角支点），位移向量指向该角。
+  { effect: 'rotateInDownLeft', base: 'entr:30:0', presetKey: 'entr:30:1', transform: 'rotateCorner', params: { rotation: '-45', from: { ppt_x: '#ppt_x+0.4', ppt_y: '#ppt_y-0.4' }, mid: { ppt_x: '#ppt_x-0.05', ppt_y: '#ppt_y+0.1' } } },
+  { effect: 'rotateInDownRight', base: 'entr:30:0', presetKey: 'entr:30:2', transform: 'rotateCorner', params: { rotation: '45', from: { ppt_x: '#ppt_x-0.4', ppt_y: '#ppt_y-0.4' }, mid: { ppt_x: '#ppt_x+0.05', ppt_y: '#ppt_y+0.1' } } },
+  { effect: 'rotateInUpLeft', base: 'entr:30:0', presetKey: 'entr:30:3', transform: 'rotateCorner', params: { rotation: '45', from: { ppt_x: '#ppt_x+0.4', ppt_y: '#ppt_y+0.4' }, mid: { ppt_x: '#ppt_x-0.05', ppt_y: '#ppt_y-0.1' } } },
+  { effect: 'rotateInUpRight', base: 'entr:30:0', presetKey: 'entr:30:4', transform: 'rotateCorner', params: { rotation: '-45', from: { ppt_x: '#ppt_x-0.4', ppt_y: '#ppt_y+0.4' }, mid: { ppt_x: '#ppt_x+0.05', ppt_y: '#ppt_y-0.1' } } },
+
+  // ── 缩放方向族（zoomIn*）：基础体 entr:54:0。宽度改成
+  //    「原大小 → 10% → 原大小」的三关键帧（先缩小 → 位移 → 再放大），
+  //    位移落在对应轴上，另一轴保持静止。
+  { effect: 'zoomInLeft', base: 'entr:54:0', presetKey: 'entr:54:1', transform: 'zoom', params: { table: [{ tm: 0, value: '#ppt_w' }, { tm: 50000, value: '#ppt_w*0.1' }, { tm: 100000, value: '#ppt_w' }], from: { ppt_x: '#ppt_x-.2', ppt_y: '#ppt_y' } } },
+  { effect: 'zoomInRight', base: 'entr:54:0', presetKey: 'entr:54:2', transform: 'zoom', params: { table: [{ tm: 0, value: '#ppt_w' }, { tm: 50000, value: '#ppt_w*0.1' }, { tm: 100000, value: '#ppt_w' }], from: { ppt_x: '#ppt_x+.2', ppt_y: '#ppt_y' } } },
+  { effect: 'zoomInUp', base: 'entr:54:0', presetKey: 'entr:54:3', transform: 'zoom', params: { table: [{ tm: 0, value: '#ppt_w' }, { tm: 50000, value: '#ppt_w*0.1' }, { tm: 100000, value: '#ppt_w' }], from: { ppt_x: '#ppt_x', ppt_y: '#ppt_y+.2' } } },
+  { effect: 'zoomInDown', base: 'entr:54:0', presetKey: 'entr:54:4', transform: 'zoom', params: { table: [{ tm: 0, value: '#ppt_w' }, { tm: 50000, value: '#ppt_w*0.1' }, { tm: 100000, value: '#ppt_w' }], from: { ppt_x: '#ppt_x', ppt_y: '#ppt_y-.2' } } },
+
+  // ── 滑入族（slideIn*）：基础体 entr:2:4（纯位移，不改透明度）。
+  //    横向变体把纵向位移分量改写成横向，Down 变体把纵向位移改成向下来。
+  { effect: 'slideInLeft', base: 'entr:2:4', presetKey: 'entr:2:5', transform: 'travel', params: { from: { ppt_x: '-1-#ppt_w/2', ppt_y: '#ppt_y' } } },
+  { effect: 'slideInRight', base: 'entr:2:4', presetKey: 'entr:2:6', transform: 'travel', params: { from: { ppt_x: '1+#ppt_w/2', ppt_y: '#ppt_y' } } },
+  { effect: 'slideInDown', base: 'entr:2:4', presetKey: 'entr:2:7', transform: 'travel', params: { from: { ppt_x: '#ppt_x', ppt_y: '-1-#ppt_h/2' } } },
+
+  // ── 飞入镜像（lightSpeedInRight）：基础体 entr:34:0 的横向镜像 + 反向斜切。
+  { effect: 'lightSpeedInRight', base: 'entr:34:0', presetKey: 'entr:34:1', transform: 'lightSpeedMirror', params: {} },
+];
+
+/**
+ * 找出正文里针对某个属性的所有 `<p:anim>` 块。
+ *
+ * @param {string} xml 模板文本
+ * @param {string} attrName 属性名（ppt_x / ppt_y / style.rotation / xshear …）
+ * @returns {Array<{start:number,end:number,block:string}>} 块的位置与正文
+ */
+function findAnimBlocks(xml, attrName) {
+  const blocks = [];
+  const re = /<p:anim\b[^>]*>[\s\S]*?<\/p:anim>/g;
+  let match = re.exec(xml);
+  while (match !== null) {
+    if (attrNameOf(match[0]) === attrName) {
+      blocks.push({ start: match.index, end: match.index + match[0].length, block: match[0] });
+    }
+    match = re.exec(xml);
+  }
+  return blocks;
+}
+
+/**
+ * 改写某个 `<p:anim>` 块里靠前的若干个关键帧取值。
+ *
+ * 带 `fmla=` 的关键帧原样保留 —— 弹跳模板的 4 条公式必须逐字节不变。
+ *
+ * @param {string} block 行为节点
+ * @param {Array<string>} values 取值序列（按关键帧顺序）
+ * @returns {string} 改写后的块
+ */
+function setTavValues(block, values) {
+  let seen = 0;
+  return block.replace(/<p:tav\b([^>]*)>([\s\S]*?)<\/p:tav>/g, (full, open, body) => {
+    if (seen >= values.length || /\bfmla=/.test(open)) {
+      return full;
+    }
+    const value = values[seen];
+    seen += 1;
+    const replaced = body.replace(/<p:(?:strVal|fltVal)\b[^>]*\/>/, `<p:strVal val="${value}"/>`);
+    return `<p:tav${open}>${replaced}</p:tav>`;
+  });
+}
+
+/**
+ * 改写某个属性上第 occurrence 个 `<p:anim>` 块的关键帧取值。
+ *
+ * @param {string} xml 模板文本
+ * @param {string} attrName 属性名
+ * @param {number} occurrence 第几个同名块（0 起）
+ * @param {Array<string>} values 取值序列
+ * @returns {string} 改写后的模板文本
+ */
+function setAxisTavValues(xml, attrName, occurrence, values) {
+  const blocks = findAnimBlocks(xml, attrName);
+  const target = blocks[occurrence];
+  if (!target) {
+    throw new Error(`ERROR: no <p:anim> block for "${attrName}" (occurrence ${occurrence})`);
+  }
+  const next = setTavValues(target.block, values);
+  return xml.slice(0, target.start) + next + xml.slice(target.end);
+}
+
+/**
+ * 替换某个属性上第 occurrence 个 `<p:anim>` 块的关键帧表。
+ *
+ * @param {string} xml 模板文本
+ * @param {string} attrName 属性名
+ * @param {number} occurrence 第几个同名块（0 起）
+ * @param {Array<{tm:number,value:string}>} entries 关键帧表
+ * @returns {string} 改写后的模板文本
+ */
+function setAxisTavTable(xml, attrName, occurrence, entries) {
+  const blocks = findAnimBlocks(xml, attrName);
+  const target = blocks[occurrence];
+  if (!target) {
+    throw new Error(`ERROR: no <p:anim> block for "${attrName}" (occurrence ${occurrence})`);
+  }
+  const table = entries
+    .map((entry) => `<p:tav tm="${entry.tm}"><p:val><p:strVal val="${entry.value}"/></p:val></p:tav>`)
+    .join('');
+  const next = target.block.replace(/<p:tavLst>[\s\S]*?<\/p:tavLst>/, `<p:tavLst>${table}</p:tavLst>`);
+  return xml.slice(0, target.start) + next + xml.slice(target.end);
+}
+
+/**
+ * 改写内层 `<p:cTn>` 的 presetSubtype（其它属性一律不动）。
+ *
+ * @param {string} xml 模板文本
+ * @param {number} presetSubtype 新的 subtype
+ * @returns {string} 改写后的文本
+ */
+function setInnerPresetSubtype(xml, presetSubtype) {
+  const inner = findInnerCTn(xml);
+  if (!inner) {
+    throw new Error('ERROR: the source template carries no inner <p:cTn>');
+  }
+  const tag = inner.tag.replace(/presetSubtype="[^"]*"/, `presetSubtype="${presetSubtype}"`);
+  return xml.slice(0, inner.start) + tag + xml.slice(inner.end);
+}
+
+/**
+ * 位移族变换：改写各轴的起点偏移（from→to 的第一个关键帧）。
+ *
+ * @param {string} xml 模板文本
+ * @param {{from:Object<string,string>}} params 起点偏移表
+ * @returns {string} 改写后的模板文本
+ */
+function transformTravel(xml, params) {
+  let out = xml;
+  for (const attrName of Object.keys(params.from)) {
+    out = setAxisTavValues(out, attrName, 0, [params.from[attrName]]);
+  }
+  return out;
+}
+
+/**
+ * 弹跳纵向变体：把横向位移分量改写成纵向位移分量。
+ *
+ * 位移动画挪到 4 条 fmla 弧线之后（它是最后一条写 ppt_y 的动画），
+ * fmla 的取值一个字节都不动。
+ *
+ * @param {string} xml 模板文本
+ * @param {{from:string}} params 起点偏移
+ * @returns {string} 改写后的模板文本
+ */
+function transformBounceVertical(xml, params) {
+  const blocks = findAnimBlocks(xml, 'ppt_x');
+  const travel = blocks[0];
+  if (!travel) {
+    throw new Error('ERROR: the bounce base carries no <p:anim> block for "ppt_x"');
+  }
+  let moved = travel.block.replace('<p:attrName>ppt_x</p:attrName>', '<p:attrName>ppt_y</p:attrName>');
+  moved = setTavValues(moved, [params.from, '#ppt_y']);
+
+  let out = xml.slice(0, travel.start) + xml.slice(travel.end);
+  const scaleAt = out.indexOf('<p:animScale');
+  if (scaleAt === -1) {
+    throw new Error('ERROR: the bounce base carries no <p:animScale> run');
+  }
+  return out.slice(0, scaleAt) + moved + out.slice(scaleAt);
+}
+
+/**
+ * 旋转角落变体：角度改成 45°，位移向量指向该角。
+ *
+ * @param {string} xml 模板文本
+ * @param {Object} params 角度与起点 / 中途偏移
+ * @returns {string} 改写后的模板文本
+ */
+function transformRotateCorner(xml, params) {
+  let out = setAxisTavValues(xml, 'style.rotation', 0, [params.rotation]);
+  for (const attrName of Object.keys(params.from)) {
+    out = setAxisTavValues(out, attrName, 0, [params.from[attrName], params.mid[attrName]]);
+    out = setAxisTavValues(out, attrName, 1, [params.mid[attrName]]);
+  }
+  return out;
+}
+
+/**
+ * 缩放方向变体：宽度改成三关键帧，再叠加对应轴的位移。
+ *
+ * @param {string} xml 模板文本
+ * @param {Object} params 关键帧表与起点偏移
+ * @returns {string} 改写后的模板文本
+ */
+function transformZoom(xml, params) {
+  let out = setAxisTavTable(xml, 'ppt_w', 0, params.table);
+  for (const attrName of Object.keys(params.from)) {
+    out = setAxisTavValues(out, attrName, 0, [params.from[attrName]]);
+  }
+  return out;
+}
+
+/**
+ * 飞入镜像：横向位移取镜像，斜切方向取反（文档：反向 30° 斜切）。
+ *
+ * @param {string} xml 模板文本
+ * @returns {string} 改写后的模板文本
+ */
+function transformLightSpeedMirror(xml) {
+  const blocks = [];
+  const re = /<p:anim\b[^>]*>[\s\S]*?<\/p:anim>/g;
+  let match = re.exec(xml);
+  while (match !== null) {
+    blocks.push({ start: match.index, end: match.index + match[0].length, block: match[0] });
+    match = re.exec(xml);
+  }
+
+  let out = xml;
+  for (let i = blocks.length - 1; i >= 0; i -= 1) {
+    const entry = blocks[i];
+    const name = attrNameOf(entry.block);
+    let next = entry.block;
+    if (name === 'ppt_x' && /\sfrom="/.test(entry.block)) {
+      next = next.replace(/\sfrom="[^"]*"/, ' from="(#ppt_w/2)"').replace(/\sto="[^"]*"/, ' to="(#ppt_x)"');
+    } else if (name === 'xshear') {
+      next = next.replace(/\sto="[^"]*"/, ' to="1.0"');
+    } else if (name === 'ppt_x' && /\sby="/.test(entry.block)) {
+      next = next.replace(/\sby="[^"]*"/, ' by="(-#ppt_h/3-#ppt_w*0.1)"');
+    }
+    if (next !== entry.block) {
+      out = out.slice(0, entry.start) + next + out.slice(entry.end);
+    }
+  }
+  return out;
+}
+
+/**
+ * 方向变体变换表。
+ */
+const DIRECTION_TRANSFORMS = {
+  travel: transformTravel,
+  bounceVertical: transformBounceVertical,
+  rotateCorner: transformRotateCorner,
+  zoom: transformZoom,
+  lightSpeedMirror: transformLightSpeedMirror,
+};
+
+/**
+ * 从样本模板池派生方向变体模板池。
+ *
+ * 派生件与抽取件走同一道占位符化 + assertTemplate 闸门（D-03）：
+ * 派生坏了就修派生逻辑，不许放宽断言。
+ *
+ * @param {Object<string,Object>} extracted 源模板池（presetKey → 模板）
+ * @returns {Object<string,Object>} 方向变体模板池（presetKey → 模板）
+ */
+function deriveDirectionVariants(extracted) {
+  if (DIRECTION_VARIANTS.length !== EXPECTED_DERIVED_DIRECTION_COUNT) {
+    throw new Error(
+      `ERROR: the direction variant table carries ${DIRECTION_VARIANTS.length} entries (expected ${EXPECTED_DERIVED_DIRECTION_COUNT})`
+    );
+  }
+
+  const templates = Object.create(null);
+
+  for (const variant of DIRECTION_VARIANTS) {
+    const source = extracted ? extracted[variant.base] : null;
+    if (!source) {
+      throw new Error(`ERROR: direction variant "${variant.effect}" has no source template "${variant.base}"`);
+    }
+    const transform = DIRECTION_TRANSFORMS[variant.transform];
+    if (!transform) {
+      throw new Error(`ERROR: direction variant "${variant.effect}" names an unknown transform "${variant.transform}"`);
+    }
+
+    const parts = variant.presetKey.split(':');
+    const presetId = Number(parts[1]);
+    const presetSubtype = Number(parts[2]);
+
+    let xml = transform(source.xml, variant.params || {});
+    xml = setInnerPresetSubtype(xml, presetSubtype);
+
+    assertTemplate(xml, { key: variant.presetKey, hasGrpId: source.hasGrpId });
+
+    templates[variant.presetKey] = {
+      presetKey: variant.presetKey,
+      presetClass: 'entr',
+      presetId,
+      presetSubtype,
+      hasGrpId: source.hasGrpId,
+      xml,
+      source: 'derived',
+      sourcePresetKey: variant.base,
+      defaultDuration: DEFAULT_DURATION,
+      hasFormula: xml.indexOf('fmla="') !== -1,
+    };
+  }
+
+  const count = Object.keys(templates).length;
+  if (count !== EXPECTED_DERIVED_DIRECTION_COUNT) {
+    throw new Error(`ERROR: derived ${count} direction variants (expected ${EXPECTED_DERIVED_DIRECTION_COUNT})`);
+  }
+
+  return templates;
+}
+
 module.exports = {
   deriveExitTemplates,
   deriveExitXml,
+  deriveDirectionVariants,
   assignPresetKeys,
   placeholderizeFragment,
   EXIT_VARIANTS,
+  DIRECTION_VARIANTS,
   TERMINAL_HIDE_FRAGMENT,
   EXPECTED_EXIT_COUNT,
+  EXPECTED_DIRECTION_COUNT,
+  EXPECTED_DERIVED_DIRECTION_COUNT,
 };

@@ -17,6 +17,13 @@
  * 用法：
  *   node scripts/gen-animation-templates.cjs            写入 src/animations/*.ts
  *   node scripts/gen-animation-templates.cjs --check    只比对，不写盘
+ *
+ * 模板有三个来源（计划 02-03 起），但只有一条入库路径：
+ *   - `动画示例.xml` 的顶层 `<p:par>` 容器（source: sample）；
+ *   - 同族模板的确定性改写（scripts/derive-templates.cjs，source: derived）——
+ *     退场族（D-08）与方向变体族（D-09）；
+ *   - 手写模板的原始形态（scripts/handwritten-templates.cjs，source: handwritten）。
+ * 三者都走同一条占位符化 + assertTemplate 闸门（D-03），没有哪一类被放宽。
  */
 
 'use strict';
@@ -26,7 +33,8 @@ const path = require('path');
 
 const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertSampleExists } = require('./paths.cjs');
 const { assertTemplate } = require('./assert-animation-templates.cjs');
-const { deriveExitTemplates } = require('./derive-templates.cjs');
+const { deriveExitTemplates, deriveDirectionVariants } = require('./derive-templates.cjs');
+const { HANDWRITTEN_TEMPLATES, HANDWRITTEN_META } = require('./handwritten-templates.cjs');
 
 /** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
 const PLACEHOLDER = {
@@ -69,12 +77,16 @@ const TEMPLATE_CLASSES = [
     exportName: 'entranceTemplates',
     fileName: 'entrance.ts',
     label: '入场',
+    // 入场文件里混着三种来源：样本切片、方向变体派生件（D-09）、手写件。
+    origin: 'mixed',
   },
   {
     presetClass: 'emph',
     exportName: 'emphasisTemplates',
     fileName: 'emphasis.ts',
     label: '强调',
+    // 强调文件里混着样本切片与手写件（计划 02-03 的 Task 2）。
+    origin: 'mixed',
   },
   {
     presetClass: 'exit',
@@ -392,6 +404,12 @@ function buildModuleText(options) {
     lines.push(' * 每条模板都由同族入场模板派生而来（scripts/derive-templates.cjs）：');
     lines.push(' * 行为树被反向（位移 / 缩放 / 旋转取反），末尾追加终态隐藏节点；');
     lines.push(' * 属性顺序、实体写法、自闭合形式仍与样本逐字节一致，只有下列取值被换成占位符：');
+  } else if (options.origin === 'mixed') {
+    lines.push(' * 每条模板来自三个来源，但都走同一条占位符化 + 断言路径：');
+    lines.push(' *   source: sample      —— `动画示例.xml` 里一个顶层 `<p:par>` 容器的原文；');
+    lines.push(' *   source: derived     —— 同族模板的确定性改写（scripts/derive-templates.cjs）；');
+    lines.push(' *   source: handwritten —— 手写模板的原始形态（scripts/handwritten-templates.cjs）；');
+    lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
   } else {
     lines.push(' * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：');
     lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
@@ -407,6 +425,10 @@ function buildModuleText(options) {
   if (options.origin === 'derived') {
     lines.push(' * `defaultDuration` 取自效果目录（D-23）：animate.css 家族 1000ms，fx* 家族 700ms。');
     lines.push(' * `sourcePresetKey` 记着这条退场模板的来源入场模板（Phase 5 的 COM 校验按它回溯）。');
+  } else if (options.origin === 'mixed') {
+    lines.push(' * `defaultDuration`：抽取件取样本自身的时长；派生件与手写件取自效果目录');
+    lines.push(' * （D-23：animate.css 家族 1000ms，fx* 家族 700ms）。');
+    lines.push(' * `sourcePresetKey` 记着派生件的来源模板（Phase 5 的 COM 校验按它回溯）。');
   } else {
     lines.push(' * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
   }
@@ -440,7 +462,73 @@ function buildModuleText(options) {
 }
 
 /**
+ * 把手写模板（原始形态）变成一条入库模板。
+ *
+ * 手写件走的是与抽取件、派生件完全相同的一条路径：
+ * 占位符化 → assertTemplate 闸门（D-03）。手写件里不写占位符，
+ * 占位符由这一步统一替换。
+ *
+ * @param {string} presetKey 模板的 presetKey
+ * @param {string} raw 原始 `<p:par>` 文本
+ * @returns {Object} 入库模板
+ */
+function buildHandwrittenTemplate(presetKey, raw) {
+  const meta = readMeta(raw);
+  const parts = presetKey.split(':');
+  const presetClass = parts[0];
+  const presetId = Number(parts[1]);
+  const presetSubtype = Number(parts[2]);
+
+  if (
+    meta.presetClass !== presetClass ||
+    meta.presetId !== presetId ||
+    meta.presetSubtype !== presetSubtype
+  ) {
+    throw new Error(
+      `ERROR: handwritten template "${presetKey}" disagrees with its own body ` +
+        `(body says ${meta.presetClass}:${meta.presetId}:${meta.presetSubtype})`
+    );
+  }
+
+  const xml = placeholderize(raw);
+  assertTemplate(xml, { key: presetKey, hasGrpId: meta.hasGrpId });
+
+  const info = HANDWRITTEN_META[presetKey] || {};
+  return {
+    presetKey,
+    presetClass,
+    presetId,
+    presetSubtype,
+    hasGrpId: meta.hasGrpId,
+    xml,
+    source: 'handwritten',
+    defaultDuration:
+      info.defaultDuration === undefined ? computeDefaultDuration(raw) : info.defaultDuration,
+    hasFormula: raw.indexOf('fmla="') !== -1,
+  };
+}
+
+/**
+ * 模板排序：先 presetID，再 presetSubtype。
+ *
+ * @param {Object} a 模板 a
+ * @param {Object} b 模板 b
+ * @returns {number} 比较结果
+ */
+function compareTemplates(a, b) {
+  if (a.presetId !== b.presetId) {
+    return a.presetId - b.presetId;
+  }
+  return a.presetSubtype - b.presetSubtype;
+}
+
+/**
  * 生成全部模板模块。
+ *
+ * 三个来源合并进同一张按类别分的表：
+ *   - 样本切片（source: sample）；
+ *   - 派生件（source: derived）：退场族（D-08）与方向变体族（D-09）；
+ *   - 手写件（source: handwritten）。
  *
  * @returns {Object<string,string>} 相对路径 → 文件文本
  */
@@ -448,30 +536,41 @@ function generateAll() {
   const templates = extractTemplates();
   const files = {};
 
-  // 退场模板由同族入场模板派生（D-08）—— 派生池走的是同一道占位符化 +
-  // assertTemplate 闸门（scripts/derive-templates.cjs）。
   const extracted = Object.create(null);
   for (const template of templates) {
     extracted[template.presetKey] = template;
   }
-  const derived = deriveExitTemplates(extracted);
-  const derivedList = Object.keys(derived)
-    .map((key) => derived[key])
-    .sort((a, b) => {
-      if (a.presetId !== b.presetId) {
-        return a.presetId - b.presetId;
-      }
-      return a.presetSubtype - b.presetSubtype;
-    });
+
+  // 退场模板由同族入场模板派生（D-08），方向变体也是（D-09）——
+  // 两张派生池走的都是同一道占位符化 + assertTemplate 闸门。
+  const exitTemplates = deriveExitTemplates(extracted);
+  const directionTemplates = deriveDirectionVariants(extracted);
+
+  const byClass = Object.create(null);
+  for (const definition of TEMPLATE_CLASSES) {
+    byClass[definition.presetClass] = [];
+  }
+
+  for (const template of templates) {
+    byClass[template.presetClass].push(template);
+  }
+  for (const key of Object.keys(directionTemplates)) {
+    byClass.entr.push(directionTemplates[key]);
+  }
+  for (const key of Object.keys(exitTemplates)) {
+    byClass.exit.push(exitTemplates[key]);
+  }
+  for (const presetKey of Object.keys(HANDWRITTEN_TEMPLATES)) {
+    const template = buildHandwrittenTemplate(presetKey, HANDWRITTEN_TEMPLATES[presetKey]);
+    byClass[template.presetClass].push(template);
+  }
 
   for (const definition of TEMPLATE_CLASSES) {
-    const owned =
-      definition.origin === 'derived'
-        ? derivedList
-        : templates.filter((template) => template.presetClass === definition.presetClass);
+    const owned = byClass[definition.presetClass];
     if (!owned.length) {
       continue;
     }
+    owned.sort(compareTemplates);
     files[`src/animations/${definition.fileName}`] = buildModuleText({
       exportName: definition.exportName,
       label: definition.label,
