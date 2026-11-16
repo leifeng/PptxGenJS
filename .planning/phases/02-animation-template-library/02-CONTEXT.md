@@ -35,7 +35,7 @@ Phase 2 交付「库内动画资产层」，不产出公开 API：
   - **库内模板总数 = 82 + 新增 N，N 在计划阶段随映射表逐条固化**（写成 PLAN 的验收项），本阶段不预设具体数字；
   - 旧口径（44 presetKey / 缺 29 / 总数 111 / 样本富余 67）**作废** —— 它们来自已作废的外部预设统计口径。
   - ⚠ **待同步**：`ROADMAP.md`（4 处）与 `REQUIREMENTS.md`（TPL-02）仍写着旧口径（44 / 29 / 111 / 67 与「92 名」），与本口径冲突；本次按指示只改这 2 个阶段文档，ROADMAP / REQUIREMENTS 的同步留到计划阶段一并处理。
-- **D-07:** 文档数字的处理方式不变 —— gsd CLI 的 `roadmap` / `requirements` 子命令没有可改正文数字的 handler（只有 analyze / get-phase / mark-complete / ready-ids 等状态类命令），正文数字改用 **revision 校验的定点编辑**（逐条 oldText 唯一匹配）；**STATE.md 与 ROADMAP.md 的状态字段一律不手改**，状态变更仍走 gsd query handler。
+- **D-07:** 文档数字的处理方式不变 —— gsd CLI 的 `roadmap` / `requirements` 子命令没有可改正文数字的 handler（只有 analyze / get-phase / mark-complete / ready-ids 等状态类命令），正文数字改用 **revision 校验的定点编辑**（逐条 oldText 唯一匹配）；**STATE.md 与 ROADMAP.md 的状态字段一律不手改**，状态变更仍走 gsd query handler。（2026-11-16 补充：STATE.md 的**正文叙述行**——下一步行动描述、技术决策表、已知限制——同样没有 handler 可改，已用同一套 revision 校验定点编辑同步到新口径；状态字段 Last session / Stopped At / state_head / 锁文件仍全部走 gsd handler。）
 
 ### 模板形态与来源
 

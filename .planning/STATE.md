@@ -71,7 +71,7 @@ progress:
 /gsd-plan-phase 2
 ```
 
-规划 Phase 2「动画模板库与效果命名映射」（TPL-01..05）—— 从 `动画示例.xml` 拆解 82 条占位符化模板 + 注册表补齐 28 条 + 修复 3 类缺陷 + PPTist 92 名 ↔ presetKey 映射表。
+规划 Phase 2「动画模板库与效果命名映射」（TPL-01..05）—— 从 `动画示例.xml` 拆解 82 条占位符化模板 + 按 `E:\test\ppt\analysis\传入参数说明文档` 的 117 个效果名补齐退场 / 路径模板 + 117 名 ↔ presetKey 映射表。
 
 ## Project Reference
 
@@ -94,9 +94,9 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 | 图片 options 逐字段重建 → 显式透传 `id` | 否则 ID 在到达 XML 前被丢弃 | ✓ 生效 |
 | `<p:cSld id>` 保持现状 | PowerPoint 容忍该属性 | ⚠️ 待复查 |
 | 表格 / 媒体的 `@id` 方案不动 | 与自定义 ID 无关的既有问题 | — 待处理 |
-| 模板库以样本 82 条为基线，注册表补 28 条 | 样本是真实 PowerPoint 产物；两源效果本体实测逐字节一致 | ✓ 生效（v1.1） |
-| 退场模板：注册表 exit + 修复 3 类缺陷 + 特征校验兜底派生 | exit 家族 29 个 key 公式引用缺 `#` 前缀（非法 OOXML） | ✓ 生效（v1.1） |
-| 效果命名沿用 PPTist 92 名 + presetKey 直通 | 上游 JSON 直接给 PPTist 名；presetKey 直通覆盖 67 条无对应名效果 | ✓ 生效（v1.1） |
+| 模板库以样本 82 条为基线，退场 / 路径按传入文档补齐或派生 | 样本是真实 PowerPoint 产物；§4 效果目录共 117 个（入场 58 / 退场 46 / 强调 12 / 路径 1） | ✓ 生效（v1.1） |
+| 退场模板：按同族入场模板派生 + 特征校验兜底 | §4 含 46 个退场效果而样本无退场模板；exit 与 entrance 同构，COM 实测留待 Phase 5 确认 | ✓ 生效（v1.1） |
+| 效果命名沿用传入文档 117 个效果名 + presetKey 直通 | 上游 JSON 直接给效果名；presetKey 直通覆盖无对应名的 PowerPoint 专属效果 | ✓ 生效（v1.1） |
 | 元素 id 用字符串自定义 ID，库内查表解析为数字 `spid` | 与上游 JSON 的 `elId` 对齐；v1.0 的锚点成为库自身的查表键 | ✓ 生效（v1.1） |
 | 映射不到的效果名 → 报错并列出可用名 | 不静默降级、不跳过 | ✓ 生效（v1.1） |
 
@@ -106,7 +106,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 - 媒体（音 / 视频）不支持自定义 ID（`@id` 锁定在预览图 `rId`）→ 媒体元素暂无法作为动画目标
 - 表格 `<p:cNvPr @id>` 与形状 `idx + 2` 方案冲突（既有问题）
 - `types/index.d.ts` 的 `ObjectOptions` 存在既有 TS2320
-- 样本 82 条中 67 条无 PPTist 对应名，只能经 presetKey 直通暴露
+- 样本 82 条只覆盖入场 52 + 强调 30，其余（退场 46 / 路径 1 / 变体入场）需按传入文档派生或新写
 
 ## 关键技术债
 
