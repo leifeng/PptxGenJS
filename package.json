@@ -20,7 +20,9 @@
     "build:node": "gulp node",
     "ship": "gulp ship",
     "defs": "gulp reactTestDefs",
-    "test": "node tests/custom-id.test.cjs",
+    "test": "node tests/run-all.cjs",
+    "gen:animations": "node scripts/gen-animation-templates.cjs",
+    "gen:animations:check": "node scripts/gen-animation-templates.cjs --check",
     "watch": "rollup -cw",
     "doctoc": "./node_modules/doctoc/doctoc.js README.md"
   },
