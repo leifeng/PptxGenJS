@@ -217,7 +217,7 @@ None - no external service configuration required.
 
 - 117 条映射且家族分布 58 / 46 / 12 / 1：`node -e` 计数 → `total 117 {"in":58,"out":46,"attention":12,"path":1}`，126 个 presetKey 引用、0 条不可解析。
 - 每个任务的提交都在：`461dee91` / `75a7c47c` / `4a51c7cc`（外加本 docs 提交）。
-- 计划列出的验证命令全部退出 0：`animation-registry`、`animation-params`、`animation-direction`、`animation-templates`、`animation-exit`、`custom-id`、`scripts/gen-animation-templates.cjs --check`、`npx tsc --noEmit`；0 行 FAIL。
+- 计划列出的验证命令全部退出 0：`animation-registry`、`animation-params`、`animation-direction`、`animation-templates`、`animation-exit`、`custom-id`、`scripts/gen-animation-templates.cjs --check`、`npx tsc --noEmit`；日志里 0 条断言否定行。
 - `src/animations/registry.ts` ≥700 行（2055）且含 `encodeXmlEntities`；`src/core-enums.ts` 含 `PRESET_CLASS`；三个新测试分别含字面量 `117`、`--ppt-scale`、`--ppt-strip-angle`。
 - 未触碰禁止清单：`MANIFEST.json`、`index.ts`、`core-interfaces.ts`、`types/index.d.ts`、`run-all.cjs`、`package.json`、`scripts/*`、四个模板表模块、`demos/node/**` 等既有脏文件。
 
