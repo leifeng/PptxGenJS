@@ -16,6 +16,7 @@
  */
 
 import { entranceTemplates } from './entrance';
+import { emphasisTemplates } from './emphasis';
 import { encodeXmlEntities } from '../gen-utils';
 
 /** 动画方向。 */
@@ -129,6 +130,7 @@ for (const entry of REGISTRY_SEED) {
 /** 分类模板表 —— `getTemplateByPresetKey()` 在这里合并查表。 */
 const TEMPLATE_TABLES: Record<string, Record<string, AnimationTemplate>> = {
   entr: entranceTemplates,
+  emph: emphasisTemplates,
 };
 
 /** 会被显式拒绝的效果名：它们能顺着原型链伪装成注册表里的条目。 */

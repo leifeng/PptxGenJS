@@ -69,6 +69,12 @@ const TEMPLATE_CLASSES = [
     fileName: 'entrance.ts',
     label: '入场',
   },
+  {
+    presetClass: 'emph',
+    exportName: 'emphasisTemplates',
+    fileName: 'emphasis.ts',
+    label: '强调',
+  },
 ];
 
 /**

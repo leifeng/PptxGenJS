@@ -4,7 +4,7 @@
  * 房内写法沿用 `tests/custom-id.test.cjs`：`let failures = 0` + `check()` +
  * 末尾 `process.exit(failures === 0 ? 0 : 1)`。
  *
- * 断言分成七组：
+ * 断言分成八组：
  *
  *   1. 注册表查得到：`resolveEffect('fadeIn')` 与 `getTemplateByPresetKey()`
  *      返回同一段 XML；
@@ -13,7 +13,8 @@
  *   4. 逐字节可还原：把占位符换回样本原值，得到的字符串与样本片段完全相同；
  *   5. 共享 harness：把 `scripts/assert-animation-templates.cjs` 的不变量逐条跑一遍；
  *   6. 幂等：重新生成的产物与已入库的源文件逐字节相同，`checkAll()` 不写盘；
- *   7. 浏览器安全：`src/animations/` 里没有 fs / path 依赖。
+ *   7. 浏览器安全：`src/animations/` 里没有 fs / path 依赖；
+ *   8. 强调类：第二个 presetClass 走同一条入库 / 断言 / 还原的路。
  *
  * 测试自己重新切一遍容器，不复用生成器的实现 —— 否则生成器与断言会一起错。
  */
@@ -208,6 +209,7 @@ function restoreTemplate(template, raw) {
 function main() {
   const registry = loadTsModule('src/animations/registry.ts');
   const entrance = loadTsModule('src/animations/entrance.ts');
+  const emphasis = loadTsModule('src/animations/emphasis.ts');
 
   const xml = fs.readFileSync(SAMPLE_XML, 'utf8');
   const containers = cutContainers(xml);
@@ -276,28 +278,30 @@ function main() {
   check('the exclusion rule leaves 81 admissible templates', admissible.length, 81);
 
   const entranceTemplates = entrance.entranceTemplates;
+  const emphasisTemplates = emphasis.emphasisTemplates;
   const storedEntranceKeys = Object.keys(entranceTemplates);
+  const storedEmphasisKeys = Object.keys(emphasisTemplates);
+  // 库里全部已入库的模板：入场类 + 强调类。
+  const storedTemplates = Object.assign({}, entranceTemplates, emphasisTemplates);
+  const storedKeys = Object.keys(storedTemplates);
   check('entranceTemplates exports 51 templates', storedEntranceKeys.length, 51);
+  check('emphasisTemplates exports 30 templates', storedEmphasisKeys.length, 30);
   checkTrue(
-    'every stored entrance template is an admissible one',
-    storedEntranceKeys.every((key) => admissible.indexOf(key) !== -1)
+    'every stored template is an admissible one',
+    storedKeys.every((key) => admissible.indexOf(key) !== -1)
   );
-  const notStoredYet = admissible.filter((key) => storedEntranceKeys.indexOf(key) === -1);
-  checkTrue(
-    'the templates still missing from the library are exactly the emphasis class',
-    notStoredYet.length === 30 && notStoredYet.every((key) => key.indexOf('emph:') === 0),
-    `${notStoredYet.length} left`
-  );
+  const notStoredYet = admissible.filter((key) => storedKeys.indexOf(key) === -1);
+  check('every admissible template is stored', notStoredYet, []);
   checkTrue(
     'no stored template contains a <p:anim> with an empty <p:attrName/>',
-    storedEntranceKeys.every((key) => !isUnusable(entranceTemplates[key].xml))
+    storedKeys.every((key) => !isUnusable(storedTemplates[key].xml))
   );
 
   // --- 3. 模板形态 -----------------------------------------------------
   const literalLeaks = [];
   const missingPlaceholders = [];
-  for (const key of storedEntranceKeys) {
-    const template = entranceTemplates[key].xml;
+  for (const key of storedKeys) {
+    const template = storedTemplates[key].xml;
     if (template.indexOf('spid="4"') !== -1) {
       literalLeaks.push(`${key}: spid="4"`);
     }
@@ -317,8 +321,8 @@ function main() {
   check('every template carries the four mandatory placeholders', missingPlaceholders, []);
 
   const skeletonProblems = [];
-  for (const key of storedEntranceKeys) {
-    const template = entranceTemplates[key].xml;
+  for (const key of storedKeys) {
+    const template = storedTemplates[key].xml;
     if (template.indexOf('<p:cond delay="indefinite"/>') === -1) {
       skeletonProblems.push(`${key}: no outer indefinite condition`);
     }
@@ -332,13 +336,13 @@ function main() {
   check('every template keeps the three-layer skeleton', skeletonProblems, []);
 
   const iterateProblems = [];
-  for (const key of storedEntranceKeys) {
+  for (const key of storedKeys) {
     const source = slices.get(key);
     if (!source) {
       iterateProblems.push(`${key}: not found in the sample`);
       continue;
     }
-    const has = entranceTemplates[key].xml.indexOf('<p:iterate type="lt">') !== -1;
+    const has = storedTemplates[key].xml.indexOf('<p:iterate type="lt">') !== -1;
     const expected = source.slice.indexOf('<p:iterate type="lt">') !== -1;
     if (has !== expected) {
       iterateProblems.push(`${key}: iterate presence differs from the sample`);
@@ -348,14 +352,14 @@ function main() {
 
   // --- 4. 逐字节可还原 -------------------------------------------------
   const restoreProblems = [];
-  for (const key of storedEntranceKeys) {
+  for (const key of storedKeys) {
     const source = slices.get(key);
     if (!source) {
       restoreProblems.push(`${key}: not found in the sample`);
       continue;
     }
     try {
-      const restored = restoreTemplate(entranceTemplates[key].xml, source.slice);
+      const restored = restoreTemplate(storedTemplates[key].xml, source.slice);
       if (restored !== source.slice) {
         restoreProblems.push(`${key}: restored text differs from the sample slice`);
       }
@@ -369,20 +373,20 @@ function main() {
     checkTrue(
       `${key} restores to the sample slice`,
       source !== undefined &&
-        restoreTemplate(entranceTemplates[key].xml, source.slice) === source.slice
+        restoreTemplate(storedTemplates[key].xml, source.slice) === source.slice
     );
   }
 
   // --- 5. 共享 harness：把 D-03 的不变量逐条跑一遍 ---------------------
   const harnessProblems = [];
-  for (const key of storedEntranceKeys) {
+  for (const key of storedKeys) {
     const source = slices.get(key);
     if (!source) {
       harnessProblems.push(`${key}: not found in the sample`);
       continue;
     }
     try {
-      assertTemplate(entranceTemplates[key].xml, { key, hasGrpId: source.info.hasGrpId });
+      assertTemplate(storedTemplates[key].xml, { key, hasGrpId: source.info.hasGrpId });
     } catch (error) {
       harnessProblems.push(`${key}: ${error.message}`);
     }
@@ -470,6 +474,50 @@ function main() {
     }
   }
   check('src/animations/ has no fs / path imports', fsPathImports, []);
+
+  // --- 8. 强调类：把「按 presetClass 分文件」跑通第二遍 -----------------
+  checkTrue(
+    'the emphasis class is stored in its own module',
+    storedEmphasisKeys.every((key) => key.indexOf('emph:') === 0)
+  );
+  for (const key of ['emph:1:2', 'emph:7:2', 'emph:26:0']) {
+    checkTrue(
+      `${key} is stored`,
+      Object.prototype.hasOwnProperty.call(emphasisTemplates, key)
+    );
+  }
+  check('emph:1:2 carries no grpId at all', emphasisTemplates['emph:1:2'].xml.indexOf('grpId='), -1);
+  check('emph:7:2 carries no grpId at all', emphasisTemplates['emph:7:2'].xml.indexOf('grpId='), -1);
+  checkTrue(
+    'emph:1:2 and emph:7:2 carry no <p:iterate type="lt">',
+    emphasisTemplates['emph:1:2'].xml.indexOf('<p:iterate type="lt">') === -1 &&
+      emphasisTemplates['emph:7:2'].xml.indexOf('<p:iterate type="lt">') === -1
+  );
+
+  // 数量是算出来的：容器数 − 入库数 = 断言排除的那一条。
+  const storedTotal = storedKeys.length;
+  check('the library stores 51 + 30 = 81 templates', storedTotal, 81);
+  check('the sample yields 82 containers', containers.length, 82);
+  check('the difference between the containers and the library', containers.length - storedTotal, 1);
+  check('the excluded template is the one with an empty <p:attrName/>', excluded, ['entr:24:0']);
+  check('the excluded template is not stored', storedKeys.indexOf('entr:24:0'), -1);
+
+  // emph:26:0 是库里唯一带 transition="out" 的模板。
+  const withOutTransition = storedKeys.filter(
+    (key) => storedTemplates[key].xml.indexOf('transition="out"') !== -1
+  );
+  check('emph:26:0 is the only template carrying transition="out"', withOutTransition, [
+    'emph:26:0',
+  ]);
+  checkTrue(
+    'emph:26:0 uses the fade filter',
+    /<p:animEffect[^>]*transition="out"[^>]*filter="fade"/.test(
+      emphasisTemplates['emph:26:0'].xml
+    ) ||
+      /<p:animEffect[^>]*filter="fade"[^>]*transition="out"/.test(
+        emphasisTemplates['emph:26:0'].xml
+      )
+  );
 
   console.log(failures === 0 ? '\nALL ANIMATION TEMPLATE TESTS PASS' : `\n${failures} ANIMATION TEMPLATE TEST(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);
