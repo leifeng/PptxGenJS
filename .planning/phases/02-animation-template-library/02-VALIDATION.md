@@ -102,6 +102,30 @@ Everything below must exist **before** the first implementation task can be writ
 
 ---
 
+## Coverage Audit (`verify:post`, 2026-11-16)
+
+Independent re-audit of the contract above against the **delivered** code at `HEAD` (state **A**: `02-VALIDATION.md` already closed out by `02-06 Task 3`; audited, not rewritten).
+
+**Planned vs. executed per plan** — 「planned」 = `<automated>` verify blocks authored in each `02-0N-PLAN.md`; 「executed」 = assertions actually run at `HEAD` by those same commands, counted from each file's `PASS` lines (`node tests/run-all.cjs`, 6 files / 0 failed):
+
+| Plan | Planned `<automated>` blocks | Owning test file(s) / gates | Executed assertions at HEAD |
+|------|------------------------------|-----------------------------|-----------------------------|
+| 02-01 | 6 | `tests/animation-templates.test.cjs` (93) + `gen --check` (4 files) + `tsc` | 98 |
+| 02-02 | 4 | `tests/animation-exit.test.cjs` (18) + `gen --check` (4) + `tsc` | 23 |
+| 02-03 | 6 | `tests/animation-templates.test.cjs` (93) + `gen --check` (4) + `tsc` | 98 |
+| 02-04 | 7 | `animation-direction` (100) + `animation-params` (48) + `animation-registry` (1555) + `tsc` | 1704 |
+| 02-05 | 8 | 6 inline `node -e` contracts + `animation-templates` (93) + `run-all` + `tsc` | 101 |
+| 02-06 | 8 | 5 inline `node -e` doc contracts + `gen --check` (4) + `run-all` | 10 |
+| **Σ** | **39** | 6 test files + 2 script/gate commands | **2034** (shared files counted once per plan; **1833 distinct** executed assertions = 1814 Phase-2 + 19 legacy) |
+
+**Gates measured green at audit time:** `node tests/run-all.cjs` → 6 files / 0 failed, exit 0 · `node scripts/gen-animation-templates.cjs --check` → 「OK: 4 generated file(s) match the committed sources」, exit 0 · `npx tsc --noEmit` → exit 0.
+
+**Verified while auditing:** all 117 effect names resolve; 168 template `presetKey`s; every non-`exact` mapping (`match: 'approx'`/`'none'`, 81 entries) and every directed entry (68) carries a `note` and a doc `source`; `Object.create(null)` registry + rejection of `__proto__` / `constructor` / `prototype` before lookup; unknown names throw with the full 117-name list and no fallback; direction written twice is rejected; param values pass shape → finite/range → `encodeXmlEntities()` (`src/gen-utils.ts:79-101`) and the rejected value is echoed **escaped** (`&quot;&gt;&lt;script&gt;`) — the T-02-10 / T-02-14 mitigations, concretely.
+
+**Gaps found: 0.** Every row above has a live command, a real file and a green measured status; `02-03`'s absent row is by design (see the note under the map — its substrate is asserted through TPL-02 / TPL-04 / TPL-05); the three Manual-Only rows are Phase-5 COM work scheduled by D-08/D-09/OQ-04, not Phase-2 debt. Nothing was unticked, no frontmatter field was reset.
+
+> **Auditor note (deviation, recorded).** `validate-phase` §5 spawns the `gsd-nyquist-auditor` subagent. This session runs at the delegation-depth ceiling (depth 1 = max 1, 0 levels remaining), so the subagent could not be spawned. The audit was therefore executed inline by the orchestrator following that role file's protocol: implementation files treated as **read-only**, evidence collected by read-only probes under `E:/tmp/gsd-verify-post-02/` (56 checks, 56 PASS / 0 FAIL), and no implementation file touched.
+
 ## Validation Sign-Off
 
 - [x] All tasks have `<automated>` verify or Wave 0 dependencies — all six plans' tasks carry automated commands, and every row above now names its owning `02-0X Task N`.
@@ -112,3 +136,11 @@ Everything below must exist **before** the first implementation task can be writ
 - [x] `nyquist_compliant: true` set in frontmatter — line 7 of this file.
 
 **Approval:** self-verified by executor (`gsd-executor-02-06`) on 2026-11-16 — all six sign-off items verified against the delivered artifacts of plans 02-01 … 02-06, with `node tests/run-all.cjs` (6 files / 0 failed), `node scripts/gen-animation-templates.cjs --check` (exit 0) and `npx tsc --noEmit` (exit 0) green at sign-off.
+
+## Validation Audit 2026-11-16
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
