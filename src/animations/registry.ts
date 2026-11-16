@@ -20,6 +20,7 @@ import { emphasisTemplates } from './emphasis';
 import { exitTemplates } from './exit';
 import { pathTemplates } from './path';
 import { encodeXmlEntities } from '../gen-utils';
+import { PRESET_CLASS } from '../core-enums';
 
 /** 动画方向。 */
 export type AnimationDirection =
@@ -64,8 +65,15 @@ export interface EffectMapping {
   presetKeys: string[];
   /** 方向。 */
   direction?: AnimationDirection;
-  /** 方向的编码方式。 */
-  directionEncoding?: 'key' | 'params';
+  /**
+   * 方向的编码方式（D-10）。
+   *
+   *   - `key`    —— 方向折进效果名（`fadeIn` + `right` ⇒ `fadeInLeft`）；
+   *   - `params` —— 方向写进 `params` 变量（`fxBlindsH` + `down` ⇒
+   *                 `{'--ppt-reveal-pos': '0% 0%'}`）；
+   *   - `none`   —— 这个效果没有方向（§4.3 强调类、§9.4）。
+   */
+  directionEncoding?: 'key' | 'params' | 'none';
   /** 匹配质量。 */
   match: 'exact' | 'approx' | 'none';
   /** 是否降级。 */
@@ -80,6 +88,13 @@ export interface EffectMapping {
   paramsRules?: Record<string, { min?: number; max?: number; default: string }>;
   /** 备选模板。 */
   alternates?: { presetKey: string; degrade: boolean; note: string }[];
+  /**
+   * 动画结束后的填充策略（§8 ⑨）。
+   *
+   * 退场与路径效果默认 `hold`（终态保持，D-23）；本计划只登记这个取值，
+   * 真正写进 `p:cBhvr/cTn` 的 `<p:cond>` 由 Phase 3 组件负责。
+   */
+  defaultFill?: 'hold' | 'remove';
 }
 
 /** `resolveEffect()` 的选项。 */
@@ -102,6 +117,10 @@ export interface ResolveResult {
   direction?: AnimationDirection;
   /** 是否降级（没有降级时不出现这个字段）。 */
   degraded?: boolean;
+  /** 降级说明（`degraded` 为 true 时一定非空，D-11）。 */
+  degrade?: string;
+  /** 通过校验并已转义的参数（方向变量 + 调用方参数）。 */
+  params?: Record<string, string>;
   /** 提示信息。 */
   warnings: string[];
 }
@@ -122,13 +141,17 @@ const REGISTRY_SEED: EffectMapping[] = [
     effect: 'fadeIn',
     type: 'in',
     presetKeys: ['entr:10:0'],
+    directionEncoding: 'key',
     match: 'exact',
+    note: '基础浮现：只改透明度。文件里同族还有 12 条方向变体（fadeInLeft/Right/Up/Down、四个角落、四个 Big），方向按 §5.3 走独立 key。',
+    source: 'animation-format.md §4.1（D-18）',
   },
   // ── 弹跳（bounceOut*）─────────────────────────────────────────────
   {
     effect: 'bounceOut',
     type: 'out',
     presetKeys: ['exit:26:0'],
+    directionEncoding: 'key',
     match: 'approx',
     degraded: true,
     degrade: '退场效果「bounceOut」是派生近似：退场伴随 0.25 宽的左向漂移，目录描述为原地收缩消失。',
@@ -176,6 +199,7 @@ const REGISTRY_SEED: EffectMapping[] = [
     effect: 'fadeOut',
     type: 'out',
     presetKeys: ['exit:10:0'],
+    directionEncoding: 'key',
     match: 'exact',
     note: '纯透明度变化 + 终态隐藏（派生自 entr:10:0）。',
     source: 'animation-format.md §4.2',
@@ -301,6 +325,7 @@ const REGISTRY_SEED: EffectMapping[] = [
     effect: 'rotateOut',
     type: 'out',
     presetKeys: ['exit:48:0'],
+    directionEncoding: 'key',
     match: 'approx',
     note: '原地旋转并淡出；样本模板转 90°，目录描述为 200°（派生自 entr:48:0）。',
     source: 'animation-format.md §4.2',
@@ -354,6 +379,7 @@ const REGISTRY_SEED: EffectMapping[] = [
     effect: 'zoomOut',
     type: 'out',
     presetKeys: ['exit:41:0'],
+    directionEncoding: 'key',
     match: 'approx',
     note: '缩小到 10% 并淡出；目录描述为 30%（派生自 entr:41:0）。',
     source: 'animation-format.md §4.2',
@@ -523,17 +549,29 @@ const REGISTRY_SEED: EffectMapping[] = [
     effect: 'fxWipeOut',
     type: 'out',
     presetKeys: ['exit:22:0'],
+    directionEncoding: 'params',
     match: 'exact',
-    note: '擦除退场；方向按 §5.3 进 --ppt-wipe-* 参数（派生自 entr:22:4）。',
-    source: 'animation-format.md §4.2',
+    paramsRules: {
+      '--ppt-wipe-top': { default: '0%' },
+      '--ppt-wipe-right': { default: '0%' },
+      '--ppt-wipe-bottom': { default: '0%' },
+      '--ppt-wipe-left': { default: '0%' },
+    },
+    defaultFill: 'hold',
+    note: '擦除退场；方向按 §5.3 / §6.2 写进 --ppt-wipe-* 参数——和 fxWipeIn 一样，方向只能写在 params 里，不接受 direction shorthand（派生自 entr:22:4）。',
+    source: 'animation-format.md §4.2（D-18）',
   },
   {
     effect: 'fxBoxOut',
     type: 'out',
     presetKeys: ['exit:4:0'],
     match: 'exact',
-    note: '向内收缩进盒子（派生自 entr:4:16）。',
-    source: 'animation-format.md §4.2',
+    paramsRules: {
+      '--ppt-inset': { min: 0, max: 50, default: '50%' },
+    },
+    defaultFill: 'hold',
+    note: '向内收缩进盒子（派生自 entr:4:16）；起始内缩按 --ppt-inset 调（§6.1），盒状没有方向（§4.2）。',
+    source: 'animation-format.md §4.2（D-18）',
   },
   {
     effect: 'fxWheelOut1',
@@ -962,6 +1000,12 @@ const REGISTRY_SEED: EffectMapping[] = [
       '--ppt-peek': { min: 50, max: 200, default: '112.5%' },
       '--ppt-peek-x': { default: '0%' },
       '--ppt-peek-y': { default: '0%' },
+      // 方向变量（§6.2）：裁剪窗口的四个边，单独用方向 shorthand 时由
+      // DIRECTION_LANDINGS 一起写进来。
+      '--ppt-peek-top': { default: '0%' },
+      '--ppt-peek-right': { default: '0%' },
+      '--ppt-peek-bottom': { default: '0%' },
+      '--ppt-peek-left': { default: '0%' },
     },
     note: '手写件 entr:60:0 —— §4.1「窥视」：从一侧平移切入的同时裁剪窗口逐步打开。库内没有裁剪原语，用「ppt_x 位移 #ppt_x-0.4 → #ppt_x + 横向缩放 50% → 100%」近似；方向与窗口比例按 --ppt-peek / --ppt-peek-* 调（§5.3、§6.1）。',
     source: 'animation-format.md §4.1',
@@ -1040,6 +1084,300 @@ const REGISTRY_SEED: EffectMapping[] = [
     note: '来源 entr:52:0 的 p:animMotion 骨架（origin="layout" pathEditMode="relative"），路径载荷逐字节保留；样本里的路径是曲线，文档 §4.4 描述的是直线轨迹，距离与方向按 --ppt-motion-distance / --ppt-motion-distance-y / --ppt-motion-x / --ppt-motion-y 调（§4.4、§6.1）。',
     source: 'animation-format.md §4.4',
   },
+  // ── 02-04 补齐：in 基础件 / fx 家族 / 组合体（D-18）──────────────────
+  // 这 25 条的目标是把 §4 的 117 个效果名全部落进映射表。每条的 note 都写着
+  // 「来源 presetKey + 依据章节 + 近似点」，`source` 一律指向 animation-format.md
+  // （D-18：效果名与视觉描述以该文档为唯一出处）。
+  {
+    effect: 'bounceIn',
+    type: 'in',
+    presetKeys: ['entr:26:0'],
+    directionEncoding: 'key',
+    match: 'exact',
+    note: '§4.1「弹跳」基础件：原地弹跳浮现，样本自带四条 fmla 弹跳弧线。四个方向按 §5.3 走独立 key（bounceInLeft/Right/Up/Down）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'rotateIn',
+    type: 'in',
+    presetKeys: ['entr:30:0'],
+    directionEncoding: 'key',
+    match: 'exact',
+    note: '§4.1「旋转」基础件：绕元素中心旋转浮现。四个角落方向按 §5.3 走独立 key（rotateInDownLeft / DownRight / UpLeft / UpRight），后缀记支点角（§9.2）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'zoomIn',
+    type: 'in',
+    presetKeys: ['entr:54:0'],
+    directionEncoding: 'key',
+    match: 'exact',
+    note: '§4.1「缩放」基础件：从 0 放大浮现。四个方向按 §5.3 走独立 key（zoomInLeft/Right/Up/Down）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'slideInUp',
+    type: 'in',
+    presetKeys: ['entr:2:4'],
+    direction: 'up',
+    directionEncoding: 'key',
+    match: 'approx',
+    note: '来源 entr:2:7（滑入，y 位移 #ppt_y+1 → #ppt_y 的镜像版）：起点在下，元素整体向上滑入（§9.2 纵向后缀记移动方向）。与目录 §4.1「滑入」的位移量一致，几何近似待 Phase 5 校验。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'lightSpeedInLeft',
+    type: 'in',
+    presetKeys: ['entr:34:0'],
+    direction: 'left',
+    directionEncoding: 'key',
+    match: 'approx',
+    note: '来源 entr:34:0（飞入，30° 斜切拉伸 + 高速位移）：这是 entr:34:1 的 x 向镜像版，起点在右，元素整体向左飞入；同族样本没有淡入节点，与 map 描述的「加速飞入」是近似。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxAppear',
+    type: 'in',
+    presetKeys: ['entr:1:0'],
+    match: 'exact',
+    note: '§4.1「出现」：样本 entr:1:0 只切 visibility，没有位移/缩放/透明度关键帧。D-23 把它的默认时长锁在 100 ms（其余 fx* 是 700 ms，animate.css 风格是 1000 ms）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxWipeIn',
+    type: 'in',
+    presetKeys: ['entr:22:4'],
+    directionEncoding: 'params',
+    match: 'exact',
+    paramsRules: {
+      '--ppt-wipe-top': { default: '0%' },
+      '--ppt-wipe-right': { default: '0%' },
+      '--ppt-wipe-bottom': { default: '0%' },
+      '--ppt-wipe-left': { default: '0%' },
+    },
+    note: '§4.1「擦除」：样本 entr:22:4 的 clipPath 边缘按 --ppt-wipe-* 调。方向只能写进 params（§5.2 写法 B），不接受 direction shorthand —— 这条效果没有独立的方向 key。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxBlindsH',
+    type: 'in',
+    presetKeys: ['entr:3:10'],
+    directionEncoding: 'params',
+    match: 'exact',
+    paramsRules: {
+      '--ppt-slat': { min: 4, max: 64, default: '16px' },
+      '--ppt-reveal-pos': { default: '0% 0%' },
+    },
+    note: '来源 entr:3:11（百叶窗）的 horizontal 版：滤镜串 blinds(vertical) → blinds(horizontal)。叶片宽度按 --ppt-slat 调（§6.1），揭开位置按 --ppt-reveal-pos 调（§5.3）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxRandomBarsH',
+    type: 'in',
+    presetKeys: ['entr:14:10'],
+    directionEncoding: 'params',
+    match: 'exact',
+    paramsRules: {
+      '--ppt-bar-1': { min: 4, max: 48, default: '13px' },
+      '--ppt-bar-2': { min: 4, max: 48, default: '17px' },
+      '--ppt-bar-3': { min: 4, max: 48, default: '19px' },
+      '--ppt-reveal-pos': { default: '0% 0%' },
+    },
+    note: '来源 entr:14:11（随机线条）的 horizontal 版：滤镜串 randombar(vertical) → randombar(horizontal)。条带粗细按 --ppt-bar-1..3 调（§6.1），揭开位置按 --ppt-reveal-pos 调（§5.3）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxSplit',
+    type: 'in',
+    presetKeys: ['entr:16:21'],
+    match: 'exact',
+    note: '§4.1「劈裂」：样本 entr:16:21 的劈裂滤镜串，中心向两侧揭开。没有方向（§4.1 方向列为「—」）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxBoxIn',
+    type: 'in',
+    presetKeys: ['entr:4:16'],
+    match: 'exact',
+    paramsRules: {
+      '--ppt-inset': { min: 0, max: 50, default: '50%' },
+    },
+    note: '§4.1「盒状」：样本 entr:4:16 用 inset 裁剪由外向内展开。起始内缩按 --ppt-inset 调（§6.1），盒状没有方向（§4.1 方向列为「—」）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxCheckerboardAcross',
+    type: 'in',
+    presetKeys: ['entr:5:10'],
+    directionEncoding: 'params',
+    match: 'exact',
+    paramsRules: {
+      '--ppt-reveal-pos': { default: '0% 0%' },
+    },
+    note: '来源 entr:5:11（棋盘）的 across 版：滤镜串 checkerboard(down) → checkerboard(across)；揭开位置按 --ppt-reveal-pos 调（§5.3）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxDissolve',
+    type: 'in',
+    presetKeys: ['entr:9:0'],
+    match: 'exact',
+    paramsRules: {
+      '--ppt-dissolve-levels': { min: 2, max: 40, default: '20' },
+    },
+    note: '§4.1「溶解」：样本 entr:9:0 的离散档位溶解。档数按 --ppt-dissolve-levels 调（§6.1）；D-23 把它的缓动锁死，不开放 easing 覆盖。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxWheelIn1',
+    type: 'in',
+    presetKeys: ['entr:21:1'],
+    match: 'exact',
+    note: '§4.1「轮子」：样本 entr:21:1 单扇区旋入；扇区数写在滤镜里，不另开模板（同族 2/4/8 已各占一条）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxStretch',
+    type: 'in',
+    presetKeys: ['entr:17:10'],
+    match: 'approx',
+    paramsRules: {
+      '--ppt-scale': { min: 0.1, max: 3, default: '1' },
+    },
+    note: '来源 entr:17:10（伸展）：模板用 ppt_w 的宽度关键帧展开，目录 §4.1 描述的是 scaleX 从 0 拉伸，两者是同轴近似。拉伸倍数按 --ppt-scale 调（§6.1）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'fxStrips',
+    type: 'in',
+    presetKeys: ['entr:18:12'],
+    directionEncoding: 'params',
+    match: 'exact',
+    paramsRules: {
+      '--ppt-strip': { min: 4, max: 64, default: '24px' },
+      '--ppt-strip-angle': { default: '135deg' },
+    },
+    note: '§4.1「阶梯」：样本 entr:18:12 的斜向条带。条带宽度按 --ppt-strip 调（§6.1），四个角落方向按 --ppt-strip-angle 调（§5.3：左下 135°、右下 45°、左上 225°、右上 315°）。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  // ── 02-04 补齐：放大滑入组合体（backIn*，D-13）─────────────────────
+  {
+    effect: 'backInDown',
+    type: 'in',
+    presetKeys: ['entr:2:7', 'entr:54:0'],
+    direction: 'down',
+    match: 'approx',
+    degraded: true,
+    degrade: '入场效果「backInDown」是组合近似：位移模板只走一屏，缩放模板是纯中心放大，同时播放才是「放大滑入」。',
+    note: '组合体：下滑进入（entr:2:7）+ 放大（entr:54:0），对应 §4.1「放大滑入」；两张模板同时播放是 Phase 3 组装的职责。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'backInLeft',
+    type: 'in',
+    presetKeys: ['entr:2:5', 'entr:54:0'],
+    direction: 'right',
+    match: 'approx',
+    degraded: true,
+    degrade: '入场效果「backInLeft」是组合近似：位移模板只走一屏，缩放模板是纯中心放大，同时播放才是「放大滑入」。',
+    note: '组合体：左滑进入（entr:2:5，起点在左、整体向右）+ 放大（entr:54:0），对应 §4.1「放大滑入」。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'backInRight',
+    type: 'in',
+    presetKeys: ['entr:2:6', 'entr:54:0'],
+    direction: 'left',
+    match: 'approx',
+    degraded: true,
+    degrade: '入场效果「backInRight」是组合近似：位移模板只走一屏，缩放模板是纯中心放大，同时播放才是「放大滑入」。',
+    note: '组合体：右滑进入（entr:2:6，起点在右、整体向左）+ 放大（entr:54:0），对应 §4.1「放大滑入」。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  {
+    effect: 'backInUp',
+    type: 'in',
+    presetKeys: ['entr:2:4', 'entr:54:0'],
+    direction: 'up',
+    match: 'approx',
+    degraded: true,
+    degrade: '入场效果「backInUp」是组合近似：位移模板只走一屏，缩放模板是纯中心放大，同时播放才是「放大滑入」。',
+    note: '组合体：上滑进入（entr:2:4，起点在下、整体向上）+ 放大（entr:54:0），对应 §4.1「放大滑入」。',
+    source: 'animation-format.md §4.1（D-18）',
+  },
+  // ── 02-04 补齐：强调补 5 条（§4.3 / §7.2）────────────────────────
+  // 强调类不改位置（§9.4），所以都不带 direction。
+  {
+    effect: 'headShake',
+    type: 'attention',
+    presetKeys: ['emph:34:0'],
+    match: 'approx',
+    degraded: true,
+    degrade: '强调效果「headShake」是派生近似：模板是「上抛 + 小幅旋转」的复合抖动，目录 §4.3 描述的是「左右小幅平移 + 绕 Y 轴转头」，转头的三维成分无法用 animRot 表达。',
+    note: '来源 emph:34:0（派生自 entr:34:0 的旋转骨架）：8 段 animRot + 一段向上 animMotion，幅度按 ±15°。§7.2 建议的「抖动」三选一之一。',
+    alternates: [
+      {
+        presetKey: 'emph:32:1',
+        degrade: false,
+        note: 'shakeX：纯水平抖动。',
+      },
+    ],
+    source: 'animation-format.md §4.3（D-18）',
+  },
+  {
+    effect: 'swing',
+    type: 'attention',
+    presetKeys: ['emph:32:0'],
+    match: 'approx',
+    degraded: true,
+    degrade: '强调效果「swing」是派生近似：模板是 10 段绕中心的 animRot（±10°）钟摆，目录 §4.3 的「钟摆绕中心」还带支点位移，支点固定在元素中心时幅度略小。',
+    note: '来源 emph:32:0：10 段 animRot 钟摆。§7.2 建议的「摆动」二选一之一。',
+    alternates: [
+      {
+        presetKey: 'emph:36:0',
+        degrade: true,
+        note: 'wobble：摆动 + 轻微旋转。',
+      },
+    ],
+    source: 'animation-format.md §4.3（D-18）',
+  },
+  {
+    effect: 'wobble',
+    type: 'attention',
+    presetKeys: ['emph:36:0'],
+    match: 'approx',
+    degraded: true,
+    degrade: '强调效果「wobble」是派生近似：模板用 animRot + animScale 的复合摆动近似「左右摆动 + 轻微旋转」，位移轴与目录描述不完全一致。',
+    note: '来源 emph:36:0：animRot + animScale 复合摆动（派生自 entr:36:0 的旋转骨架）。§7.2 建议的「摆动 / 橡皮筋」候选。',
+    alternates: [
+      {
+        presetKey: 'emph:14:1',
+        degrade: true,
+        note: 'rubberBand：四段缩放回弹，更接近弹性形变。',
+      },
+    ],
+    source: 'animation-format.md §4.3（D-18）',
+  },
+  {
+    effect: 'tada',
+    type: 'attention',
+    presetKeys: ['emph:6:0', 'emph:32:0'],
+    match: 'approx',
+    degraded: true,
+    degrade: '强调效果「tada」是组合近似：放大模板（emph:6:0）与钟摆模板（emph:32:0）同时播放，才凑出目录 §4.3 的「90%→110% + 轻微旋转」。',
+    note: '组合体：放大到 150% 再回弹（emph:6:0）+ 10 段钟摆（emph:32:0）。§7.2 建议的「惊讶」候选。',
+    source: 'animation-format.md §4.3（D-18）',
+  },
+  {
+    effect: 'pulse',
+    type: 'attention',
+    presetKeys: ['emph:26:0'],
+    match: 'approx',
+    degraded: true,
+    degrade: '强调效果「pulse」是派生近似：模板是「淡出 + 放大到 105% 再自动回退」，目录 §4.3 描述的是一次 105% 脉动、不改透明度，透明度变化是模板自带的。',
+    note: '来源 emph:26:0：fade + scale 105% autoRev。§7.2 建议的「脉冲」候选。',
+    source: 'animation-format.md §4.3（D-18）',
+  },
 ];
 
 /**
@@ -1051,6 +1389,15 @@ const REGISTRY_SEED: EffectMapping[] = [
 export const ANIMATION_REGISTRY: Record<string, EffectMapping> = Object.create(null);
 
 for (const entry of REGISTRY_SEED) {
+  // D-12 的完整形态要求每条都显式带 `directionEncoding` 与 `defaultFill`。
+  // 绝大多数行手工写全；没有方向的条目统一落到 `none`，结束填充统一 `hold`
+  // （D-23：退场/路径终态保持；入场与强调同样保持终态，不写 remove）。
+  if (!entry.directionEncoding) {
+    entry.directionEncoding = 'none';
+  }
+  if (!entry.defaultFill) {
+    entry.defaultFill = 'hold';
+  }
   ANIMATION_REGISTRY[entry.effect] = entry;
 }
 
