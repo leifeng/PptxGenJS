@@ -3,9 +3,9 @@ phase: "2"
 slug: "animation-template-library"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-11-16"
 ---
 
@@ -46,24 +46,26 @@ created: "2026-11-16"
 
 ## Per-Task Verification Map
 
-> Task IDs are assigned by the planner. The rows below bind each **requirement** to its **artefact** and **command**; the planner must keep the requirement→command binding intact when it writes the task rows into `02-PLAN.md`.
+> Task IDs were reserved by the planner and are **filled in from the six plans' actual task numbers** (closed out by `02-06`); each row binds a **requirement** to its **artefact** and **automated command**, and the Status column records the measured result of the closing run.
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| (planner-assigned) | 01 | 1 | TPL-01 — 82 placeholder-ised templates filed by `presetClass` under `src/animations/`, behaviour tree verbatim (incl. `<p:iterate type="lt">`) | S-3 / S-8 | Registry lookup uses `Object.create(null)` + `hasOwnProperty` guard; no `fs`/`path` import in `src/animations/*` (Node + browser parity) | unit + integration | `node tests/animation-templates.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 1 | TPL-02 — all 117 effect names resolvable (13 sample-backed + 8 approx + 9 combo + 87 new) | S-4 | Every name resolves; an unlisted name throws and lists the available names | unit | `node tests/animation-registry.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 2 | TPL-03 — templates produced by a committed generator; artifact assertions pass (`#` prefix, uniform `p:` prefix, no inline `xmlns:p`, `nodeType`/`spid` parameterised, three-layer skeleton, tags closed, no residual hardcoded `spid`) | S-2 / S-8 | `--check` proves the committed artefact equals the generator output (deterministic, no raw param strings spliced into formulas) | integration | `node scripts/gen-animation-templates.cjs --check` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 2 | TPL-04 — every exit template has `presetClass="exit"` AND (visibility→hidden ∣ `transition="out"` ∣ reverse motion) | S-8 | Derived templates are tagged `source: 'derived'` and listed in the Phase-5 COM manifest | unit | `node tests/animation-exit.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 3 | TPL-05 — lookup by effect name **and** by `presetKey` (`entr:10:0`) resolve to the same template; unresolvable names throw with the available-name list | S-3 / S-4 | `__proto__` / `constructor` / `prototype` are rejected before lookup | unit | `node tests/animation-registry.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 3 | D-21 — doc §8's 9-item validation checklist (effect in catalog & case-sensitive; type matches family; elId exists; id unique per slide; duration ≥ 1; delay ≥ 0; trigger/easing/fill legal; params keys from §6 and values are strings; direction written only one way) | S-5 / S-6 | Param keys outside the §6 inventory are rejected; numeric fields are finite and range-checked | unit | `node tests/animation-params.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 3 | D-10 — the two direction encodings are mutually exclusive | S-5 | Supplying both a `direction` key and direction params is rejected with a message naming the doc rule | unit | `node tests/animation-direction.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 1 | D-03 ③ — uniform `p:` namespace, no inline `xmlns:p` | S-1 | Attribute values are quoted; `encodeXmlEntities()` (`src/gen-utils.ts:79-101`) escapes `&` first, then `<`, `>`, `"`, `'` | unit | `node tests/animation-artifacts.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 1 | D-14 — registry + templates work in Node **and** browser (no runtime file access) | — | No `fs` / `path` import under `src/animations/` | smoke | `node tests/animation-templates.test.cjs` | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 1 | D-07 — new public types dual-written to `src/core-interfaces.ts` **and** `types/index.d.ts` | — | Every animation type name appears in both files | unit | `node tests/animation-templates.test.cjs` (grep-style assertion) | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 2 | D-19 count sync — ROADMAP.md / REQUIREMENTS.md TPL-02 carry the plan-fixed N | — | Docs state the same N the registry actually ships | unit | `node tests/animation-registry.test.cjs` (count assertion) | ❌ W0 | ⬜ pending |
-| (planner-assigned) | 01 | 1 | Build hygiene — `src/` still type-checks | — | `tsc --noEmit` stays exit 0 (the `types/index.d.ts` TS2320 debt is pre-existing and **invisible** to it: `tsconfig.json` includes only `src/**/*`) | static | `npx tsc --noEmit` | ✅ exists | ⬜ pending |
-| (planner-assigned) | 01 | 1 | Regression — the legacy suite stays green | — | — | integration | `npm test` | ✅ exists | ⬜ pending |
-| (planner-assigned) | 01 | 2 | D-08 — exit derivation is *semantically* correct in PowerPoint | — | — | **manual only** | COM verification in PowerPoint (Phase 5, per D-08) | — | ⬜ pending |
+| 02-01 Task 1 | 01 | 1 | TPL-01 — 81 placeholder-ised templates filed by `presetClass` (82 containers in the sample; `entr:24:0` is excluded by artifact assertion ⑤-b because its `<p:anim>` carries an empty `<p:attrName/>`) under `src/animations/`, behaviour tree verbatim (incl. `<p:iterate type="lt">`) | S-3 / S-8 | Registry lookup uses `Object.create(null)` + `hasOwnProperty` guard; no `fs`/`path` import in `src/animations/*` (Node + browser parity) | unit + integration | `node tests/animation-templates.test.cjs` | ✅ exists | ✅ green |
+| 02-04 Task 1 | 04 | 4 | TPL-02 — all 117 effect names resolvable (13 sample-backed + 8 approx + 9 combo + 87 new) | S-4 | Every name resolves; an unlisted name throws and lists the available names | unit | `node tests/animation-registry.test.cjs` | ✅ exists | ✅ green |
+| 02-01 Task 2 | 01 | 1 | TPL-03 — templates produced by a committed generator; artifact assertions pass (`#` prefix, uniform `p:` prefix, no inline `xmlns:p`, `nodeType`/`spid` parameterised, three-layer skeleton, tags closed, no residual hardcoded `spid`) | S-2 / S-8 | `--check` proves the committed artefact equals the generator output (deterministic, no raw param strings spliced into formulas) | integration | `node scripts/gen-animation-templates.cjs --check` | ✅ exists | ✅ green |
+| 02-02 Task 2 | 02 | 2 | TPL-04 — every exit template has `presetClass="exit"` AND (visibility→hidden ∣ `transition="out"` ∣ reverse motion) | S-8 | Derived templates are tagged `source: 'derived'` and listed in the Phase-5 COM manifest | unit | `node tests/animation-exit.test.cjs` | ✅ exists | ✅ green |
+| 02-04 Task 2 | 04 | 4 | TPL-05 — lookup by effect name **and** by `presetKey` (`entr:10:0`) resolve to the same template; unresolvable names throw with the available-name list | S-3 / S-4 | `__proto__` / `constructor` / `prototype` are rejected before lookup | unit | `node tests/animation-registry.test.cjs` | ✅ exists | ✅ green |
+| 02-04 Task 3 | 04 | 4 | D-21 — doc §8's 9-item validation checklist (effect in catalog & case-sensitive; type matches family; elId exists; id unique per slide; duration ≥ 1; delay ≥ 0; trigger/easing/fill legal; params keys from §6 and values are strings; direction written only one way) | S-5 / S-6 | Param keys outside the §6 inventory are rejected; numeric fields are finite and range-checked | unit | `node tests/animation-params.test.cjs` | ✅ exists | ✅ green |
+| 02-04 Task 2 | 04 | 4 | D-10 — the two direction encodings are mutually exclusive | S-5 | Supplying both a `direction` key and direction params is rejected with a message naming the doc rule | unit | `node tests/animation-direction.test.cjs` | ✅ exists | ✅ green |
+| 02-01 Task 2 | 01 | 1 | D-03 ③ — uniform `p:` namespace, no inline `xmlns:p` | S-1 | Attribute values are quoted; `encodeXmlEntities()` (`src/gen-utils.ts:79-101`) escapes `&` first, then `<`, `>`, `"`, `'` | unit | `node tests/animation-templates.test.cjs` | ✅ exists | ✅ green |
+| 02-01 Task 1 | 01 | 1 | D-14 — registry + templates work in Node **and** browser (no runtime file access) | — | No `fs` / `path` import under `src/animations/` | smoke | `node tests/animation-templates.test.cjs` | ✅ exists | ✅ green |
+| 02-05 Task 2 | 05 | 5 | Public types dual-written (D-16 phase boundary, not D-07) — the five animation type names appear in `src/core-interfaces.ts` **and** `types/index.d.ts` | — | Every animation type name appears in both files | unit | `node tests/animation-templates.test.cjs` (grep-style assertion) | ✅ exists | ✅ green |
+| `02-06 Task 1` / `02-06 Task 2` | 06 | 6 | D-19 count sync — ROADMAP.md / REQUIREMENTS.md (TPL-01 / TPL-02) carry the fixed numbers 117 / 82 containers / 81 stored / 87 new / 168 total | — | Docs state the same N the registry actually ships | unit | `node tests/animation-registry.test.cjs` (count assertion) | ✅ exists | ✅ green |
+| 02-05 Task 2 (re-checked by `02-06 Task 3` at sign-off) | 05 | 5 | Build hygiene — `src/` still type-checks | — | `tsc --noEmit` stays exit 0 (the `types/index.d.ts` TS2320 debt is pre-existing and **invisible** to it: `tsconfig.json` includes only `src/**/*`) | static | `npx tsc --noEmit` | ✅ exists | ✅ green |
+| 02-05 Task 3 (re-checked by `02-06 Task 3` at sign-off) | 05 | 5 | Regression — the legacy suite stays green | — | — | integration | `node tests/run-all.cjs` | ✅ exists | ✅ green |
+| manual (Phase 5 COM, per D-08) | — | — | D-08 — exit derivation is *semantically* correct in PowerPoint | — | — | **manual only** | COM verification in PowerPoint (Phase 5, per D-08) | — | ⬜ pending (manual, Phase 5) |
+
+> **Plan 02-03 has no dedicated row.** The binding table in `02-06-PLAN.md` maps the rows above to plans 01 / 02 / 04 / 05 / 06 only; plan 02-03 delivered the substrate those rows exercise — `02-03 Task 1` (the 30 entrance direction variants), `02-03 Task 2` (7 fx + 7 emphasis + 1 path, taking the library to the 168 ceiling) and `02-03 Task 3` (the 45 new effect names wired into `src/animations/registry.ts` with their D-20 param rules). Asserted by the TPL-02 / TPL-04 / TPL-05 rows above; no phantom row was invented for it.
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -73,16 +75,16 @@ created: "2026-11-16"
 
 Everything below must exist **before** the first implementation task can be written against it.
 
-- [ ] `scripts/` directory — **does not exist today**; the generator has no home (D-02). Create `scripts/gen-animation-templates.cjs`, `scripts/assert-animation-templates.cjs`, `scripts/paths.cjs` (single source of the sample path). *Not* wired into `gulp` — that pipeline is build/deploy only.
-- [ ] `src/animations/` directory — **does not exist today**; created by the generator's first run (`mkdir -p`).
-- [ ] `tests/run-all.cjs` — no runner exists; `npm test` runs exactly one file, so the 5–6 new test files would never run. Spawn each `tests/*.test.cjs` as a child process, aggregate exit codes, and repoint `"test"` at it. `tests/custom-id.test.cjs` must be included so the suite stays green.
-- [ ] TypeScript loader for the tests — the registry lives in `.ts` and `tests/*.cjs` cannot `require()` it. Use `typescript`'s `ts.transpileModule` + an in-process `new Function('exports','require','module', js)` loader. **No new dependency, no temp files.**
-- [ ] `scripts/paths.cjs` — the generator and the tests must agree on the sample path, or path drift silently tests nothing.
-- [ ] House-style emitter — there is **no `prettier` binary and no `.prettierrc`**. The generator's emitter must emit the house style directly (printWidth 100, single quotes, semicolons, trailing commas `all`, `arrowParens` `always`); long XML strings stay single-line template literals / `String.raw` blocks. Do not rely on a formatter.
-- [ ] Dual-write assertion — nothing currently checks `src/core-interfaces.ts` ↔ `types/index.d.ts`. Add a grep-style assertion in `tests/animation-templates.test.cjs`: every animation type name exported from `src/core-interfaces.ts` also appears in `types/index.d.ts`.
-- [ ] Stale `dist/pptxgen.cjs.js` — the *legacy* test needs a fresh build; the new tests must not. Keep the animation tests build-free and document that `npm test` still requires `npm run build` for the legacy suite.
-- [ ] Extraction baseline fixture — none needed: the reference **is** `动画示例.xml` itself. The test re-parses the sample and compares the behaviour-tree substring with the committed template after placeholder substitution.
-- [ ] Verification manifest — every `source: 'derived'` template (exit family + the `…Big` variants) is tagged and listed in `src/animations/MANIFEST.json` for Phase-5 COM verification.
+- [x] `scripts/` directory — **landed**: `scripts/gen-animation-templates.cjs`, `scripts/assert-animation-templates.cjs`, `scripts/paths.cjs` (single source of the sample path), plus `scripts/derive-templates.cjs` and `scripts/handwritten-templates.cjs` for the derived / handwritten sources (D-02). *Not* wired into `gulp` — that pipeline stays build/deploy only.
+- [x] `src/animations/` directory — **landed**: `registry.ts` + `entrance.ts` (88) / `emphasis.ts` (37) / `exit.ts` (42) / `path.ts` (1) + `MANIFEST.json` (168 rows) + `index.ts` (pure barrel).
+- [x] `tests/run-all.cjs` — **landed**: spawns each `tests/*.test.cjs` as a child process and aggregates exit codes; `tests/custom-id.test.cjs` is included so the legacy suite stays green; `package.json` `"test"` now points at `node tests/run-all.cjs` (measured: 6 files / 0 failed).
+- [x] TypeScript loader for the tests — **landed** as `tests/load-animation-module.cjs`: `typescript`'s `ts.transpileModule` + an in-process `new Function('exports','require','module', js)` loader. **No new dependency, no temp files.**
+- [x] `scripts/paths.cjs` — **landed** as the only source of truth for the sample path (`REPO_ROOT` / `SAMPLE_XML` / `ANIMATIONS_DIR`); the generator, the assertion harness and the tests all take their paths from it.
+- [x] House-style emitter — **landed**: there is still **no `prettier` binary and no `.prettierrc`**, so the emitter inside `scripts/gen-animation-templates.cjs` writes house style directly (`lines.push(...)`: single quotes, trailing commas, 2-space indent, long XML strings kept as single-line literals). Do not rely on a formatter.
+- [x] Dual-write assertion — **landed** in `tests/animation-templates.test.cjs`, added by **02-05 Task 2**: bidirectional check (every animation type name exported from `src/core-interfaces.ts` is looked up in `types/index.d.ts`, and vice versa; a missing name prints `MISSING-IN-DTS:` / `MISSING-IN-SRC:` and the process exits non-zero). Run with `node tests/animation-templates.test.cjs` — measured exit 0, assertion covers the five animation type names.
+- [x] Stale `dist/pptxgen.cjs.js` — **landed**: **02-05 Task 3** wrote the precondition into the `tests/run-all.cjs` header comment, verbatim: 「⚠️ `npm test` 依赖 `npm run build`：`tests/custom-id.test.cjs` 直接 require 构建产物 `dist/pptxgen.cjs.js`，而 `dist/` 是 .gitignore 里的产物目录 —— 干净检出时没有任何构建输出，必须先 `npm run build`（rollup）再跑测试，否则该文件会因找不到模块而失败。」 Measured here: the local `dist/pptxgen.cjs.js` exists (522,456 bytes ≈ 522 KB) and `node tests/custom-id.test.cjs` currently exits 0 — so 「先 `npm run build`」 is a clean-checkout precondition, not an unreachable command. The animation tests go through `tests/load-animation-module.cjs` and stay build-free.
+- [x] Extraction baseline fixture — **no extra fixture needed**: the reference **is** `动画示例.xml` itself. `tests/animation-templates.test.cjs` reads the sample, cuts its 82 top-level containers, and compares every stored sample slice with the source text after placeholder substitution; `scripts/assert-animation-templates.cjs` is the shared harness that runs the D-03 ①–⑤-b invariants both at generation time and again at regression time.
+- [x] Verification manifest — **landed**: `src/animations/MANIFEST.json` holds 168 rows sorted by `presetKey`, with `source` tagging `sample` 81 / `derived` 71 / `handwritten` 16 and `sourcePresetKey` on the derived ones so the Phase-5 COM verification can trace them back.
 
 *If none: "Existing infrastructure covers all phase requirements."* — **not applicable here; the list above is mandatory.**
 
@@ -102,11 +104,11 @@ Everything below must exist **before** the first implementation task can be writ
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 15s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies — all six plans' tasks carry automated commands, and every row above now names its owning `02-0X Task N`.
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify — the phase is 100 % sampled; no run of three tasks lacks an automated command.
+- [x] Wave 0 covers all MISSING references — all ten items are landed and cited above (measured, not assumed).
+- [x] No watch-mode flags — no `--watch` anywhere; every test command is a one-shot process.
+- [x] Feedback latency < 15s — measured `node tests/run-all.cjs`: 6 files / 0 failed in 3,929 ms.
+- [x] `nyquist_compliant: true` set in frontmatter — line 7 of this file.
 
-**Approval:** pending
+**Approval:** self-verified by executor (`gsd-executor-02-06`) on 2026-11-16 — all six sign-off items verified against the delivered artifacts of plans 02-01 … 02-06, with `node tests/run-all.cjs` (6 files / 0 failed), `node scripts/gen-animation-templates.cjs --check` (exit 0) and `npx tsc --noEmit` (exit 0) green at sign-off.
