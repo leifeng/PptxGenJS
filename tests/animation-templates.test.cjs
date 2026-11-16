@@ -1018,7 +1018,9 @@ function main() {
   const fxWheelProblems = [];
   for (const effect of ['fxWheelIn2', 'fxWheelIn4', 'fxWheelIn8']) {
     const entry = registry.getRegistryEntry(effect);
-    if (entry.directionEncoding) {
+    // D-12 要求每条都显式声明 directionEncoding；轮形家族声明为 none 即可，
+    // 这里只拒绝「声明成 key 或 params」。
+    if (entry.directionEncoding && entry.directionEncoding !== 'none') {
       fxWheelProblems.push(`${effect}: unexpected directionEncoding ${entry.directionEncoding}`);
     }
     if (entry.paramsRules) {

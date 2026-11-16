@@ -13,6 +13,18 @@
  * 模板正文里带的是占位符（`__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` /
  * `__DUR__` / `__DELAY__`），Phase 3 才把真实值回填进去。回填必须走
  * `escapeTemplateValue()`，否则调用方给的数据会被 PowerPoint 当成结构解析。
+ *
+ * 三道输入守卫（02-04 Task 2）：
+ *
+ *   1. 原型防御 —— 注册表用 `Object.create(null)` 建，查表走
+ *      `Object.prototype.hasOwnProperty.call()`，并在查表之前先拒绝
+ *      `__proto__` / `constructor` / `prototype`，避免继承属性伪装成效果名；
+ *   2. 方向只写一种 —— `direction` key（写法 A）与方向参数（写法 B）互斥，
+ *      两种都给会抛错（文档 §5.2、§8 第⑧项）；
+ *   3. 参数白名单 —— 键必须落在 D-20 的清单里，值必须是字符串、形状合法、
+ *      数值型取值必须有限且落在文档 §6 的 min/max 区间内。
+ *
+ * 未知名字一律抛错并列出全部可用取值，绝不静默降级到「最接近的」模板（D-15）。
  */
 
 import { entranceTemplates } from './entrance';
@@ -85,7 +97,7 @@ export interface EffectMapping {
   /** 效果名的出处（文档章节）。 */
   source?: string;
   /** 参数取值规则。 */
-  paramsRules?: Record<string, { min?: number; max?: number; default: string }>;
+  paramsRules?: Record<string, { min?: number; max?: number; step?: number; unit?: string; default: string }>;
   /** 备选模板。 */
   alternates?: { presetKey: string; degrade: boolean; note: string }[];
   /**
@@ -95,6 +107,8 @@ export interface EffectMapping {
    * 真正写进 `p:cBhvr/cTn` 的 `<p:cond>` 由 Phase 3 组件负责。
    */
   defaultFill?: 'hold' | 'remove';
+  /** D-23 的默认时长（毫秒）：animate.css 家族 1000，fx* 700，fxAppear 100。 */
+  defaultDuration?: number;
 }
 
 /** `resolveEffect()` 的选项。 */
@@ -1381,10 +1395,80 @@ const REGISTRY_SEED: EffectMapping[] = [
 ];
 
 /**
+ * D-20 的参数清单（文档 §6 的逐条转录）。
+ *
+ * 这张表是全局唯一来源：`REGISTRY_SEED` 里的条目只需要写它特有的键，登记时
+ * 由 `Object.assign` 把默认值、范围、步长补齐。方向和参数两条编码共用同一份键集，
+ * 因此「键必须在清单里」这一条可以只在这里维护。
+ */
+const D20_PARAMS_RULES: Record<
+  string,
+  Record<string, { min?: number; max?: number; step?: number; unit?: string; default: string }>
+> = {
+  fxBlindsH: {
+    '--ppt-slat': { min: 4, max: 64, step: 1, unit: 'px', default: '16px' },
+    '--ppt-reveal-pos': { default: '0% 0%' },
+  },
+  fxBlindsV: {
+    '--ppt-slat': { min: 4, max: 64, step: 1, unit: 'px', default: '16px' },
+    '--ppt-reveal-pos': { default: '0% 0%' },
+  },
+  fxRandomBarsH: {
+    '--ppt-bar-1': { min: 4, max: 48, step: 1, unit: 'px', default: '13px' },
+    '--ppt-bar-2': { min: 4, max: 48, step: 1, unit: 'px', default: '17px' },
+    '--ppt-bar-3': { min: 4, max: 48, step: 1, unit: 'px', default: '19px' },
+    '--ppt-reveal-pos': { default: '0% 0%' },
+  },
+  fxRandomBarsV: {
+    '--ppt-bar-1': { min: 4, max: 48, step: 1, unit: 'px', default: '13px' },
+    '--ppt-bar-2': { min: 4, max: 48, step: 1, unit: 'px', default: '17px' },
+    '--ppt-bar-3': { min: 4, max: 48, step: 1, unit: 'px', default: '19px' },
+    '--ppt-reveal-pos': { default: '0% 0%' },
+  },
+  fxBoxIn: { '--ppt-inset': { min: 0, max: 50, step: 1, unit: '%', default: '50%' } },
+  fxBoxOut: { '--ppt-inset': { min: 0, max: 50, step: 1, unit: '%', default: '50%' } },
+  fxStretch: { '--ppt-scale': { min: 0.1, max: 3, step: 0.1, unit: 'x', default: '1' } },
+  fxPeek: {
+    '--ppt-peek': { min: 50, max: 200, step: 1, unit: '%', default: '112.5%' },
+    '--ppt-peek-x': { default: '0%' },
+    '--ppt-peek-y': { default: '0%' },
+    '--ppt-peek-top': { default: '0%' },
+    '--ppt-peek-right': { default: '0%' },
+    '--ppt-peek-bottom': { default: '0%' },
+    '--ppt-peek-left': { default: '0%' },
+  },
+  fxStrips: {
+    '--ppt-strip': { min: 4, max: 64, step: 1, unit: 'px', default: '24px' },
+    '--ppt-strip-angle': { default: '0deg' },
+  },
+  fxDissolve: { '--ppt-dissolve-levels': { min: 2, max: 40, step: 1, default: '20' } },
+  fxWipeIn: {
+    '--ppt-wipe-top': { default: '0%' },
+    '--ppt-wipe-right': { default: '0%' },
+    '--ppt-wipe-bottom': { default: '0%' },
+    '--ppt-wipe-left': { default: '0%' },
+  },
+  fxWipeOut: {
+    '--ppt-wipe-top': { default: '0%' },
+    '--ppt-wipe-right': { default: '0%' },
+    '--ppt-wipe-bottom': { default: '0%' },
+    '--ppt-wipe-left': { default: '0%' },
+  },
+  fxMotionPathLine: {
+    '--ppt-motion-distance': { min: 5, max: 90, step: 1, unit: '%', default: '25%' },
+    '--ppt-motion-distance-y': { min: 5, max: 90, step: 1, unit: '%', default: '25%' },
+    '--ppt-motion-x': { default: '0px' },
+    '--ppt-motion-y': { default: '0px' },
+  },
+};
+
+/**
  * 效果名 ⇒ 映射条目的注册表。
  *
  * 用 `Object.create(null)` 建：普通对象字面量的原型链上挂着
  * `constructor` / `toString` 等继承属性，它们不该被当成合法效果名命中。
+ * 查表统一走 `Object.prototype.hasOwnProperty.call()`（见 `getRegistryEntry()`），
+ * 并在查表之前先把 `__proto__` / `constructor` / `prototype` 直接拒绝。
  */
 export const ANIMATION_REGISTRY: Record<string, EffectMapping> = Object.create(null);
 
@@ -1397,6 +1481,16 @@ for (const entry of REGISTRY_SEED) {
   }
   if (!entry.defaultFill) {
     entry.defaultFill = 'hold';
+  }
+  // D-23 的默认时长：animate.css 家族 1000 ms，fx* 700 ms，fxAppear 单独 100 ms。
+  if (!entry.defaultDuration) {
+    entry.defaultDuration = entry.effect === 'fxAppear' ? 100 : entry.effect.indexOf('fx') === 0 ? 700 : 1000;
+  }
+  // D-20 的参数表是全局唯一来源：条目里按需补写最少数量的键，其余（含方向参数）
+  // 一律从这张表补齐，避免每行手抄一遍范围与默认值。
+  const d20Rules = D20_PARAMS_RULES[entry.effect];
+  if (d20Rules) {
+    entry.paramsRules = Object.assign({}, d20Rules, entry.paramsRules);
   }
   ANIMATION_REGISTRY[entry.effect] = entry;
 }
@@ -1412,6 +1506,193 @@ const TEMPLATE_TABLES: Record<string, Record<string, AnimationTemplate>> = {
 /** 会被显式拒绝的效果名：它们能顺着原型链伪装成注册表里的条目。 */
 const FORBIDDEN_EFFECT_NAMES = ['__proto__', 'constructor', 'prototype'];
 
+/** 合法的方向取值。 */
+const VALID_DIRECTIONS: AnimationDirection[] = [
+  'up',
+  'down',
+  'left',
+  'right',
+  'topLeft',
+  'topRight',
+  'bottomLeft',
+  'bottomRight',
+];
+
+/**
+ * 方向参数的键（写法 B）。
+ *
+ * 这些键只承载方向，不承载幅度；出现它们就说明调用方在走「参数表达方向」的
+ * 编码，不能再同时给 `direction` key（文档 §5.2：两种写法只能选一种）。
+ */
+const DIRECTION_PARAM_KEYS = [
+  '--ppt-wipe-top',
+  '--ppt-wipe-right',
+  '--ppt-wipe-bottom',
+  '--ppt-wipe-left',
+  '--ppt-peek-x',
+  '--ppt-peek-y',
+  '--ppt-peek-top',
+  '--ppt-peek-right',
+  '--ppt-peek-bottom',
+  '--ppt-peek-left',
+  '--ppt-reveal-pos',
+  '--ppt-strip-angle',
+  '--ppt-motion-x',
+  '--ppt-motion-y',
+];
+
+/**
+ * 只接受参数编码、不接受方向 key 的效果（文档 §5.2 写法 B 的强制项）。
+ *
+ * `fxWipeIn` / `fxWipeOut` 的方向只能靠四个 `--ppt-wipe-*` 变量表达；
+ * 传 `direction` key 会被拒绝并提示改用参数。
+ */
+const DIRECTION_KEY_FORBIDDEN = ['fxWipeIn', 'fxWipeOut'];
+
+/** 一条方向落地：要么落到另一个效果名（写法 A），要么落到一组参数（写法 B）。 */
+interface DirectionLanding {
+  effect?: string;
+  params?: Record<string, string>;
+}
+
+/** 文档 §5.3 的方向落地表（逐条转录，D-10 / D-18）。 */
+const DIRECTION_LANDINGS: Record<string, Partial<Record<AnimationDirection, DirectionLanding>>> = {
+  // 写法 A：方向 key ⇒ 另一个效果名。方向取值是「元素移动方向」，
+  // 入场名带的是「来源侧」，所以向右入场对应 fadeInLeft（文档 §9.2/§9.3）。
+  fadeIn: keyLandings({ right: 'fadeInLeft', left: 'fadeInRight', up: 'fadeInUp', down: 'fadeInDown' }),
+  fadeOut: keyLandings({ right: 'fadeOutRight', left: 'fadeOutLeft', up: 'fadeOutUp', down: 'fadeOutDown' }),
+  zoomIn: keyLandings({ right: 'zoomInLeft', left: 'zoomInRight', up: 'zoomInUp', down: 'zoomInDown' }),
+  zoomOut: keyLandings({ right: 'zoomOutRight', left: 'zoomOutLeft', up: 'zoomOutUp', down: 'zoomOutDown' }),
+  bounceIn: keyLandings({ right: 'bounceInLeft', left: 'bounceInRight', up: 'bounceInUp', down: 'bounceInDown' }),
+  bounceOut: keyLandings({ right: 'bounceOutRight', left: 'bounceOutLeft', up: 'bounceOutUp', down: 'bounceOutDown' }),
+  rotateIn: keyLandings({
+    bottomLeft: 'rotateInDownLeft',
+    bottomRight: 'rotateInDownRight',
+    topLeft: 'rotateInUpLeft',
+    topRight: 'rotateInUpRight',
+  }),
+  rotateOut: keyLandings({
+    bottomLeft: 'rotateOutDownLeft',
+    bottomRight: 'rotateOutDownRight',
+    topLeft: 'rotateOutUpLeft',
+    topRight: 'rotateOutUpRight',
+  }),
+
+  // 写法 B：方向 ⇒ 一组参数。参数键必须落在 D-20 的清单里。
+  fxWipeIn: {
+    right: { params: wipeParams('right') },
+    left: { params: wipeParams('left') },
+    up: { params: wipeParams('up') },
+    down: { params: wipeParams('down') },
+  },
+  fxWipeOut: {
+    right: { params: wipeParams('right') },
+    left: { params: wipeParams('left') },
+    up: { params: wipeParams('up') },
+    down: { params: wipeParams('down') },
+  },
+  fxPeek: {
+    right: { params: peekParams('right') },
+    left: { params: peekParams('left') },
+    up: { params: peekParams('up') },
+    down: { params: peekParams('down') },
+  },
+  fxBlindsH: {
+    down: { params: { '--ppt-reveal-pos': '0% 0%' } },
+    up: { params: { '--ppt-reveal-pos': '0% 100%' } },
+  },
+  fxBlindsV: {
+    right: { params: { '--ppt-reveal-pos': '0% 0%' } },
+    left: { params: { '--ppt-reveal-pos': '100% 0%' } },
+  },
+  fxRandomBarsH: {
+    down: { params: { '--ppt-reveal-pos': '0% 0%' } },
+    up: { params: { '--ppt-reveal-pos': '0% 100%' } },
+  },
+  fxRandomBarsV: {
+    right: { params: { '--ppt-reveal-pos': '0% 0%' } },
+    left: { params: { '--ppt-reveal-pos': '100% 0%' } },
+  },
+  fxCheckerboardAcross: {
+    right: { params: { '--ppt-reveal-pos': '0% 0%' } },
+    left: { params: { '--ppt-reveal-pos': '100% 0%' } },
+  },
+  fxCheckerboardDown: {
+    down: { params: { '--ppt-reveal-pos': '0% 0%' } },
+    up: { params: { '--ppt-reveal-pos': '0% 100%' } },
+  },
+  fxStrips: {
+    bottomLeft: { params: { '--ppt-strip-angle': '135deg' } },
+    bottomRight: { params: { '--ppt-strip-angle': '45deg' } },
+    topLeft: { params: { '--ppt-strip-angle': '225deg' } },
+    topRight: { params: { '--ppt-strip-angle': '315deg' } },
+  },
+  fxMotionPathLine: {
+    right: { params: { '--ppt-motion-x': 'var(--ppt-motion-distance)', '--ppt-motion-y': '0px' } },
+    left: { params: { '--ppt-motion-x': 'calc(var(--ppt-motion-distance) * -1)', '--ppt-motion-y': '0px' } },
+    down: { params: { '--ppt-motion-x': '0px', '--ppt-motion-y': 'var(--ppt-motion-distance-y)' } },
+    up: { params: { '--ppt-motion-x': '0px', '--ppt-motion-y': 'calc(var(--ppt-motion-distance-y) * -1)' } },
+  },
+};
+
+/** 把「方向 ⇒ 效果名」的简写展开成落地表条目。 */
+function keyLandings(
+  mapping: Partial<Record<AnimationDirection, string>>
+): Partial<Record<AnimationDirection, DirectionLanding>> {
+  const landings: Partial<Record<AnimationDirection, DirectionLanding>> = {};
+  for (const direction of Object.keys(mapping) as AnimationDirection[]) {
+    const target = mapping[direction];
+    if (target) {
+      landings[direction] = { effect: target };
+    }
+  }
+  return landings;
+}
+
+/** 擦除方向 ⇒ 四条 `--ppt-wipe-*` 参数（文档 §5.3）。 */
+function wipeParams(direction: AnimationDirection): Record<string, string> {
+  const params: Record<string, string> = {
+    '--ppt-wipe-top': '0%',
+    '--ppt-wipe-right': '0%',
+    '--ppt-wipe-bottom': '0%',
+    '--ppt-wipe-left': '0%',
+  };
+  if (direction === 'right') params['--ppt-wipe-left'] = '100%';
+  if (direction === 'left') params['--ppt-wipe-right'] = '100%';
+  if (direction === 'up') params['--ppt-wipe-bottom'] = '100%';
+  if (direction === 'down') params['--ppt-wipe-top'] = '100%';
+  return params;
+}
+
+/** 切入方向 ⇒ 六个 `--ppt-peek-*` 参数（文档 §5.3）。 */
+function peekParams(direction: AnimationDirection): Record<string, string> {
+  const params: Record<string, string> = {
+    '--ppt-peek-x': '0%',
+    '--ppt-peek-y': '0%',
+    '--ppt-peek-top': '0%',
+    '--ppt-peek-right': '0%',
+    '--ppt-peek-bottom': '0%',
+    '--ppt-peek-left': '0%',
+  };
+  if (direction === 'right') {
+    params['--ppt-peek-x'] = 'var(--ppt-peek)';
+    params['--ppt-peek-left'] = '100%';
+  }
+  if (direction === 'left') {
+    params['--ppt-peek-x'] = 'calc(var(--ppt-peek) * -1)';
+    params['--ppt-peek-right'] = '100%';
+  }
+  if (direction === 'up') {
+    params['--ppt-peek-y'] = 'calc(var(--ppt-peek) * -1)';
+    params['--ppt-peek-top'] = '100%';
+  }
+  if (direction === 'down') {
+    params['--ppt-peek-y'] = 'var(--ppt-peek)';
+    params['--ppt-peek-bottom'] = '100%';
+  }
+  return params;
+}
+
 /**
  * 列出全部模板的 presetKey。
  *
@@ -1425,6 +1706,170 @@ function listPresetKeys(): string[] {
     }
   }
   return keys.sort();
+}
+
+/** 统一错误前缀：`ERROR: <api>() error: <原因>`（D-15）。 */
+function resolverError(api: string, reason: string): Error {
+  return new Error(`ERROR: ${api}() error: ${reason}`);
+}
+
+/** 把调用方给的取值转义后再放进错误信息，避免回显被当成结构化内容。 */
+function escapeForMessage(value: unknown): string {
+  return escapeTemplateValue(typeof value === 'string' ? value : String(value));
+}
+
+/** 未知效果名的错误：必须点名被拒的名字，并列出全部可用效果名（不截断）。 */
+function unknownEffectError(effect: unknown): Error {
+  const shown = escapeForMessage(effect);
+  const available = listEffects();
+  if (typeof effect === 'string' && FORBIDDEN_EFFECT_NAMES.indexOf(effect) !== -1) {
+    return resolverError(
+      'resolveEffect',
+      `拒绝保留属性名 "${shown}"：它会顺着原型链伪装成注册表条目（原型防御）。` +
+        `可用效果名（共 ${available.length} 个）：${available.join('、')}`
+    );
+  }
+  return resolverError(
+    'resolveEffect',
+    `未知效果名 "${shown}"（效果名大小写敏感，见文档 §8 第①项）。` +
+      `可用效果名（共 ${available.length} 个）：${available.join('、')}`
+  );
+}
+
+/** 方向取值合法性。 */
+function assertDirection(effect: string, direction: string): AnimationDirection {
+  if (VALID_DIRECTIONS.indexOf(direction as AnimationDirection) === -1) {
+    throw resolverError(
+      'resolveEffect',
+      `效果 "${escapeForMessage(effect)}" 的 direction="${escapeForMessage(direction)}" 不合法。` +
+        `可用方向：${VALID_DIRECTIONS.join('、')}`
+    );
+  }
+  return direction as AnimationDirection;
+}
+
+/** 两种方向编码同时出现时的错误（文档 §5.2 / §8 第⑧项）。 */
+function directionConflictError(effect: string, direction: string, keys: string[]): Error {
+  return resolverError(
+    'resolveEffect',
+    `效果 "${escapeForMessage(effect)}" 的方向被写了两种：direction="${escapeForMessage(direction)}" ` +
+      `与参数 ${keys.map((key) => `"${escapeForMessage(key)}"`).join('、')}。` +
+      `方向只写一种：要么写方向 key（写法 A），要么写方向参数（写法 B），不要两种都写（文档 §5.2，§8 第⑧项）。`
+  );
+}
+
+/** 只收参数编码的效果被传了方向 key 时的错误。 */
+function directionKeyForbiddenError(effect: string, direction: string): Error {
+  return resolverError(
+    'resolveEffect',
+    `效果 "${escapeForMessage(effect)}" 的方向只能用参数表达（文档 §5.2 写法 B 的 ` +
+      `--ppt-wipe-* 变量），不能传 direction="${escapeForMessage(direction)}"。` +
+      `方向只写一种（文档 §8 第⑧项）。`
+  );
+}
+
+/** 参数取值的形状白名单（数据源 D：裸数字 / px / % / deg / var() / calc() / 两段坐标）。 */
+const PARAM_VALUE_PATTERNS: RegExp[] = [
+  /^-?\d+(\.\d+)?(px|%|deg)?$/,
+  /^var\(--ppt-[a-z0-9-]+\)$/,
+  /^calc\(var\(--ppt-[a-z0-9-]+\) \* -1\)$/,
+  /^-?\d+(\.\d+)?(px|%|deg) -?\d+(\.\d+)?(px|%|deg)$/,
+];
+
+/** 查看某个参数键是不是方向参数（写法 B）。 */
+function isDirectionParamKey(key: string): boolean {
+  return DIRECTION_PARAM_KEYS.indexOf(key) !== -1;
+}
+
+/**
+ * 校验并转义参数。
+ *
+ * 规矩来自文档 §6 与 §8 第⑧项：
+ *   - 键必须在该效果的 `paramsRules` 里（D-20 的清单），未知名直接报错，不忽略；
+ *   - 值必须是字符串；
+ *   - 值要落在形状白名单里，且不能带 `<` `>` `"` `'` 等会破坏 XML 的字符；
+ *   - 声明了 min/max 的参数必须是有限数值并落在区间内。
+ *
+ * @param {string} effect 效果名（仅用于报错）
+ * @param {EffectMapping} entry 映射条目
+ * @param {Record<string, string>} params 调用方给的参数
+ * @returns {Record<string, string>} 转义后的参数
+ * @throws {Error} 键、值或范围不合法
+ */
+function validateParams(
+  effect: string,
+  entry: EffectMapping,
+  params: Record<string, string>
+): Record<string, string> {
+  const rules = entry.paramsRules || {};
+  const known = Object.keys(rules).sort();
+  const escaped: Record<string, string> = {};
+
+  for (const key of Object.keys(params)) {
+    if (!Object.prototype.hasOwnProperty.call(rules, key)) {
+      throw resolverError(
+        'resolveEffect',
+        `效果 "${escapeForMessage(effect)}" 不接受参数 "${escapeForMessage(key)}"。` +
+          `该效果支持的参数（文档 §6 / D-20）：${known.length ? known.join('、') : '（无）'}。` +
+          `方向只写一种：方向要么写 key，要么写参数，不要两种都写（文档 §5.2，§8 第⑧项）。`
+      );
+    }
+
+    const raw = params[key];
+    if (typeof raw !== 'string') {
+      throw resolverError(
+        'resolveEffect',
+        `参数 "${escapeForMessage(key)}" 的值必须是字符串，收到 ${typeof raw}（文档 §8：params 的值一律用字符串）。`
+      );
+    }
+    if (/[<>"'\r\n]/.test(raw)) {
+      throw resolverError(
+        'resolveEffect',
+        `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 含非法字符（< > " ' 或换行）。`
+      );
+    }
+    if (!PARAM_VALUE_PATTERNS.some((pattern) => pattern.test(raw))) {
+      throw resolverError(
+        'resolveEffect',
+        `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 形状不合法：` +
+          `只接受裸数字、px、%、deg、var(--ppt-*)、calc(var(--ppt-*) * -1) 或两段坐标（如 "0% 0%"）。`
+      );
+    }
+
+    const rule = rules[key];
+    if (typeof rule.min === 'number' || typeof rule.max === 'number') {
+      const numeric = /^(-?\d+(?:\.\d+)?)(px|%|deg)?$/.exec(raw);
+      if (!numeric) {
+        throw resolverError(
+          'resolveEffect',
+          `参数 "${escapeForMessage(key)}" 需要数值，收到 "${escapeForMessage(raw)}"。`
+        );
+      }
+      const value = Number(numeric[1]);
+      if (!Number.isFinite(value)) {
+        throw resolverError(
+          'resolveEffect',
+          `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 不是有限数值。`
+        );
+      }
+      if (typeof rule.min === 'number' && value < rule.min) {
+        throw resolverError(
+          'resolveEffect',
+          `参数 "${escapeForMessage(key)}" 的值 ${value} 小于下限 ${rule.min}（文档 §6）。`
+        );
+      }
+      if (typeof rule.max === 'number' && value > rule.max) {
+        throw resolverError(
+          'resolveEffect',
+          `参数 "${escapeForMessage(key)}" 的值 ${value} 大于上限 ${rule.max}（文档 §6）。`
+        );
+      }
+    }
+
+    escaped[key] = escapeTemplateValue(raw);
+  }
+
+  return escaped;
 }
 
 /**
@@ -1468,65 +1913,146 @@ export function listEffects(type?: 'in' | 'out' | 'attention' | 'path'): string[
  * @throws {Error} 找不到时抛错，错误信息里列出全部可用 presetKey
  */
 export function getTemplateByPresetKey(presetKey: string): string {
-  for (const className of Object.keys(TEMPLATE_TABLES)) {
-    const table = TEMPLATE_TABLES[className];
-    if (Object.prototype.hasOwnProperty.call(table, presetKey)) {
-      return table[presetKey].xml;
+  if (typeof presetKey === 'string') {
+    for (const className of Object.keys(TEMPLATE_TABLES)) {
+      const table = TEMPLATE_TABLES[className];
+      if (Object.prototype.hasOwnProperty.call(table, presetKey)) {
+        return table[presetKey].xml;
+      }
     }
   }
-  throw new Error(
-    `Unknown presetKey "${presetKey}". Available preset keys: ${listPresetKeys().join(', ')}`
+  const available = listPresetKeys();
+  throw resolverError(
+    'getTemplateByPresetKey',
+    `未知 presetKey "${escapeForMessage(presetKey)}"。可用 presetKey（共 ${available.length} 个）：${available.join('、')}`
   );
 }
 
 /**
  * 把效果名解析成模板。
  *
+ * D-21 的阶段边界：这一层只接触 `effect` / `type` / `direction` / `params` 四个输入，
+ * 因此只承担文档 §8 中与这四个输入相关的条目 ——
+ *
+ *   - ① 效果名在目录里且大小写敏感；
+ *   - ② `type` 必须与效果族一致；
+ *   - ⑦ 参数键来自 §6、值一律字符串（本实现把它并入 ⑧ 一起校验）；
+ *   - ⑧ 方向只写一种（key 或参数，不能两种都写）。
+ *
+ * ③ elId 存在 / ④ id 在页内唯一 / ⑤ duration ≥ 1 / ⑥ delay ≥ 0 /
+ * ⑦ 的 trigger、easing、fill 合法 —— 这些字段在 Phase 2 的 API 面上根本不存在，
+ * 由 Phase 3（拼装与编号）和 Phase 4（`slide.addAnimation`）负责，本层不假装覆盖。
+ *
  * @param {string} effect 效果名
  * @param {ResolveOptions} [opts] 选项
  * @returns {ResolveResult} 解析结果
- * @throws {Error} 效果名不存在时抛错，错误信息里给出全部可用效果名
+ * @throws {Error} 效果名不存在、type 不匹配、方向写错或参数不合法时抛错
  */
 export function resolveEffect(effect: string, opts: ResolveOptions = {}): ResolveResult {
   const entry = getRegistryEntry(effect);
   if (!entry) {
-    throw new Error(
-      `Unknown animation effect "${effect}". Available effects: ${listEffects().join(', ')}`
-    );
+    throw unknownEffectError(effect);
   }
-
-  const warnings: string[] = [];
 
   if (opts.type && opts.type !== entry.type) {
-    warnings.push(
-      `Effect "${effect}" is registered as "${entry.type}" but "${opts.type}" was requested.`
+    throw resolverError(
+      'resolveEffect',
+      `效果 "${escapeForMessage(effect)}" 属于 "${entry.type}"，却被请求为 "${opts.type}"。` +
+        `type 必须与效果族一致（文档 §8 第②项；可用 type：in、out、attention、path）。`
     );
   }
-  if (entry.degrade) {
-    warnings.push(entry.degrade);
-  }
 
-  const params = opts.params || {};
-  if (entry.paramsRules) {
-    for (const name of Object.keys(params)) {
-      if (!Object.prototype.hasOwnProperty.call(entry.paramsRules, name)) {
-        warnings.push(`Unknown parameter "${name}" for effect "${effect}".`);
+  const requested: Record<string, string> = opts.params || {};
+  const requestedKeys = Object.keys(requested);
+  const requestedDirectionKeys = requestedKeys.filter(isDirectionParamKey);
+  const directionKey = opts.direction;
+
+  let activeEntry = entry;
+  let directionParams: Record<string, string> = {};
+
+  if (directionKey !== undefined) {
+    const direction = assertDirection(effect, directionKey);
+    if (entry.directionEncoding === 'none') {
+      throw resolverError(
+        'resolveEffect',
+        `效果 "${escapeForMessage(effect)}" 没有方向参数（文档 §4.3：该效果的「方向」一栏为 —），` +
+          `不接受 direction="${escapeForMessage(directionKey)}"。`
+      );
+    }
+    if (DIRECTION_KEY_FORBIDDEN.indexOf(effect) !== -1) {
+      throw directionKeyForbiddenError(effect, directionKey);
+    }
+    if (requestedDirectionKeys.length > 0) {
+      throw directionConflictError(effect, directionKey, requestedDirectionKeys);
+    }
+    const landing = DIRECTION_LANDINGS[effect] && DIRECTION_LANDINGS[effect][direction];
+    if (!landing) {
+      const supported = DIRECTION_LANDINGS[effect]
+        ? Object.keys(DIRECTION_LANDINGS[effect]).join('、')
+        : '（无）';
+      throw resolverError(
+        'resolveEffect',
+        `效果 "${escapeForMessage(effect)}" 未声明方向 "${escapeForMessage(directionKey)}" 的落地（文档 §5.3）。` +
+          `支持的方向：${supported}`
+      );
+    }
+    if (landing.effect) {
+      const target = getRegistryEntry(landing.effect);
+      if (!target) {
+        throw resolverError(
+          'resolveEffect',
+          `方向落地目标 "${escapeForMessage(landing.effect)}" 不在注册表里（文档 §5.3 的表格与目录不一致）。`
+        );
       }
+      activeEntry = target;
+    }
+    if (landing.params) {
+      directionParams = Object.assign({}, landing.params);
+    }
+  } else if (requestedDirectionKeys.length > 0) {
+    // 写法 B：方向交给参数。只有参数编码的效果能这么写；方向 key 效果上来就是冲突。
+    if (entry.directionEncoding === 'key') {
+      throw resolverError(
+        'resolveEffect',
+        `效果 "${escapeForMessage(effect)}" 的方向用 key 表达（写法 A），不能再给方向参数 ` +
+          `${requestedDirectionKeys.map((key) => `"${escapeForMessage(key)}"`).join('、')}。` +
+          `方向只写一种：要么写方向 key，要么写方向参数，不要两种都写（文档 §5.2，§8 第⑧项）。`
+      );
     }
   }
 
+  const warnings: string[] = [];
+  const mergedParams: Record<string, string> = Object.assign({}, directionParams);
+  const validated = validateParams(effect, entry, requested);
+  Object.assign(mergedParams, validated);
+
+  if (activeEntry.match !== 'exact' || activeEntry.degraded) {
+    const reason =
+      activeEntry.degrade ||
+      `效果 "${activeEntry.effect}" 是近似映射（match=${activeEntry.match}）：` +
+        `${activeEntry.note || '没有更贴近的模板'}。降级必须提示，不能静默（D-11）。`;
+    warnings.push(reason);
+  }
+
   const result: ResolveResult = {
-    presetKeys: entry.presetKeys.slice(),
-    templates: entry.presetKeys.map((presetKey) => getTemplateByPresetKey(presetKey)),
+    presetKeys: activeEntry.presetKeys.slice(),
+    templates: activeEntry.presetKeys.map((presetKey) => getTemplateByPresetKey(presetKey)),
     warnings,
   };
 
-  const direction = entry.direction || opts.direction;
-  if (direction) {
-    result.direction = direction;
+  if (directionKey !== undefined) {
+    result.direction = directionKey;
   }
-  if (entry.degraded) {
+  if (Object.keys(mergedParams).length > 0) {
+    result.params = mergedParams;
+  }
+  if (activeEntry.match !== 'exact' || activeEntry.degraded) {
     result.degraded = true;
+    result.degrade = activeEntry.degrade || warnings[warnings.length - 1];
+  }
+  if (entry.effect !== activeEntry.effect) {
+    // 方向落地到另一个效果名：把来源记下来，Phase 3 排查时能对上文档 §5.3。
+    result.direction = directionKey;
   }
 
   return result;
