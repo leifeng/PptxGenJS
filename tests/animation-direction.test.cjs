@@ -1,0 +1,277 @@
+/**
+ * 计划 02-04 / Task 3 —— 方向编码断言（逐条钉文档 §5.2 / §5.3）。
+ *
+ * 这一层只回答一件事：**方向到底怎么写**。文档给了两种写法 ——
+ *
+ *   - 写法 A：传方向 key（`direction: 'right'`），由注册表落到某个具体效果名；
+ *   - 写法 B：传方向参数（例如 `--ppt-strip-angle: '135deg'`），方向体现在参数里。
+ *
+ * 两种写法互斥（§5.2：「两种写法只能选一种，不要既写方向 key 又写方向变量」，
+ * §8 第⑧项）。本文件把这条规则、以及 §5.3 的落地表逐条对照。
+ *
+ * 注意力家族（§4.3）的「方向」一栏是 —，本项目采取的策略是**显式拒绝**：
+ * 给它 `direction` 会抛错，而不是悄悄忽略 —— 静默忽略会让调用方以为方向生效了。
+ *
+ * Run with: `node tests/animation-direction.test.cjs`
+ */
+const path = require('path');
+const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs'));
+
+const registry = loadTsModule('src/animations/registry.ts');
+
+let failures = 0;
+let checks = 0;
+function check(label, actual, expected) {
+  checks++;
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: got ${JSON.stringify(actual)} expected ${JSON.stringify(expected)}`);
+}
+function checkTrue(label, condition, detail) {
+  checks++;
+  if (!condition) failures++;
+  console.log(`${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? `: ${detail}` : ''}`);
+}
+/** 断言某个调用一定抛错，并且错误信息里带上这些关键词。 */
+function expectThrow(label, run, needles) {
+  checks++;
+  let error = null;
+  try {
+    run();
+  } catch (caught) {
+    error = caught;
+  }
+  if (!error) {
+    failures++;
+    console.log(`FAIL  ${label}: 期望抛错，但没有抛`);
+    return;
+  }
+  const missing = needles.filter((needle) => error.message.indexOf(needle) === -1);
+  if (missing.length > 0) {
+    failures++;
+    console.log(`FAIL  ${label}: 错误信息缺少 ${JSON.stringify(missing)}；实际：${error.message.slice(0, 200)}`);
+    return;
+  }
+  console.log(`PASS  ${label}: ${error.message.slice(0, 96)}…`);
+}
+
+// ── 1. 两种写法互斥（§5.2 / §8 第⑧项）────────────────────────────────
+expectThrow(
+  'fadeInLeft 是方向 key 效果，给方向参数必须抛错',
+  () => registry.resolveEffect('fadeInLeft', { params: { '--ppt-wipe-left': '100%' } }),
+  ['方向', '§5.2', '--ppt-wipe-left']
+);
+expectThrow(
+  'fxWipeIn 只收参数编码，给 direction key 必须抛错',
+  () => registry.resolveEffect('fxWipeIn', { direction: 'right' }),
+  ['方向', '§5.2']
+);
+expectThrow(
+  'fxBlindsH 同时给 direction 与方向参数必须抛错',
+  () => registry.resolveEffect('fxBlindsH', { direction: 'down', params: { '--ppt-reveal-pos': '0% 0%' } }),
+  ['方向', '--ppt-reveal-pos']
+);
+expectThrow(
+  '不存在的方向取值必须抛错',
+  () => registry.resolveEffect('fadeIn', { direction: 'diagonal' }),
+  ['不合法', '可用方向']
+);
+
+// ── 2. §5.3 写法 A：方向 key ⇒ 具体效果名 ──────────────────────────
+const KEY_LANDINGS = [
+  ['fadeIn', 'right', 'fadeInLeft'],
+  ['fadeIn', 'left', 'fadeInRight'],
+  ['fadeIn', 'up', 'fadeInUp'],
+  ['fadeIn', 'down', 'fadeInDown'],
+  ['fadeOut', 'left', 'fadeOutLeft'],
+  ['fadeOut', 'right', 'fadeOutRight'],
+  ['zoomIn', 'right', 'zoomInLeft'],
+  ['zoomIn', 'up', 'zoomInUp'],
+  ['zoomOut', 'down', 'zoomOutDown'],
+  ['bounceIn', 'up', 'bounceInUp'],
+  ['bounceOut', 'left', 'bounceOutLeft'],
+  ['rotateIn', 'bottomLeft', 'rotateInDownLeft'],
+  ['rotateIn', 'bottomRight', 'rotateInDownRight'],
+  ['rotateIn', 'topLeft', 'rotateInUpLeft'],
+  ['rotateIn', 'topRight', 'rotateInUpRight'],
+  ['rotateOut', 'bottomLeft', 'rotateOutDownLeft'],
+  ['rotateOut', 'topRight', 'rotateOutUpRight'],
+];
+
+for (const [base, direction, target] of KEY_LANDINGS) {
+  const resolved = registry.resolveEffect(base, { direction });
+  check(
+    `${base} + direction="${direction}" 落到 ${target}`,
+    resolved.presetKeys,
+    registry.ANIMATION_REGISTRY[target].presetKeys
+  );
+  check(`${base} + direction="${direction}" 回显方向`, resolved.direction, direction);
+}
+
+// ── 3. §5.3 写法 B：方向 ⇒ 参数 ────────────────────────────────────
+check(
+  'fxBlindsH + down ⇒ --ppt-reveal-pos "0% 0%"',
+  registry.resolveEffect('fxBlindsH', { direction: 'down' }).params,
+  { '--ppt-reveal-pos': '0% 0%' }
+);
+check(
+  'fxBlindsH + up ⇒ --ppt-reveal-pos "0% 100%"',
+  registry.resolveEffect('fxBlindsH', { direction: 'up' }).params,
+  { '--ppt-reveal-pos': '0% 100%' }
+);
+check(
+  'fxBlindsV + right ⇒ --ppt-reveal-pos "0% 0%"',
+  registry.resolveEffect('fxBlindsV', { direction: 'right' }).params,
+  { '--ppt-reveal-pos': '0% 0%' }
+);
+check(
+  'fxBlindsV + left ⇒ --ppt-reveal-pos "100% 0%"',
+  registry.resolveEffect('fxBlindsV', { direction: 'left' }).params,
+  { '--ppt-reveal-pos': '100% 0%' }
+);
+check(
+  'fxCheckerboardAcross + left ⇒ --ppt-reveal-pos "100% 0%"',
+  registry.resolveEffect('fxCheckerboardAcross', { direction: 'left' }).params,
+  { '--ppt-reveal-pos': '100% 0%' }
+);
+check(
+  'fxCheckerboardDown + up ⇒ --ppt-reveal-pos "0% 100%"',
+  registry.resolveEffect('fxCheckerboardDown', { direction: 'up' }).params,
+  { '--ppt-reveal-pos': '0% 100%' }
+);
+
+// 阶梯的四个角：135 / 45 / 225 / 315（文档 §5.3）。
+const STRIP_ANGLES = [
+  ['bottomLeft', '135deg'],
+  ['bottomRight', '45deg'],
+  ['topLeft', '225deg'],
+  ['topRight', '315deg'],
+];
+for (const [direction, angle] of STRIP_ANGLES) {
+  check(
+    `fxStrips + ${direction} ⇒ --ppt-strip-angle "${angle}"`,
+    registry.resolveEffect('fxStrips', { direction }).params['--ppt-strip-angle'],
+    angle
+  );
+}
+
+// 动作路径：四个方向 ⇒ 位移轴与符号。
+const MOTION_LANDINGS = [
+  ['right', 'var(--ppt-motion-distance)', '0px'],
+  ['left', 'calc(var(--ppt-motion-distance) * -1)', '0px'],
+  ['down', '0px', 'var(--ppt-motion-distance-y)'],
+  ['up', '0px', 'calc(var(--ppt-motion-distance-y) * -1)'],
+];
+for (const [direction, motionX, motionY] of MOTION_LANDINGS) {
+  const params = registry.resolveEffect('fxMotionPathLine', { direction }).params;
+  check(`fxMotionPathLine + ${direction} ⇒ --ppt-motion-x`, params['--ppt-motion-x'], motionX);
+  check(`fxMotionPathLine + ${direction} ⇒ --ppt-motion-y`, params['--ppt-motion-y'], motionY);
+}
+
+// 切入：四个方向 ⇒ 六个 peek 变量的组合。
+const PEEK_LANDINGS = [
+  ['right', ['var(--ppt-peek)', '0%', '0%', '0%', '0%', '100%']],
+  ['left', ['calc(var(--ppt-peek) * -1)', '0%', '0%', '100%', '0%', '0%']],
+  ['up', ['0%', 'calc(var(--ppt-peek) * -1)', '100%', '0%', '0%', '0%']],
+  ['down', ['0%', 'var(--ppt-peek)', '0%', '0%', '100%', '0%']],
+];
+const PEEK_KEYS = [
+  '--ppt-peek-x',
+  '--ppt-peek-y',
+  '--ppt-peek-top',
+  '--ppt-peek-right',
+  '--ppt-peek-bottom',
+  '--ppt-peek-left',
+];
+for (const [direction, expected] of PEEK_LANDINGS) {
+  const params = registry.resolveEffect('fxPeek', { direction }).params;
+  check(`fxPeek + ${direction} ⇒ 六个 peek 变量`, PEEK_KEYS.map((key) => params[key]), expected);
+}
+
+// 擦除的方向只能用参数（写法 B 的强制项）。
+const WIPE_LANDINGS = [
+  ['right', { '--ppt-wipe-top': '0%', '--ppt-wipe-right': '0%', '--ppt-wipe-bottom': '0%', '--ppt-wipe-left': '100%' }],
+  ['left', { '--ppt-wipe-top': '0%', '--ppt-wipe-right': '100%', '--ppt-wipe-bottom': '0%', '--ppt-wipe-left': '0%' }],
+  ['up', { '--ppt-wipe-top': '0%', '--ppt-wipe-right': '0%', '--ppt-wipe-bottom': '100%', '--ppt-wipe-left': '0%' }],
+  ['down', { '--ppt-wipe-top': '100%', '--ppt-wipe-right': '0%', '--ppt-wipe-bottom': '0%', '--ppt-wipe-left': '0%' }],
+];
+for (const [direction, expected] of WIPE_LANDINGS) {
+  check(
+    `fxWipeIn 用参数表达 ${direction} 方向`,
+    registry.resolveEffect('fxWipeIn', { params: expected }).params,
+    expected
+  );
+}
+
+// ── 4. 注意力家族没有方向（§4.3），本项目显式拒绝 ──────────────────
+const ATTENTION_EFFECTS = registry.listEffects('attention');
+check('注意力家族共 12 条', ATTENTION_EFFECTS.length, 12);
+for (const effect of ATTENTION_EFFECTS) {
+  expectThrow(
+    `${effect} 没有方向，传 direction 必须抛错`,
+    () => registry.resolveEffect(effect, { direction: 'up' }),
+    ['没有方向', '§4.3']
+  );
+}
+
+// ── 5. 参数编码的效果，其支持变量必须与文档 §6.2 一致 ───────────────
+const EXPECTED_PARAMS_KEYS = {
+  fxWipeIn: ['--ppt-wipe-top', '--ppt-wipe-right', '--ppt-wipe-bottom', '--ppt-wipe-left'],
+  fxWipeOut: ['--ppt-wipe-top', '--ppt-wipe-right', '--ppt-wipe-bottom', '--ppt-wipe-left'],
+  fxPeek: [
+    '--ppt-peek',
+    '--ppt-peek-x',
+    '--ppt-peek-y',
+    '--ppt-peek-top',
+    '--ppt-peek-right',
+    '--ppt-peek-bottom',
+    '--ppt-peek-left',
+  ],
+  fxBlindsH: ['--ppt-slat', '--ppt-reveal-pos'],
+  fxBlindsV: ['--ppt-slat', '--ppt-reveal-pos'],
+  fxRandomBarsH: ['--ppt-bar-1', '--ppt-bar-2', '--ppt-bar-3', '--ppt-reveal-pos'],
+  fxRandomBarsV: ['--ppt-bar-1', '--ppt-bar-2', '--ppt-bar-3', '--ppt-reveal-pos'],
+  fxCheckerboardAcross: ['--ppt-reveal-pos'],
+  fxCheckerboardDown: ['--ppt-reveal-pos'],
+  fxStrips: ['--ppt-strip', '--ppt-strip-angle'],
+  fxMotionPathLine: ['--ppt-motion-distance', '--ppt-motion-distance-y', '--ppt-motion-x', '--ppt-motion-y'],
+};
+
+const paramsEncoded = registry
+  .listEffects()
+  .filter((effect) => registry.ANIMATION_REGISTRY[effect].directionEncoding === 'params');
+check('方向用参数表达的效果清单', paramsEncoded.slice().sort(), Object.keys(EXPECTED_PARAMS_KEYS).sort());
+
+const DIRECTION_KEY_FORBIDDEN = ['fxWipeIn', 'fxWipeOut'];
+const ALL_DIRECTIONS = ['up', 'down', 'left', 'right', 'topLeft', 'topRight', 'bottomLeft', 'bottomRight'];
+
+for (const effect of paramsEncoded) {
+  const entry = registry.ANIMATION_REGISTRY[effect];
+  check(
+    `${effect} 的参数键与 §6.2 一致`,
+    Object.keys(entry.paramsRules || {}).sort(),
+    EXPECTED_PARAMS_KEYS[effect].slice().sort()
+  );
+
+  const supported = ALL_DIRECTIONS.filter((direction) => {
+    try {
+      registry.resolveEffect(effect, { direction });
+      return true;
+    } catch (error) {
+      return false;
+    }
+  });
+  if (DIRECTION_KEY_FORBIDDEN.indexOf(effect) !== -1) {
+    // 擦除家族的写法 B 是强制项：方向 key 全被拒绝，方向只能靠参数。
+    check(`${effect} 拒绝所有方向 key（写法 B 强制）`, supported, []);
+  } else {
+    checkTrue(
+      `${effect} 至少支持两个方向`,
+      supported.length >= 2,
+      `支持：${supported.join('、') || '（无）'}`
+    );
+  }
+}
+
+console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
+process.exit(failures === 0 ? 0 : 1);
