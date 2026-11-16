@@ -52,7 +52,24 @@
   3. 入库模板由生成脚本产出并通过产物断言 —— 公式引用带 `#` 前缀、命名空间前缀统一为 `p:`（无内联 `xmlns:p`）、`nodeType` 与 `spid` 已参数化、三层 par 骨架完整、标签闭合；库中不残留硬编码的 `spid` 或非 `p:` 前缀
   4. 每条退场模板都通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一）；未通过的已从同族入场模板派生，派生结果同样通过该校验
   5. 开发者用传入效果名（如 `fadeIn`、`zoomIn`、`fxWipeIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致；映射不到时抛错并列出可用名
-**Plans**: TBD
+**Plans**:
+**Wave 1**
+- [ ] 02-01-PLAN.md — 抽取与占位符化：从 `动画示例.xml` 拆出 81 条模板（`entr:24:0` 按空 `<p:attrName/>` 断言排除）、建立 `registry.ts` 与 D-15 查询面，tracer 验证 `resolveEffect('fadeIn')` 与 `getTemplateByPresetKey('entr:10:0')` 指向同一条模板
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — 由同族入场模板派生 42 条退场模板并通过 TPL-04 特征校验（46 个退场名覆盖）
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — 新写其余 45 条模板（入场方向变体 30 + fx 7 + 强调 7 + 路径 1）并把全库条数固定为 168
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-04-PLAN.md — 补全 117 条映射表、加固解析面（未知名 / 原型名 / 方向混用 / 参数越界）并补方向与参数专项测试
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-05-PLAN.md — 对外发布面：全库 168 条模板清单、纯 barrel、公开类型双写（含 `tests/animation-templates.test.cjs` 里的 dual-write grep 断言）、测试运行器与 npm 脚本（头注释写明 `npm test` 依赖 `npm run build`）
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-06-PLAN.md — 口径回写与验证契约收口：把 117 / 82 / 81 / 87 / 168 写回 CONTEXT / ROADMAP / REQUIREMENTS、校正 RESEARCH 的预设名数、收口 `02-VALIDATION.md`（任务号、Wave 0 勾选、签核）
 
 ### Phase 3: XML 拼接引擎与触发时序
 **Goal**: 开发者给出元素的自定义 ID 与一条（或一组）动画配置，库能返回一段结构合法、可直接写入 `<p:timing>` 的 XML 字符串。

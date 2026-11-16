@@ -1,12 +1,38 @@
 {
   "contract": "1.0.0",
   "flavor": "core",
-  "milestone": "v1.1",
-  "phases": [],
+  "milestone": "v1.1 — 库内动画支持",
+  "phases": [
+    {
+      "number": "1",
+      "name": "用户自定义 ID 支持",
+      "status": "complete"
+    },
+    {
+      "number": "2",
+      "name": "动画模板库与效果命名映射",
+      "status": "pending"
+    },
+    {
+      "number": "3",
+      "name": "XML 拼接引擎与触发时序",
+      "status": "pending"
+    },
+    {
+      "number": "4",
+      "name": "幻灯片动画 API、写盘注入与扩展参数",
+      "status": "pending"
+    },
+    {
+      "number": "5",
+      "name": "静态校验、PowerPoint 实测与回归测试",
+      "status": "pending"
+    }
+  ],
   "next": {
-    "command": "/gsd-discuss-phase",
-    "label": "Discuss the first phase",
-    "reason": "Project initialized — plan your first phase"
+    "command": "/gsd-progress --next",
+    "label": "Advance to the next step (plan phase 2)",
+    "reason": "Phase 1 of 4 — needs a plan"
   },
-  "updated_at": "2026-11-04T09:49:44.746Z"
+  "updated_at": "2026-11-16T06:47:16.916Z"
 }
