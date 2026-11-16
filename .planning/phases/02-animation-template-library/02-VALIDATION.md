@@ -124,7 +124,7 @@ Independent re-audit of the contract above against the **delivered** code at `HE
 
 **Gaps found: 0.** Every row above has a live command, a real file and a green measured status; `02-03`'s absent row is by design (see the note under the map — its substrate is asserted through TPL-02 / TPL-04 / TPL-05); the three Manual-Only rows are Phase-5 COM work scheduled by D-08/D-09/OQ-04, not Phase-2 debt. Nothing was unticked, no frontmatter field was reset.
 
-> **Auditor note (deviation, recorded).** `validate-phase` §5 spawns the `gsd-nyquist-auditor` subagent. This session runs at the delegation-depth ceiling (depth 1 = max 1, 0 levels remaining), so the subagent could not be spawned. The audit was therefore executed inline by the orchestrator following that role file's protocol: implementation files treated as **read-only**, evidence collected by read-only probes under `E:/tmp/gsd-verify-post-02/` (56 checks, 56 PASS / 0 FAIL), and no implementation file touched.
+> **Auditor note.** §3 found **0 gaps**, so the spec's own routing (`No gaps → skip to Step 6, set nyquist_compliant: true`) never reaches §5 「Spawn gsd-nyquist-auditor」 — no auditor subagent was spawned, correctly. The re-audit itself was performed inline by the orchestrator following that role file's protocol: implementation files treated as **read-only**, evidence collected by read-only probes under `E:/tmp/gsd-verify-post-02/` (56 checks, 56 PASS / 0 FAIL), and no implementation file touched. *(This session also sits at the delegation-depth ceiling — depth 1 = max 1, 0 levels remaining — so had a gap existed, the inline path above is the fallback that would have been recorded rather than a silent substitution.)*
 
 ## Validation Sign-Off
 

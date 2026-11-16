@@ -96,7 +96,7 @@ Status legend: `closed` = control present **and** verified in the delivered code
 **Deviations recorded (documented defaults taken because approval prompts are disabled in this session):**
 
 1. **§4 user gate** — the choice 「verify all / accept all / cancel」 defaulted to **verify all** (every mitigation checked against code) rather than 「accept all」, because accepting unverified mitigations would defeat the hook's purpose.
-2. **§5 auditor subagent** — `gsd-security-auditor` could not be spawned: this session is at the delegation-depth ceiling (depth 1 = max 1, 0 levels remaining). The audit was executed inline by the orchestrator following that role file's protocol (FORCE stance, no file writes by the auditor, disposition-by-disposition evidence, fail-closed on unknown severity). No threat was left unclassified as a result.
+2. **§5 auditor subagent** — not spawned, and correctly so: with `threats_open: 0`, `register_authored_at_plan_time: true` and `asvs_level: 1`, the 「do NOT skip」 branch of `secure-phase.md:90` (`… AND asvs_level >= 2`) does not apply, so §6 is reached directly. Every mitigation was nevertheless verified against the delivered code at L1, with the untrusted-input path (T-02-01 / T-02-10 / T-02-12 / T-02-13) traced at L2 placement depth. *(This session also sits at the delegation-depth ceiling — depth 1 = max 1, 0 levels remaining: had the L2/L3 auditor been required, it could not have been spawned and the inline path above is the fallback that would have been recorded, not a silent substitution.)*
 3. **§8 routing** — the phase is secured (`threats_open: 0`), so the routing banner is `GSD > PHASE 2 SECURED` with ▶ `/gsd-verify-work` (validate-phase has already been run for this phase by the preceding hook).
 
 ---
