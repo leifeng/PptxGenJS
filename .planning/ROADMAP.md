@@ -21,7 +21,7 @@
 **Milestone Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
 配置进、XML 出 —— 中间没有需要调用方自己拼 OOXML 的环节。
 
-- [ ] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 81 条占位符化模板（样本共 82 个容器，其中 `entr:24:0` 因那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），并为传入参数说明文档的 117 个效果名各建一条映射（效果名 ↔ presetKey ↔ 模板）
+- [x] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 81 条占位符化模板（样本共 82 个容器，其中 `entr:24:0` 因那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），并为传入参数说明文档的 117 个效果名各建一条映射（效果名 ↔ presetKey ↔ 模板） (completed 2026-11-16)
 - [ ] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `bldLst` 对应
 - [ ] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向 / 重复 / 倒放 / 加减速等扩展参数一并渲染
 - [ ] **Phase 5: 静态校验、PowerPoint 实测与回归测试** - 静态校验清单、真实 PowerPoint 打开并回读 `MainSequence` 计数、`npm test` 回归
