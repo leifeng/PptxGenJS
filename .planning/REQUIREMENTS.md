@@ -13,7 +13,7 @@
 - [x] **TPL-01**: 开发者能从 `动画示例.xml` 拆解出 82 条占位符化效果模板，按 presetClass 分文件落地到 `src/animations/`
 - [ ] **TPL-02**: 模板库覆盖传入参数说明文档的全部 117 个效果名（入场 58 / 退场 46 / 强调 12 / 路径 1）所需的模板：命中样本的 82 条直接引用，缺样本的由同族入场模板派生或新写（口径见 `02-CONTEXT.md` D-19）
 - [x] **TPL-03**: 入库模板由生成脚本产出并通过产物断言 —— 公式引用带 `#` 前缀、命名空间前缀统一 `p:`（无内联 `xmlns:p`）、`nodeType` 与 `spid` 参数化、三层 par 骨架完整、标签闭合
-- [ ] **TPL-04**: 退场模板（对应传入目录的 46 个退场效果）通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一），校验不通过则从同族入场模板派生，派生结果同样受该校验约束
+- [x] **TPL-04**: 退场模板（对应传入目录的 46 个退场效果）通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一），校验不通过则从同族入场模板派生，派生结果同样受该校验约束
 - [ ] **TPL-05**: 库提供传入参数说明文档的 117 个效果名 → presetKey 的映射表，同时接受 PowerPoint presetKey 直通（`entr:10:0`）
 - [ ] **TPL-06**: 映射表覆盖不到的效果名，生成时抛出明确错误并列出可用名（不降级、不静默跳过）
 
@@ -77,7 +77,7 @@
 | TPL-01 | Phase 2 | Complete |
 | TPL-02 | Phase 2 | Pending |
 | TPL-03 | Phase 2 | Complete |
-| TPL-04 | Phase 2 | Pending |
+| TPL-04 | Phase 2 | Complete |
 | TPL-05 | Phase 2 | Pending |
 | TPL-06 | Phase 3 | Pending |
 | GEN-01 | Phase 3 | Pending |

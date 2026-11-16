@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
 status: executing
-stopped_at: Completed 02-01-PLAN.md
-last_updated: "2026-11-16T07:41:59.373Z"
+stopped_at: Completed 02-02-PLAN.md
+last_updated: "2026-11-16T08:57:20.056Z"
 last_activity: 2026-11-16
 last_activity_desc: Phase 02 execution started
-state_head: c5024f462205a9cf3f2bb7251cc873890740796a
+state_head: a715b1882526218ba7af137ab4f349bdd5a6e550
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -118,7 +118,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 02 (动画模板库与效果命名映射) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-16 — Phase 02 execution started
@@ -132,8 +132,8 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session
 
-**Last session:** 2026-11-16T07:41:59.277Z
-**Stopped at:** Completed 02-01-PLAN.md
+**Last session:** 2026-11-16T08:57:13.330Z
+**Stopped at:** Completed 02-02-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -141,6 +141,7 @@ Progress: [░░░░░░░░░░] 0%
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
 | Phase 02 P01 | 32min | 3 tasks | 8 files |
+| Phase 02 P02 | 70min | 2 tasks | 5 files |
 
 ## Decisions
 
@@ -152,3 +153,11 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 02]: 排除 entr:24:0 的理由写成断言 ⑤-b 并施加于每一条模板，抽取器与测试里都没有针对某个 presetKey 的跳过名单。
 - [Phase 02]: 注册表用 Object.create(null) 构造，查找前显式拒绝 __proto__/constructor/prototype（T-02-01）。
 - [Phase 02]: 未知效果名的错误信息只回显被拒的名字与全部可用名，不回显调用方参数值（T-02-04）。
+- [Phase 02]: - 退场模板一律由 scripts/derive-templates.cjs 派生并经 scripts/gen-animation-templates.cjs 发射：生成器仍是唯一真相源，`--check` 逐字节比对三个生成文件且不写盘。
+- 派生规则 = 内层 cTn 的 presetClass 改 exit、fill hold→remove、transition in→out、行为树反向（位移 / 缩放 / 旋转取反）、末尾追加 style.visibility→hidden 的终态 `<p:set>`（dur 字面 1，OQ-08）。
+- presetKey 命名：exit:<同族基础模板的 presetID>:<递增 subtype>，同一 base 的多个变体按 EXIT_VARIANTS 表的顺序从 0 起编号（entr:10:0 → exit:10:0，与计划示例一致）。
+- 样本库没有方向变体入场模板（那 30 条属于 02-03），于是派生器引入 flip / swap / scale 三个旋钮生成方向与幅度变体；旋钮只改取值，不改属性顺序与写法。
+- 每条派生件带 source='derived' + sourcePresetKey，登记来源入场模板，供 Phase 5 的 COM 校验回溯（T-02-07）。
+- 46 个退场效果名逐字取自 animation-format.md §4.2（D-18），逐条登记 note（与目录描述的差异）与 source（出处章节）；方向按 §5.3 / §9.1 映射。
+- 确实做不到的映射（斜向支点、wheel 扇区数、lightSpeed 出射方向、bounceOut 原地收缩等）标 degraded:true 并写 degrade 文案，由 resolveEffect 在运行期推成 warning，绝不静默（D-11 / T-02-08）。
+- 4 个 backOut* 记为 D-13 组合体：presetKeys = [位移模板, 弹跳模板]，不新增第三条模板体（42 条模板体 ↔ 46 个效果名）。 — 派生退场模板（42 条）与退场效果名映射（46 条）都由数据表驱动并可逐条回溯：EXIT_VARIANTS 表登记「来源入场模板 + 旋钮」，presetKey 按同族基础模板的 presetID 递增分配；任何一条映射都能顺着 sourcePresetKey 找到它的来源模板，为 Phase 5 的 COM 逐条实测留下审计路径。degraded + degrade + note 三件套让「做不到」的映射显式出声，而不是静默给出错误观感。

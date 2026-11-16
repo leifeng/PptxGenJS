@@ -95,10 +95,6 @@ function check(label, actual, expected) {
   );
 }
 
-function checkTrue(label, actual) {
-  check(label, !!actual, true);
-}
-
 /** 特征一：`style.visibility` 的终值是 `hidden`。 */
 function hasVisibilityHidden(xml) {
   return /<p:attrName>style\.visibility<\/p:attrName>/.test(xml) && /<p:strVal val="hidden"\/>/.test(xml);
