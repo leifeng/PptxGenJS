@@ -66,7 +66,7 @@
 - [x] 02-04-PLAN.md — 补全 117 条映射表、加固解析面（未知名 / 原型名 / 方向混用 / 参数越界）并补方向与参数专项测试
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 02-05-PLAN.md — 对外发布面：全库 168 条模板清单、纯 barrel、公开类型双写（含 `tests/animation-templates.test.cjs` 里的 dual-write grep 断言）、测试运行器与 npm 脚本（头注释写明 `npm test` 依赖 `npm run build`）
+- [x] 02-05-PLAN.md — 对外发布面：全库 168 条模板清单、纯 barrel、公开类型双写（含 `tests/animation-templates.test.cjs` 里的 dual-write grep 断言）、测试运行器与 npm 脚本（头注释写明 `npm test` 依赖 `npm run build`）
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 02-06-PLAN.md — 口径回写与验证契约收口：把 117 / 82 / 81 / 87 / 168 写回 CONTEXT / ROADMAP / REQUIREMENTS、校正 RESEARCH 的预设名数、收口 `02-VALIDATION.md`（任务号、Wave 0 勾选、签核）
@@ -113,7 +113,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 4/6 | In Progress | - |
+| 2. 动画模板库与效果命名映射 | v1.1 | 5/6 | In Progress | - |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 0/TBD | Not started | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |

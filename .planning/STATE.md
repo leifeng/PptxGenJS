@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
 status: executing
-stopped_at: Completed 02-04-PLAN.md
-last_updated: "2026-11-16T10:44:05.737Z"
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-11-16T11:01:54.130Z"
 last_activity: 2026-11-16
 last_activity_desc: Phase 02 execution started
-state_head: 4a51c7ccb8c4ada8c3da4bf18db29cbafadb46bd
+state_head: 8c2c757bb9924dd7b0a57edc537e1400d4164e7d
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -118,7 +118,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 02 (动画模板库与效果命名映射) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-16 — Phase 02 execution started
@@ -132,8 +132,8 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session
 
-**Last session:** 2026-11-16T10:21:50.912Z
-**Stopped at:** Completed 02-04-PLAN.md
+**Last session:** 2026-11-16T11:01:54.074Z
+**Stopped at:** Completed 02-05-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -144,6 +144,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 02 P02 | 70min | 2 tasks | 5 files |
 | Phase 02 P03 | 80min | 3 tasks | 9 files |
 | Phase 2 P04 | 22min | 3 tasks | 6 files |
+| Phase 02 P05 | 14min | 3 tasks | 7 files |
 
 ## Decisions
 
@@ -179,3 +180,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 02]: directionEncoding 三值化（key / params / none）：none 让「不声明方向」成为显式事实，注意力 12 条据此显式拒绝方向（§4.3），不再靠 undefined 隐式判断。
 - [Phase 02]: 参数校验先形状后白名单后区间：未知键、非字符串、非法字符、形状不符、非有限数、越界各自抛错，错误文案统一 ERROR: <api>() error: … 并回列全部可用取值，绝不静默降级（D-11）。
 - [Phase 02]: D-21 阶段边界写进 resolveEffect 文档注释：Phase 2 只承担 §8 的 ①（目录内且大小写敏感）②（type 与家族一致）⑦（参数键与字符串值）⑧（方向只写一种）；③elId ④id 唯一 ⑤时长≥1 ⑥delay≥0 ⑦触发/缓动/填充值属 Phase 3/4，不假装覆盖。
+- [Phase 02]: MANIFEST.json 由注册表与四个模板模块在进程内推导生成（loadTsModule 转译 .ts，不依赖构建）；生成脚本留在仓库外，仓库只入库产物，--check 模式可字节复算，产物与 registry.ts 永远同源。
+- [Phase 02]: 清单的 easing 从模板 XML 的 accel/decel 推导（OOXML 十万分比 ÷100000 落到 0–1），115 条模板没有 accel/decel 记 null 而不是编 0；本阶段不开放缓动覆盖（D-23），清单只如实记录样本里已有的值。
+- [Phase 02]: 用 hasGrpId 替代 hasAnimBg：<p:bldP> 住在 slide 级 <p:bldLst>、在 82 个 <p:par> 之外，且 grpId 已占位符化成 __GRPID__，库内数据还原不出「有没有 animBg」；<p:bldLst> 的再生留给 Phase 3。
+- [Phase 02]: 公开类型双写只守「五个动画名两处都在 + 两侧都没有 addAnimation（D-16）」，不做整文件 diff（两文件本就有历史差异）；registry.ts 仍是唯一权威，src/animations/index.ts 是零逻辑 barrel（D-15）。
+- [Phase 02]: tests/run-all.cjs 用 spawnSync(stdio:'inherit') 逐文件跑并聚合退出码，status===null（被信号杀掉）计为 1，绝不吞失败；头注释写明 npm test 依赖 npm run build（tests/custom-id.test.cjs 装载 dist/pptxgen.cjs.js，而 dist/ 被 gitignore）。
