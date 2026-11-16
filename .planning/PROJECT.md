@@ -27,7 +27,7 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 **Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
 
 **Target features:**
-- 动画模板库：从真实 PowerPoint 产物 `动画示例.xml` 拆解出 82 条效果模板（`src/animations/` 按 presetClass 分文件），并为传入目录的 117 个效果名补齐其余模板（退场 46、路径 1 与未命中形态由同族入场模板派生或新写）
+- 动画模板库：从真实 PowerPoint 产物 `动画示例.xml` 拆解出 81 条效果模板（样本 82 个 `<p:par>` 容器，`src/animations/` 按 presetClass 分文件），并为传入目录的 117 个效果名补齐其余模板（退场 42、变体入场 30、fx 7、强调 7、路径 1，由同族入场模板派生或新写）—— Phase 2 已交付 168 条
 - 效果命名：以 `E:\test\ppt\analysis\传入参数说明文档` 的 117 个效果名为主，同时支持 PowerPoint `presetKey`（`entr:10:0`）直通
 - 拼接方法：`genXmlAnimation(elementId, config｜config[])` —— 传入 v1.0 的字符串自定义 ID 与动画配置（单个或数组），返回拼接后的 XML
 - 自动注入：`slide.addAnimation(elementId, config)`，写盘时把 `<p:timing>` 写进 `slideX.xml`
@@ -50,17 +50,17 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 - ✓ 生成的 `.pptx` 可被 PowerPoint 正常打开 —— v1.0
 - ✓ XML 转义防注入 —— v1.0
 - ✓ 回归测试锁定契约（`npm test`）—— v1.0
+- ✓ 动画模板库（168 条 = 81 条样本入库 + 87 条派生 / 新写，按 presetClass 分文件）—— Phase 2
+- ✓ 传入目录 117 名 → presetKey 映射表，同时支持 presetKey 直通（117/117 逐字节等价）—— Phase 2
+- ✓ 退场动画模板（同族入场模板派生 42 条 + 特征校验，46 个退场效果名可查）—— Phase 2
 
 ### Active
 
-- [ ] 动画模板库（82 条拆解基线 + 其余模板派生 / 新写，按 presetClass 分文件）
-- [ ] 传入目录 117 名 → presetKey 映射表，同时支持 presetKey 直通
 - [ ] `genXmlAnimation(elementId, config｜config[])` 拼接方法
 - [ ] `slide.addAnimation(elementId, config)` 与写盘自动注入
 - [ ] 三种触发方式的结构拼接（clickEffect / withEffect / afterEffect）
 - [ ] 扩展参数渲染（duration / delay / direction / repeatCount / autoReverse / accelerate / decelerate）
 - [ ] 静态校验清单（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect）
-- [ ] 退场动画支持（同族入场模板派生 + 特征校验）
 - [ ] 表格单元格级定位方案 —— 表格整体只有一个 `<p:cNvPr>`，单元格级锚点需另设机制（如 `descr` 或行列索引）
 - [ ] 媒体（音/视频）自定义 ID —— 其 `@id` 锁定在预览图 `rId` 上，需在不破坏该绑定的前提下另寻落点
 
@@ -94,6 +94,11 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | 映射不到的效果名 → 报错并列出可用名 | 不静默降级、不跳过 —— 上游 JSON 里出现未覆盖名时应立刻暴露 | ✓ Good |
 | 三种触发方式全支持 | with/after 不是顶层 `p:par` 而是嵌进上一个效果的中层 `childTnLst`，结构与 click 不同，必须一并实现 | ✓ Good |
 | 模板按 presetClass 分文件（`src/animations/`） | 加新类型不污染已有文件；单文件需承载 130KB+ 模板常量 | ✓ Good |
+| 模板库由生成脚本产出，`--check` 逐字节幂等闸门 | `src/animations/*.ts` 由 `scripts/gen-animation-templates.cjs` 说了算，人不手改生成件；后续 42 条退场 / 45 条新写全部走同一条链路 | ✓ Good（Phase 2） |
+| 排除 `entr:24:0` 写成通用产物断言而非跳过名单 | 它的 `<p:anim>` 的 `<p:attrName/>` 为空 ⇒ 行为树不完整；断言 ⑤-b 施加于每一条模板，抽取器与测试里都没有针对具体 presetKey 的例外 | ✓ Good（Phase 2） |
+| 方向语义两套并存，以模板几何为准 | 效果名后缀读文档 §9.2（水平 = 来源侧 / 纵向 = 移动方向 / 角落 = 起点角与支点角），注册表 `direction` 记 §5.1（元素移动方向），测试从模板 `#ppt_x` / `#ppt_y` 反算向量三方互校，不做字符串拼接猜来源侧 | ✓ Good（Phase 2） |
+| 推导件必须显式出声：`degraded` + degrade 文案 + 运行期 warning | 做不到的映射（flipInX/Y 近似、lightSpeed 出射方向、bounceOut 原地收缩等）不静默降级；映射不到直接报错并列出全部 117 个可用名 | ✓ Good（Phase 2） |
+| 对外只交付内部资产层（D-16），公开类型双写只守五个动画名 | `addAnimation` 属 Phase 4；`registry.ts` 是唯一权威，`src/animations/index.ts` 是零逻辑 barrel，双写只断言五个类型名两侧都在且都不含 `addAnimation` | ✓ Good（Phase 2） |
 
 ---
 
@@ -109,7 +114,7 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | `bldLst` 条目 | 80 条 `bldP`（`grpId` 0–79，多数带 `animBg="1"`） |
 | 模板 XML 总量 | 131 KB（单条最大 5.2 KB） |
 | 需实现的效果名（传入参数说明文档） | 入场 58 + 退场 46 + 强调 12 + 路径 1 = **117 个** |
-| 样本覆盖 | 82 条模板命中入场 52 + 强调 30；退场 46、路径 1 与未命中形态需派生 / 新写 |
+| 样本覆盖 | 样本 82 个 `<p:par>` 容器（入场 52 + 强调 30）→ 入库 81 条（`entr:24:0` 的 `<p:anim>` 缺 `<p:attrName/>` 被拒）；派生 / 新写 87 条（退场 42 / 变体入场 30 / fx 7 / 强调 7 / 路径 1）；库内模板总数 **168** |
 | presetKey 直通 | 样本中的 PowerPoint 专属效果也能用 presetKey 命中 |
 | 模板形态基准 | 82 条样本均为三层 par 骨架（外层 delay=indefinite / 中层 delay=0 / 内层行为树） |
 
@@ -119,6 +124,16 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 2. 命名空间前缀统一为 `p:`，无内联 `xmlns:p`
 3. `nodeType` 与 `spid` 一律占位符化，不留硬编码
 4. 三层 par 骨架完整、标签闭合
+
+**Phase 2 交付（2026-11-16，6 个计划 / 6 个 wave，验证 passed）：**
+
+| 事实 | 数值 |
+|------|------|
+| 库内模板总数 | **168** = 入场 88 + 强调 37 + 退场 42 + 路径 1（81 条样本入库 + 87 条派生 / 新写） |
+| 效果名映射 | **117** 条全可查（入场 58 / 退场 46 / 强调 12 / 路径 1）；未知名报错并列出全部可用名 |
+| presetKey 直通 | 117/117 与效果名查询逐字节等价；126 条 presetKey 引用 0 悬空 |
+| 对外资产面 | `src/animations/MANIFEST.json`（168 行清单）+ `src/animations/index.ts`（零逻辑 barrel）+ 公开类型双写（D-16：不含 `addAnimation`） |
+| 尚未实测 | 87 条推导 / 新写件的视觉保真、退场终态隐藏时机、flipInX / flipInY 近似 —— 留待 Phase 5 的 PowerPoint COM 实测（D-08） |
 
 **上游 JSON 契约**（`animation-in-generated-json.md` / `a.json`，以及 `E:\test\ppt\analysis\传入参数说明文档`）：`slides[].animations[]`，每项含 `elId`（元素 id）/ `effect`（效果名，取自传入目录的 117 个）/ `type`（`in`｜`out`｜`attention`｜`path`）/ `duration`（毫秒）/ `trigger`（`click`｜`meantime`｜`auto`）/ `params`（方向与幅度变量）/ `extensions`（`repeatCount`、`autoReverse`、`accelerate`、`decelerate` 等）。
 
@@ -181,4 +196,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-11-04 after starting milestone v1.1 库内动画支持；2026-11-16 动画来源口径修订（117 个效果名 / 82 条模板基线）*
+*Last updated: 2026-11-16 after Phase 2「动画模板库与效果命名映射」（168 条模板 + 117 名映射，验证 passed）*

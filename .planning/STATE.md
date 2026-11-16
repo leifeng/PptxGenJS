@@ -35,14 +35,14 @@ progress:
 | v1.0 里程碑 | ✅ 完成 |
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
-| v1.1 Phase 2 | ✅ 已规划（6 个计划 · 待执行） |
+| v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
 
 ## 阶段进度
 
 | Phase | 名称 | 状态 | 完成度 |
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
-| 2 | 动画模板库与效果命名映射 | ✅ 已规划 · 待执行 | 0% |
+| 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
 | 3 | XML 拼接引擎与触发时序 | ⏳ 待规划 | 0% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
@@ -64,22 +64,25 @@ progress:
 - [x] 2026-11-04 归档 v1.0 里程碑（ROADMAP / REQUIREMENTS / 阶段文档）+ 复盘（`RETROSPECTIVE.md`）+ 标签 `v1.0`
 - [x] 2026-11-04 定义 v1.1 需求（21 条：TPL×6 / GEN×5 / TRG×3 / PRM×4 / VLD×3）
 - [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
+- [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
 
 ## 下一步行动
 
 ```
-/gsd-execute-phase 2
+/gsd-discuss-phase 3
 ```
 
-执行 Phase 2「动画模板库与效果命名映射」（TPL-01..05）：6 个计划 / 6 个 wave —— 抽取 81 条占位符化模板 → 派生 42 条退场模板 → 新写 45 条（入场方向变体 30 + fx 7 + 强调 7 + 路径 1）→ 117 条效果名映射表与解析面加固 → 对外发布面（MANIFEST / 公共类型双写 / 测试聚合器）→ 口径回写与验证契约收口；库内模板总数 168（81 + 87）。
+准备 Phase 3「XML 拼接引擎与触发时序」：把 Phase 2 的 168 条模板与 117 名映射拼成可用的 `<p:timing>` —— `genXmlAnimation(elementId, config｜config[])` 拼接方法 + clickEffect / withEffect / afterEffect 三种触发结构 + `<p:bldLst>` 再生。
+
+也可直接 `/gsd-plan-phase 3`（跳过讨论）或 `/gsd-plan-phase --research-phase 3`（先做调研）。
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-04)
+See: .planning/PROJECT.md (updated 2026-11-16)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 02 — 动画模板库与效果命名映射
+**Current focus:** Phase 3 — XML 拼接引擎与触发时序
 
 ---
 
@@ -106,7 +109,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 - 媒体（音 / 视频）不支持自定义 ID（`@id` 锁定在预览图 `rId`）→ 媒体元素暂无法作为动画目标
 - 表格 `<p:cNvPr @id>` 与形状 `idx + 2` 方案冲突（既有问题）
 - `types/index.d.ts` 的 `ObjectOptions` 存在既有 TS2320
-- 样本 82 条只覆盖入场 52 + 强调 30，其余（退场 46 / 路径 1 / 变体入场）需按传入文档派生或新写
+- 样本只覆盖入场 52 + 强调 30：其余 87 条（退场 42 / 变体入场 30 / fx 7 / 强调 7 / 路径 1）已按传入文档派生或新写，但都是推导件，未经 PowerPoint 实测（退场终态隐藏时机、flipInX / flipInY 近似、新写件视觉保真待 Phase 5 COM 校验）
 
 ## 关键技术债
 
@@ -114,6 +117,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 - 仓库无通用测试框架与 CI 流水线 —— `tests/custom-id.test.cjs` 是 plain node 脚本，无法并行、无法出覆盖率
 - `gulp build min cjs es bundle` 并发执行会产出陈旧 bundle —— 用 `gulp --series` 或 `yarn ship`
 - `rollup-plugin-typescript2` 诊断缓存按文件自身内容哈希，依赖变更不失效 —— 已用 `clean: true` 关闭
+- `src/*.ts` 行尾混用（CRLF / LF 并存，仓库无 `.gitattributes`）—— Phase 2 曾整文件改写 `src/core-enums.ts` 的行尾；统一策略属仓库级决策，Phase 2 未做全局归一（见 02-REVIEW.md WR-01）
 
 ## Current Position
 
@@ -128,13 +132,14 @@ Progress: [██████████] 100%
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 2` — 执行 Phase 2「动画模板库与效果命名映射」（6 个计划 / 6 个 wave）
+- `/gsd-discuss-phase 3` — 讨论 Phase 3「XML 拼接引擎与触发时序」
+- `/gsd-plan-phase 3` — 跳过讨论，直接规划 Phase 3
 
 ## Session
 
-**Last session:** 2026-11-16T11:21:47.672Z
+**Last session:** 2026-11-16T12:03:02.000Z
 **Stopped at:** Phase 02 complete, ready to plan Phase 3
-**Resume file:** .planning/phases/02-animation-template-library/02-06-SUMMARY.md
+**Resume file:** None
 
 ## Performance Metrics
 
