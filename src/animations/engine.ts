@@ -51,6 +51,12 @@
  * 「先校验、后产出」：任何一个配置解析不过，整次调用抛错，
  * 绝不返回半棵 `<p:timing>`（GEN-01）。
  *
+ * combo 展开（D3-19 / D3-23）：一个效果名可能对应多个 `presetKey`
+ * （如 `backInDown` → `entr:2:7` + `entr:54:0`）。展开成**多段平级的
+ * `<p:par>`**，顺序与 `presetKeys` 一致；几段共用同一个 grpId、id 各自连续取，
+ * 但 `<p:bldLst>` 里只对应**一条** `<p:bldP>` —— bldP 按效果计数，
+ * 不按 par 段计数。
+ *
  * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、presetKey 走
  * `getTemplateByPresetKey`；本文件不另建查询入口，也不加索引或缓存 ——
  * 那会让「谁说了算」变成两处。

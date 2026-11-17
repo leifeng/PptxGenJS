@@ -684,6 +684,71 @@ if (slide && engine) {
     emphResult.xml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1
   );
   check('SC3（无 grpId 模板）：emph:1:2 只产生一条 bldP', countMatches(emphResult.xml, /<p:bldP\b/g), 1);
+
+  // ── 03-02 / SC5：combo 展开成多段平级 par，共用一个 grpId、一条 bldP ─────
+  //
+  // `backInDown` 是组合体：entr:2:7（下滑进入）+ entr:54:0（放大）。
+  // 两段必须同时播放 ⇒ 平级挂在 mainSeq 的 `<p:childTnLst>` 下（D3-19）。
+  const comboSlide = realSlide([makeObject('text', 'card-a')]);
+  const comboResult = generate(comboSlide, 'card-a', [{ effect: 'backInDown', duration: 1000 }]);
+  const comboXml = comboResult.xml;
+
+  checkTrue(
+    'SC5（combo）：backInDown 渲染不抛错（降级不抛错，只给警告）',
+    comboResult.error === null,
+    comboResult.error ? comboResult.error.message : ''
+  );
+  check('SC5（combo）：presetID 出现 2 次（两段各一个最内层行为 par）', countMatches(comboXml, /presetID=/g), 2);
+
+  // 两段是兄弟：深度 1 的 `<p:par>` 恰有两个（同挂在 mainSeq 的 childTnLst 下）。
+  // parDepth 的 depth：tmRoot par = 0，每段模板的外 / 中 / 内三层 par = 1 / 2 / 3。
+  const comboPars = parDepth(comboXml);
+  const depthOne = comboPars.filter((one) => one.depth === 1);
+  check('SC5（combo）：两段是 mainSeq 下的兄弟（深度 1 的 par 恰有 2 个）', depthOne.length, 2);
+  check(
+    'SC5（combo）：两段各有一个最内层行为 par',
+    comboPars.filter((one) => one.depth === 3).length,
+    2
+  );
+  const comboFirstSeg = comboXml.slice(depthOne[0].start, depthOne[1].start);
+  const comboSecondSeg = comboXml.slice(depthOne[1].start);
+  checkTrue('SC5（combo）：第一段是 entr:2:7（presetID=2）', comboFirstSeg.indexOf('presetID="2"') !== -1);
+  checkTrue('SC5（combo）：第二段是 entr:54:0（presetID=54）', comboSecondSeg.indexOf('presetID="54"') !== -1);
+
+  // 两段内层 cTn 共用同一个 grpId；外层 / 中层 cTn 不带 grpId。
+  const comboInner = attrsOf(comboXml, /<p:cTn\b[^>]*presetID=[^>]*>/);
+  check('SC5（combo）：两个最内层 cTn', comboInner.length, 2);
+  check('SC5（combo）：两段内层 cTn 的 grpId 都是 0（共用同一个 grpId）', comboInner.map((one) => one.grpId), [
+    '0',
+    '0',
+  ]);
+  const comboAllCtns = attrsOf(comboXml, /<p:cTn\b[^>]*>/);
+  check(
+    'SC5（combo）：只有最内层 cTn 带 grpId（外层 / 中层没有）',
+    comboAllCtns.filter((one) => one.grpId !== undefined).length,
+    2
+  );
+
+  // 两段各自连续取号，id 依然两两不同。
+  const comboIds = ctnIds(comboXml);
+  check('SC5（combo）：combo 的 cTn id 两两不同', new Set(comboIds).size, comboIds.length);
+  check('SC5（combo）：combo 的 id 是 1..N 连续', comboIds, comboIds.map((_, index) => index + 1));
+
+  // bldP 按效果计数：两段 par 只对应一条 bldP（D3-23）。
+  check('SC5（combo）：bldLst 里只有一条 bldP', countMatches(comboXml, /<p:bldP\b/g), 1);
+  checkTrue(
+    'SC5（combo）：那条 bldP 是 spid=2 grpId=0 animBg=1',
+    comboXml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1
+  );
+
+  // 降级提示必须能被 slide 取到（D3-21 / D3-22，不得静默丢弃）。
+  const comboWarnings = comboSlide.getAnimationWarnings();
+  checkTrue('SC5（combo）：getAnimationWarnings() 至少有一条', comboWarnings.length >= 1);
+  checkTrue(
+    'SC5（combo）：降级警告点名了 backInDown',
+    comboWarnings.some((one) => one.indexOf('backInDown') !== -1),
+    comboWarnings.join(' | ')
+  );
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
