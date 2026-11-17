@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
 status: executing
-stopped_at: Completed 03-02-PLAN.md
-last_updated: "2026-11-17T09:55:48.128Z"
+stopped_at: Completed 03-03-PLAN.md
+last_updated: "2026-11-17T10:26:51.000Z"
 last_activity: 2026-11-17
-last_activity_desc: Phase 03 计划 03-02 完成 —— 多效果一次收全与 combo 展开
-state_head: 77e94e88527c8a8e0d1092e396e441f90d96e660
+last_activity_desc: Phase 03 计划 03-03 完成 —— 触发树规划与嵌套拼装
+state_head: 5ce5195996156e6576d616e502bab7ffac1fbcde
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 10
-  completed_plans: 8
+  completed_plans: 9
   percent: 50
 ---
 
@@ -36,7 +36,7 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
-| v1.1 Phase 3 | 🚧 执行中（2026-11-17，2/4 计划完成：03-02 多效果一次收全与 combo 展开） |
+| v1.1 Phase 3 | 🚧 执行中（2026-11-17，3/4 计划完成：03-03 触发树规划与嵌套拼装） |
 
 ## 阶段进度
 
@@ -44,7 +44,7 @@ progress:
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
-| 3 | XML 拼接引擎与触发时序 | 🚧 执行中（2/4 计划完成 · 03-02 多效果一次收全与 combo 展开） | 50% |
+| 3 | XML 拼接引擎与触发时序 | 🚧 执行中（3/4 计划完成 · 03-03 触发树规划与嵌套拼装） | 75% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
 
@@ -68,6 +68,7 @@ progress:
 - [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
 - [x] 2026-11-17 Phase 3 计划 03-01：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-02：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-03：触发树规划与嵌套拼装（`planTriggerTree` 把触发词表规划成「组拥有者 + 嵌套子效果」树 · `splitParLayers` 深度感知地切出 outer/middle/inner 三层原文切片 · `meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par 并嵌进触发源 click 效果中层 par 的 `<p:childTnLst>` · 页内首个 `auto` 在产出任何 XML 之前抛错；引擎断言 187/187，全量 7 文件 / 0 失败）
 
 ## 下一步行动
 
@@ -75,7 +76,7 @@ progress:
 /gsd-execute-phase 3
 ```
 
-继续 Phase 3「XML 拼接引擎与触发时序」的 03-03 计划：把「多个平级效果」加厚成「按触发关系嵌套」—— `meantime` / `auto` 的效果被塞进触发源 click 效果中层 par 的 `<p:childTnLst>`，链式向上找最近的 click 组拥有者；页内首个效果是 `auto` 时在产出任何 XML 之前抛错。
+继续 Phase 3「XML 拼接引擎与触发时序」的 03-04 计划：补齐参数面 —— `duration` / `delay` / `type` / `easing` / `fill` / `params` 的校验与渲染，效果名入口与 presetKey 入口行为一致；`fill` 按 §2.6 推导并对 `presetID=` 那个 cTn 做定点覆写。
 
 ## Project Reference
 
@@ -123,13 +124,13 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Total Plans in Phase: 4
-Status: 03-02 complete — 下一步 03-03
-Last activity: 2026-11-17 — Phase 03 计划 03-02 完成（多效果一次收全与 combo 展开）
-Last Activity Description: Phase 03 计划 03-02 完成 —— 多效果一次收全与 combo 展开
+Status: 03-03 complete — 下一步 03-04
+Last activity: 2026-11-17 — Phase 03 计划 03-03 完成（触发树规划与嵌套拼装）
+Last Activity Description: Phase 03 计划 03-03 完成 —— 触发树规划与嵌套拼装
 
-Progress: [█████░░░░░] 50%
+Progress: [███████░░░] 75%
 
 ## Operator Next Steps
 
@@ -138,8 +139,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-17T09:55:47.663Z
-**Stopped at:** Completed 03-02-PLAN.md
+**Last session:** 2026-11-17T10:26:51.000Z
+**Stopped at:** Completed 03-03-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -154,6 +155,7 @@ Progress: [█████░░░░░] 50%
 | Phase 02 P06 | 17min | 3 tasks | 5 files |
 | Phase 03 P01 | 147min | 3 tasks | 8 files |
 | Phase 03 P02 | 15min | 3 tasks | 2 files |
+| Phase 03 P03 | 27min | 3 tasks | 3 files |
 
 ## Decisions
 
@@ -213,3 +215,12 @@ Progress: [█████░░░░░] 50%
 - [Phase 03]: grpId 在 prepareEffects 阶段按效果下标分配（0 起递增），与渲染解耦；模板里没有 __GRPID__ 的（emph:1:2 / emph:7:2）不注入 grpId 属性，但照样占用一个 grpId 编号并写进 <p:bldLst>
 - [Phase 03]: D3-19 / D3-23 落地：combo 效果按 presetKey 顺序展开成若干段平级 par（顺序与 presetKeys 一致），各段共用同一个 grpId；每段各自连续取 id 号
 - [Phase 03]: D3-17 守住：展开后的每一段 par 都来自模板原文，引擎只做 token 级替换，不重建任何 <p:cTn>
+- [Phase 03]: D3-09 落地：嵌套的 with / after 效果只保留含 presetID= 的最内层行为 par —— 外层 cond delay="indefinite" 与中层 cond delay="0" 整段丢弃、不进 XML
+- [Phase 03]: D3-06 细化：id 只对保留下来的节点分配 —— 嵌套效果只消耗它 inner 层的 __ID__（数量由模板自己决定，entr:10:0 是 3 个、exit:10:0 是 4 个，不是固定 3 个），被丢弃的 outer / middle 不占号；组拥有者仍消耗整份 5 个
+- [Phase 03]: D3-11 落地：「前一个效果」= 配置数组前一个；meantime / auto 链式向上找最近的 click 组拥有者（不是最近的任意效果）；嵌套片段与其内层 par 平级、排在其后
+- [Phase 03]: D3-12 落地：首个 meantime 按 click 渲染（kind 归一成 click、nodeType 落成 clickEffect）；只有首个 auto 才抛错，且在解析阶段就抛（早于目标解析），不产出任何 XML
+- [Phase 03]: D3-10 守住：三种触发只靠 nodeType 区分，不发明 evt 条件；nodeType 只写在带 presetID= 的那个 cTn 上，外层 / 中层 cTn 一律不带
+- [Phase 03]: 归属只由 planTriggerTree 决定（T-03-13）：引擎不重复推断「上一个效果是谁」，只消费触发树的形状；改归属规则只改一处
+- [Phase 03]: 嵌套片段挂在组拥有者「最后一段模板」的中层 childTnLst —— 取号顺序 = 文档顺序，cTn@id 在整棵 timing 里天然单调递增；挂第一段会打乱文档顺序与 id 顺序的一致性
+- [Phase 03]: splitParLayers 额外返回 ranges（各段在原文里的 start / end）：三层是嵌套的原文切片、拼接不等于原文，用 ranges 表达可复原关系（outer === 原文全文）
+- [Phase 03]: 配对扫描判定闭合标签按第二个字符判断（token.charAt(1) === '/'），不能按首字符 '/' —— token 形如 </p:par> 时首字符是 '<'（03-03 实踩并修正）

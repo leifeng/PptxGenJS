@@ -29,9 +29,9 @@
 
 ### TRG 触发与时序
 
-- [ ] **TRG-01**: 支持 `click` / `meantime` / `auto` 三种触发，分别映射 `clickEffect` / `withEffect` / `afterEffect`
-- [ ] **TRG-02**: with/after 效果按 OOXML 规范嵌入上一个效果的中层 `childTnLst`，不作为顶层 `p:par`
-- [ ] **TRG-03**: 每页第一个效果不得为 `afterEffect`（必须有触发源），违反时报错
+- [x] **TRG-01**: 支持 `click` / `meantime` / `auto` 三种触发，分别映射 `clickEffect` / `withEffect` / `afterEffect`
+- [x] **TRG-02**: with/after 效果按 OOXML 规范嵌入上一个效果的中层 `childTnLst`，不作为顶层 `p:par`
+- [x] **TRG-03**: 每页第一个效果不得为 `afterEffect`（必须有触发源），违反时报错
 
 ### PRM 参数与扩展
 
@@ -86,9 +86,9 @@
 | GEN-02 | Phase 3 | Complete |
 | GEN-04 | Phase 3 | Complete |
 | GEN-05 | Phase 3 | Complete |
-| TRG-01 | Phase 3 | Pending |
-| TRG-02 | Phase 3 | Pending |
-| TRG-03 | Phase 3 | Pending |
+| TRG-01 | Phase 3 | Complete |
+| TRG-02 | Phase 3 | Complete |
+| TRG-03 | Phase 3 | Complete |
 | PRM-01 | Phase 3 | Pending |
 | GEN-03 | Phase 4 | Pending |
 | PRM-02 | Phase 4 | Pending |
