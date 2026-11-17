@@ -751,5 +751,114 @@ if (slide && engine) {
   );
 }
 
+// ── TRG 触发树与 par 三层切分（03-03 T1） ─────────────────────────────────
+//
+// 归属：
+//   T-03-13 归属只由 planTriggerTree 决定（引擎不再自己判断谁挂谁下面）
+//   T-03-05 嵌套只保留最内层行为 par（切分工具必须能定位到那一层）
+//   T-03-06 首个 auto 早失败（在产出任何 XML 之前就抛错）
+
+let trigger = null;
+try {
+  trigger = loadTsModule('src/animations/trigger.ts');
+} catch (error) {
+  trigger = null;
+  console.log(`NOTE  src/animations/trigger.ts 加载失败：${error && error.message}`);
+}
+
+let registry = null;
+try {
+  registry = loadTsModule('src/animations/registry.ts');
+} catch (error) {
+  registry = null;
+  console.log(`NOTE  src/animations/registry.ts 加载失败：${error && error.message}`);
+}
+
+checkTrue(
+  'TRG：trigger 模块已就位（planTriggerTree / splitParLayers / replaceChildTnLstContent 已导出）',
+  Boolean(
+    trigger &&
+      typeof trigger.planTriggerTree === 'function' &&
+      typeof trigger.splitParLayers === 'function' &&
+      typeof trigger.replaceChildTnLstContent === 'function'
+  )
+);
+
+if (trigger && registry) {
+  // ── TRG-A：页内首个效果是 afterEffect ⇒ 早失败（T-03-06 / D3-12）────────
+  let autoError = null;
+  try {
+    trigger.planTriggerTree(['auto']);
+  } catch (error) {
+    autoError = error;
+  }
+  checkTrue('TRG-A：首个 auto 抛错', autoError !== null);
+  checkTrue(
+    'TRG-A：错误消息以 ERROR: genXmlAnimation() error: 开头',
+    autoError ? autoError.message.indexOf('ERROR: genXmlAnimation() error:') === 0 : false,
+    autoError ? autoError.message : ''
+  );
+  checkTrue(
+    'TRG-A：错误消息点名 afterEffect 与「触发源」',
+    autoError ? autoError.message.indexOf('afterEffect') !== -1 && autoError.message.indexOf('触发源') !== -1 : false,
+    autoError ? autoError.message : ''
+  );
+
+  // ── TRG-B：页内首个效果是 meantime ⇒ 归一成 click（D3-12）────────────────
+  const meantimeTree = trigger.planTriggerTree(['meantime']);
+  check('TRG-B：首个 meantime 归成 1 个顶层组', meantimeTree.length, 1);
+  check('TRG-B：那个组的 kind 是 click', meantimeTree[0].kind, 'click');
+  check('TRG-B：那个组的 index 是 0', meantimeTree[0].index, 0);
+  check('TRG-B：那个组没有子效果', meantimeTree[0].children.length, 0);
+
+  // ── TRG-C：click + meantime + auto ⇒ 后两个挂在同一个组下（D3-11）────────
+  const chainTree = trigger.planTriggerTree(['click', 'meantime', 'auto']);
+  check('TRG-C：只有 1 个顶层组', chainTree.length, 1);
+  check('TRG-C：那个组挂着 2 个子效果', chainTree[0].children.length, 2);
+  check(
+    'TRG-C：子效果的 kind 依次是 meantime / auto',
+    chainTree[0].children.map((one) => one.kind),
+    ['meantime', 'auto']
+  );
+  check(
+    'TRG-C：子效果的 index 依次是 1 / 2',
+    chainTree[0].children.map((one) => one.index),
+    [1, 2]
+  );
+
+  // ── TRG-D：两个 click ⇒ 各自成组（D3-11）────────────────────────────────
+  const twoClicks = trigger.planTriggerTree(['click', 'click', 'meantime']);
+  check('TRG-D：有 2 个顶层组', twoClicks.length, 2);
+  check('TRG-D：第 1 个组没有子效果', twoClicks[0].children.length, 0);
+  check('TRG-D：第 2 个组挂着 1 个子效果', twoClicks[1].children.length, 1);
+  check('TRG-D：第 2 个组的子效果是 meantime', twoClicks[1].children[0].kind, 'meantime');
+  check('TRG-D：第 2 个组的子效果 index 是 2', twoClicks[1].children[0].index, 2);
+
+  // ── TRG-E：par 三层切分（T-03-05 的地基）────────────────────────────────
+  const entrTemplate = registry.getTemplateByPresetKey('entr:10:0');
+  const layers = trigger.splitParLayers(entrTemplate, 'entr:10:0');
+  checkTrue('TRG-E：inner 含 presetID="10"', layers.inner.indexOf('presetID="10"') !== -1);
+  checkTrue('TRG-E：middle 含 delay="__DELAY__"', layers.middle.indexOf('delay="__DELAY__"') !== -1);
+  checkTrue('TRG-E：outer 含 delay="indefinite"', layers.outer.indexOf('delay="indefinite"') !== -1);
+  checkTrue('TRG-E：outer 包住 middle', layers.outer.indexOf(layers.middle) !== -1);
+  checkTrue('TRG-E：middle 包住 inner', layers.middle.indexOf(layers.inner) !== -1);
+  check(
+    'TRG-E：按 ranges 切片能复原原文（三段是原文切片，不是拼出来的）',
+    entrTemplate.slice(layers.ranges.outer.start, layers.ranges.outer.end),
+    entrTemplate
+  );
+  check(
+    'TRG-E：把中层塞回外层的 childTnLst 能还原原文（定位的是自己那层）',
+    trigger.replaceChildTnLstContent(layers.outer, [layers.middle]),
+    entrTemplate
+  );
+  checkTrue(
+    'TRG-E：换中层 childTnLst 内容时，最内层 par 自己那层的 childTnLst 没被当成中层',
+    trigger.replaceChildTnLstContent(layers.middle, ['<p:par>标记</p:par>']).indexOf(
+      '<p:childTnLst><p:par>标记</p:par></p:childTnLst>'
+    ) !== -1
+  );
+}
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
