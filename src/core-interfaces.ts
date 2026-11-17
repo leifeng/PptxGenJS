@@ -2146,6 +2146,42 @@ export interface ResolveResult {
   warnings: string[];
 }
 
+/**
+ * Animation configuration (Phase 3) — public input type.
+ *
+ * Field-for-field mirror of `types/index.d.ts`. Consumed by the engine
+ * through `slide.genXmlAnimation(elId, config)` (D3-01).
+ *
+ *   - `effect` / `presetKey` are the two entrances to the same behaviour
+ *     (D3-20): exactly one of them has to be given;
+ *   - `duration` is mandatory (D3-16) — a missing value is an error, not a default;
+ *   - the index signature tolerates the unknown keys real payloads carry
+ *     (`id` / `groupId` / `extensions`, ...): the engine reads only the keys it
+ *     knows and never fails because of an unknown one.
+ */
+export interface AnimationConfig {
+  /** Effect name (resolved through `resolveEffect`). */
+  effect?: string;
+  /** Template key (resolved through `getTemplateByPresetKey`); mutually exclusive with `effect`. */
+  presetKey?: string;
+  /** Duration in milliseconds — mandatory (D3-16). */
+  duration: number;
+  /** Delay in milliseconds; defaults to 0. */
+  delay?: number;
+  /** Trigger kind; defaults to `click`. */
+  trigger?: 'click' | 'meantime' | 'auto';
+  /** Expected effect family — has to match the resolved family (D3-18). */
+  type?: 'in' | 'out' | 'attention' | 'path';
+  /** Easing function (D3-15): validated and passed through in Phase 3, rendered in Phase 4. */
+  easing?: string;
+  /** Fill behaviour; an explicit value wins over the derived one (D3-13). */
+  fill?: 'hold' | 'remove';
+  /** Template parameters — keys and values are both strings. */
+  params?: Record<string, string>;
+  /** Tolerates the unknown keys a real payload carries (`id` / `groupId` / `extensions`, ...). */
+  [key: string]: unknown;
+}
+
 // PRIVATE interface
 export interface IPresentationProps extends PresentationProps {
   sections: SectionProps[];

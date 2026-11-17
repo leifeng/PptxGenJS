@@ -15,7 +15,7 @@
  *   6. 幂等：重新生成的产物与已入库的源文件逐字节相同，`checkAll()` 不写盘；
  *   7. 浏览器安全：`src/animations/` 里没有 fs / path 依赖；
  *   8. 强调类：第二个 presetClass 走同一条入库 / 断言 / 还原的路；
- *   9. 公开类型双写：五个动画类型名在 `src/core-interfaces.ts` 与
+ *   9. 公开类型双写：六个动画类型名在 `src/core-interfaces.ts` 与
  *      `types/index.d.ts` 两侧必须同时声明，且两侧都不许出现用户可见的
  *      `addAnimation`（D-16：本阶段只出内部资产层）。
  *
@@ -54,7 +54,7 @@ function dualWriteProblems() {
   const dtsText = fs.readFileSync(dtsFile, 'utf8');
 
   // 固定的一组动画类型名（缺一个都算漂移）。
-  const KNOWN_NAMES = ['AnimationTemplate', 'AnimationDirection', 'EffectMapping', 'ResolveOptions', 'ResolveResult'];
+  const KNOWN_NAMES = ['AnimationTemplate', 'AnimationDirection', 'EffectMapping', 'ResolveOptions', 'ResolveResult', 'AnimationConfig'];
 
   // src 侧：interface Animation* / EffectMapping / Resolve* + type AnimationDirection。
   const declaredInSrc = [];
@@ -1087,12 +1087,12 @@ function main() {
     7
   );
 
-  // 组 9（本计划新增）—— 公开类型双写：五个动画类型名必须在
+  // 组 9（本计划新增）—— 公开类型双写：六个动画类型名必须在
   // src/core-interfaces.ts 与 types/index.d.ts 两侧同时存在。这条断言是
   // 02-VALIDATION.md 的 Wave-0「Dual-write assertion」条目，删掉任一侧的
   // 任一名字都会让回归变红。
   const dualWrite = dualWriteProblems();
-  check('the dual-write assertion covers the five animation type names', dualWrite.checked.length, 5);
+  check('the dual-write assertion covers the six animation type names', dualWrite.checked.length, 6);
   if (dualWrite.missingInDts.length) {
     console.error('MISSING-IN-DTS: ' + dualWrite.missingInDts.join(','));
   }
