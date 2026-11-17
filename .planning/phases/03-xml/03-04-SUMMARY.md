@@ -287,7 +287,7 @@ None - no external service configuration required.
 - 产物齐备且已入提交：`src/animations/registry.ts`（T1 / `185089d4`）、`src/animations/engine.ts`（T1 / `185089d4` + T2 / `322cf7e2`）、`src/animations/index.ts`（T1 / `185089d4`）、`tests/animation-registry.test.cjs`（T1 / `185089d4`）、`tests/animation-engine.test.cjs`（T2 / `322cf7e2` 改 fill 断言 + T3 / `f51cd3be` 追加 35 条 PRM-01 断言）。
 - 计划验收项逐条对照：T1 的 `TYPE_TO_PRESET_CLASS` / `PRESET_CLASS_TO_TYPE` / `validateAnimationConfig` 与 registry 的 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 均可查 ✓、`listParamsKeysForPresetKey('entr:3:10')` = { --ppt-reveal-pos, --ppt-slat } ✓、`('entr:10:0')` = 空集且据此拒绝参数 ✓、缺 duration 的消息含 `500` ✓、非法 easing 的消息含五个合法值 ✓、未知顶层键不抛错 ✓；T2 的 `deriveFillForEffect` / `rewriteInnerFill` 可查 ✓、03-01 那条 `fill="hold"` 断言已改成 `fill="remove"` ✓、子节点的 `fill="hold"` 保留 ✓、无 presetID 片段报错 ✓；T3 的 duration / delay / type / easing / params / 双入口 / 未知顶层键 / 模板缺省占位符八组断言齐备 ✓、断言取的都是「那一段」而不是整串 ✓。
 - 工作树卫生：收尾时 `git status --porcelain` 只剩 pre-existing 的无关改动（`demos/node/demo.js`、`.planning/phases/03-xml/03-CONTEXT.md`）与无关未跟踪文件，本计划没有触碰、没有 stage 它们；仓外探针脚本（`guard.sh` / `inspect.cjs` / `fill-check.cjs` / `t3-probe.cjs`）全部在仓库之外，没有入库。
-- ROADMAP：`03-04-PLAN.md` 勾选为 `[x]`；Phase 3 的 Progress 行由 `roadmap update-plan-progress 03` 按磁盘事实写成 `4/4 | Complete` —— 4 个计划都带 SUMMARY，阶段计划全部完成。
+- ROADMAP：`03-04-PLAN.md` 勾选为 `[x]`；Phase 3 的 Progress 行由 `roadmap update-plan-progress 03` 按磁盘事实写成 `4/4` —— 状态格仍是 `In Progress`，因为该命令要等阶段验证状态为 `passed` 才勾阶段框与写完成日期（本次的阶段验证闸门在 Phase 5），4 个计划都带 SUMMARY。
 - REQUIREMENTS：本计划把 **PRM-01** 标为 Complete（`requirements mark-complete`）；`requirements-completed` 记的是本计划覆盖到的需求面，与 REQUIREMENTS.md 的勾选口径一致。
 
 ---

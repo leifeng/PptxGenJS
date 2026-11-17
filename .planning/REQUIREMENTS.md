@@ -35,7 +35,7 @@
 
 ### PRM 参数与扩展
 
-- [ ] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type` / `easing` / `fill` / `params`（传入文档 §6 的方向与幅度变量）
+- [x] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type` / `easing` / `fill` / `params`（传入文档 §6 的方向与幅度变量）
 - [ ] **PRM-02**: 支持按传入文档 §5.2 表达方向：写法 A 用带方向的独立效果名（`fadeIn` + `right` → `fadeInLeft`），写法 B 用 `fx*` 家族的 `params` 方向变量
 - [ ] **PRM-03**: 支持 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`
 - [ ] **PRM-04**: 未识别的 `extensions` 字段被忽略，不报错
@@ -89,7 +89,7 @@
 | TRG-01 | Phase 3 | Complete |
 | TRG-02 | Phase 3 | Complete |
 | TRG-03 | Phase 3 | Complete |
-| PRM-01 | Phase 3 | Pending |
+| PRM-01 | Phase 3 | Complete |
 | GEN-03 | Phase 4 | Pending |
 | PRM-02 | Phase 4 | Pending |
 | PRM-03 | Phase 4 | Pending |

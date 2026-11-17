@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
 status: executing
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-11-17T10:26:51.000Z"
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-11-17T10:54:32.718Z"
 last_activity: 2026-11-17
-last_activity_desc: Phase 03 计划 03-03 完成 —— 触发树规划与嵌套拼装
-state_head: 5ce5195996156e6576d616e502bab7ffac1fbcde
+last_activity_desc: Phase 03 计划 03-04 完成 —— 参数面校验与 fill 定点覆写
+state_head: 12b8f9c8dbae4a665955214361a2434bfa95d36e
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
   percent: 50
 ---
 
@@ -36,7 +36,7 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
-| v1.1 Phase 3 | 🚧 执行中（2026-11-17，3/4 计划完成：03-03 触发树规划与嵌套拼装） |
+| v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5） |
 
 ## 阶段进度
 
@@ -44,7 +44,7 @@ progress:
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
-| 3 | XML 拼接引擎与触发时序 | 🚧 执行中（3/4 计划完成 · 03-03 触发树规划与嵌套拼装） | 75% |
+| 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证闸门待 Phase 5） | 100% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
 
@@ -69,14 +69,15 @@ progress:
 - [x] 2026-11-17 Phase 3 计划 03-01：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-02：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-03：触发树规划与嵌套拼装（`planTriggerTree` 把触发词表规划成「组拥有者 + 嵌套子效果」树 · `splitParLayers` 深度感知地切出 outer/middle/inner 三层原文切片 · `meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par 并嵌进触发源 click 效果中层 par 的 `<p:childTnLst>` · 页内首个 `auto` 在产出任何 XML 之前抛错；引擎断言 187/187，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-04：参数面与触发时序（`validateAnimationConfig` 一次校验 duration / delay / type / easing / params · `duration` 必填且报错带该模板默认时长 · `fill` 按 D3-13 推导并只改带 `presetID=` 那个 cTn 开始标签里的取值 · presetKey 入口的 params 白名单由注册表 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接 · 效果名入口与 presetKey 入口产出的 XML 逐字符相同；引擎断言 222/222、注册表 1564/1564，全量 7 文件 / 0 失败）
 
 ## 下一步行动
 
 ```
-/gsd-execute-phase 3
+/gsd-plan-phase 4
 ```
 
-继续 Phase 3「XML 拼接引擎与触发时序」的 03-04 计划：补齐参数面 —— `duration` / `delay` / `type` / `easing` / `fill` / `params` 的校验与渲染，效果名入口与 presetKey 入口行为一致；`fill` 按 §2.6 推导并对 `presetID=` 那个 cTn 做定点覆写。
+Phase 3「XML 拼接引擎与触发时序」的 4 个计划全部完成（03-01 接缝与最小纵切 → 03-02 多效果与编号 → 03-03 触发树与嵌套 → 03-04 参数面与 fill 定点覆写）。下一步规划并执行 Phase 4「幻灯片动画 API、写盘注入与扩展参数」：`slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`（D3-08），并把 `easing` / `repeatCount` / `autoReverse` 等扩展参数渲染进行为树（PRM-03）。Phase 3 的阶段验证闸门与 Phase 5 的 COM 实测（含 fill 推导与真实产物相反那条 ASSUMPTION）仍待办。
 
 ## Project Reference
 
@@ -124,23 +125,24 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
-Plan: 3 of 4
+Plan: 4 of 4
 Total Plans in Phase: 4
-Status: 03-03 complete — 下一步 03-04
-Last activity: 2026-11-17 — Phase 03 计划 03-03 完成（触发树规划与嵌套拼装）
-Last Activity Description: Phase 03 计划 03-03 完成 —— 触发树规划与嵌套拼装
+Status: 03-04 complete — Phase 3 四个计划全部完成，待阶段验证
+Last activity: 2026-11-17 — Phase 03 计划 03-04 完成（参数面与触发时序）
+Last Activity Description: Phase 03 计划 03-04 完成 —— 参数面校验与 fill 定点覆写
 
-Progress: [███████░░░] 75%
+Progress: [██████████] 100%
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 3` — 执行 Phase 3「XML 拼接引擎与触发时序」的 4 个计划（Wave 0 → 3）
-- `/gsd-review --phase 3 --all` — 可选：用外部 AI 交叉复核这 4 个计划
+- `/gsd-plan-phase 4` — 规划 Phase 4「幻灯片动画 API、写盘注入与扩展参数」（`slide.addAnimation` 写盘注入 + `easing` / `repeatCount` / `autoReverse` 渲染，PRM-03）
+- `/gsd-execute-phase 4` — Phase 3 的 4 个计划（Wave 0 → 3）已全部完成；Phase 4 规划完成后执行它的计划
+- `/gsd-verify-work --phase 3`（或 verifier）— Phase 3 的阶段验证闸门尚未签核：4 个计划都带 SUMMARY，但阶段级 VERIFICATION 未出
 
 ## Session
 
-**Last session:** 2026-11-17T10:26:51.000Z
-**Stopped at:** Completed 03-03-PLAN.md
+**Last session:** 2026-11-17T10:54:32.718Z
+**Stopped at:** Completed 03-04-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -156,6 +158,7 @@ Progress: [███████░░░] 75%
 | Phase 03 P01 | 147min | 3 tasks | 8 files |
 | Phase 03 P02 | 15min | 3 tasks | 2 files |
 | Phase 03 P03 | 27min | 3 tasks | 3 files |
+| Phase 03 P04 | 23min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -224,3 +227,13 @@ Progress: [███████░░░] 75%
 - [Phase 03]: 嵌套片段挂在组拥有者「最后一段模板」的中层 childTnLst —— 取号顺序 = 文档顺序，cTn@id 在整棵 timing 里天然单调递增；挂第一段会打乱文档顺序与 id 顺序的一致性
 - [Phase 03]: splitParLayers 额外返回 ranges（各段在原文里的 start / end）：三层是嵌套的原文切片、拼接不等于原文，用 ranges 表达可复原关系（outer === 原文全文）
 - [Phase 03]: 配对扫描判定闭合标签按第二个字符判断（token.charAt(1) === '/'），不能按首字符 '/' —— token 形如 </p:par> 时首字符是 '<'（03-03 实踩并修正）
+- [Phase 03]: D3-13 落地：fill 的最终取值 = 显式 config.fill 优先，否则按家族推导（out / path ⇒ hold，in / attention ⇒ remove），并在带 presetID= 那个 cTn 的**开始标签**上定点覆写；模板本就没有 fill= 时不注入，子节点的 fill="hold" 一律保留
+- [Phase 03]: D3-16 落地：duration 必填且必须是 ≥ 1 的整数毫秒值，缺失时报错并给出该模板的默认时长建议（duration 必填；fadeIn 默认可用 500ms。），不静默套默认值
+- [Phase 03]: D3-18 落地：type 与家族一致 —— 效果名入口由注册表 resolveEffect 校验，presetKey 入口由引擎用 PRESET_CLASS_TO_TYPE[presetClass] 比对，不符即抛「type 与 presetKey 的家族不符」
+- [Phase 03]: D3-20 落地：效果名入口与 presetKey 入口走同一条校验与渲染路径，同一效果的 XML 逐字符相同（单测固定）
+- [Phase 03]: 家族映射只有一份：TYPE_TO_PRESET_CLASS / PRESET_CLASS_TO_TYPE 定义在 engine.ts 并从 barrel 导出，tests/animation-registry.test.cjs 删掉本地定义表改为 import；presetKey 入口的家族由 presetClass 反推
+- [Phase 03]: presetKey 入口的 params 白名单由注册表推导：命中该 presetKey 的效果名的 paramsRules 之并集（无效果名命中时退回 D20_PARAMS_RULES 全库键之并集），引擎只调 listParamsKeysForPresetKey / validateParamsForPresetKey，不另抄键清单
+- [Phase 03]: 校验集中在一处：duration / delay / type / easing / params 统一由 validateAnimationConfig 校验，resolveDuration / resolveDelay 退化成取值器（同一件事不判两遍）
+- [Phase 03]: 错误契约前缀统一成引擎的：presetKey 入口的 params 校验失败时报 ERROR: genXmlAnimation() error:，注册表的原因文本逐字保留（注册表文案本身未被改写）
+- [Phase 03]: 未知顶层键一律容忍：不报错、不透传，只在配置面上被忽略（id / groupId / extensions / originalEffect 等）
+- [Phase 03]: ASSUMPTION（未验证）：fill 的推导与真实 PowerPoint 产物相反（样本 52/52 入场用 fill="hold"，42 条退场用 fill="remove"），本计划按 D3-13 实现，差异登记为 Phase 5 的 COM 实测项 —— 若实测相反，只改 deriveFillForEffect 的分支

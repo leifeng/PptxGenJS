@@ -92,7 +92,7 @@
 - [x] 03-03-PLAN.md — 把「多个平级效果」加厚成「按触发关系嵌套」：`meantime` / `auto` 的效果被塞进触发源 click 效果中层 par 的 `<p:childTnLst>`，链式向上找最近的 click 组拥有者；页内首个效果是 `auto` 时在产出任何 XML 之前抛错
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-04-PLAN.md — 补齐参数面：`duration` / `delay` / `type` / `easing` / `fill` / `params` 的校验与渲染，效果名入口与 presetKey 入口行为一致；`fill` 按 §2.6 推导并对 `presetID=` 那个 cTn 做定点覆写；presetKey 入口的 params 校验由 `registry.ts` 新增的 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接
+- [x] 03-04-PLAN.md — 补齐参数面：`duration` / `delay` / `type` / `easing` / `fill` / `params` 的校验与渲染，效果名入口与 presetKey 入口行为一致；`fill` 按 §2.6 推导并对 `presetID=` 那个 cTn 做定点覆写；presetKey 入口的 params 校验由 `registry.ts` 新增的 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接
 
 ### Phase 4: 幻灯片动画 API、写盘注入与扩展参数
 **Goal**: 开发者用 `slide.addAnimation(elementId, config)` 声明动画，库把配置里的每项细节渲染出来，并随幻灯片写进最终 `.pptx`。
@@ -125,7 +125,7 @@
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete    | 2026-11-16 |
-| 3. XML 拼接引擎与触发时序 | v1.1 | 3/4 | In Progress | - |
+| 3. XML 拼接引擎与触发时序 | v1.1 | 4/4 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |
 
