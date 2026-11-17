@@ -589,6 +589,101 @@ if (slide && engine) {
     '03-02：renderTimingEnvelope 把片段放进 <p:tnLst>',
     envelope.indexOf(segments[0]) !== -1 && envelope.indexOf(segments[1]) !== -1
   );
+
+  // ── 03-02 / SC3：多效果的 id 唯一、grpId 递增、bldP 一一对应 ─────────────
+  //
+  // 一次调用只解析一个目标 ID，所以同一个元素上的多个效果共用同一个 spid；
+  // `<p:bldP>` 按**效果**计数，不按 par 段计数（D3-07 / GEN-05）。
+  const idSlide = realSlide([makeObject('text', 'card-a')]);
+  const twoEffects = generate(idSlide, 'card-a', [
+    { effect: 'fadeIn', duration: 500 },
+    { effect: 'fadeOut', duration: 500 },
+  ]);
+  const twoXml = twoEffects.xml;
+  const twoIds = ctnIds(twoXml);
+
+  checkTrue(
+    'SC3（多效果）：双效果调用不抛错',
+    twoEffects.error === null,
+    twoEffects.error ? twoEffects.error.message : ''
+  );
+  check('SC3（多效果）：cTn id 两两不同', new Set(twoIds).size, twoIds.length);
+  checkTrue('SC3（多效果）：id 里有 tmRoot 的 1', twoIds.indexOf(1) !== -1);
+  checkTrue('SC3（多效果）：id 里有 mainSeq 的 2', twoIds.indexOf(2) !== -1);
+  check(
+    'SC3（多效果）：id 是 1..N 连续（效果 id 从 3 起、不跳号）',
+    twoIds,
+    twoIds.map((_, index) => index + 1)
+  );
+
+  // 计数器活在调用内部：第二次调用从 3 重新开始，不接着第一次的号走（D3-06）。
+  const twoAgain = generate(realSlide([makeObject('text', 'card-a')]), 'card-a', [
+    { effect: 'fadeIn', duration: 500 },
+    { effect: 'fadeOut', duration: 500 },
+  ]);
+  check(
+    'SC3（多效果）：第二次调用的 id 从头再来（计数器不跨调用续接）',
+    ctnIds(twoAgain.xml),
+    twoIds
+  );
+
+  // grpId 按效果顺序递增；用「带 presetID 的最内层 cTn」定位，不用「第一个 cTn」。
+  const innerCtns = attrsOf(twoXml, /<p:cTn\b[^>]*presetID=[^>]*>/);
+  check('SC3（多效果）：两个效果各有一个带 presetID 的最内层 cTn', innerCtns.length, 2);
+  check('SC3（多效果）：第一个效果的内层 cTn grpId 是 0', innerCtns[0] && innerCtns[0].grpId, '0');
+  check('SC3（多效果）：第二个效果的内层 cTn grpId 是 1', innerCtns[1] && innerCtns[1].grpId, '1');
+  check(
+    'SC3（多效果）：两个效果的 grpId 互不重复',
+    new Set(innerCtns.map((one) => one.grpId)).size,
+    innerCtns.length
+  );
+
+  // `<p:bldP>` 每效果一条，属性顺序固定 spid → grpId → animBg。
+  const bldPs = attrsOf(twoXml, /<p:bldP\b[^>]*>/);
+  check('SC3（多效果）：bldLst 里每效果一条 bldP（共 2 条）', bldPs.length, 2);
+  check(
+    'SC3（多效果）：第一条 bldP 是 spid=2 / grpId=0',
+    [bldPs[0] && bldPs[0].spid, bldPs[0] && bldPs[0].grpId],
+    ['2', '0']
+  );
+  check(
+    'SC3（多效果）：第二条 bldP 是 spid=2 / grpId=1',
+    [bldPs[1] && bldPs[1].spid, bldPs[1] && bldPs[1].grpId],
+    ['2', '1']
+  );
+  checkTrue(
+    'SC3（多效果）：bldP 的属性顺序是 spid → grpId → animBg',
+    twoXml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/><p:bldP spid="2" grpId="1" animBg="1"/>') !== -1
+  );
+  checkTrue('SC3（多效果）：<p:bldLst> 紧跟 </p:tnLst>', twoXml.indexOf('</p:tnLst><p:bldLst>') !== -1);
+
+  // ASSUMPTION（03-02 T2）：一次调用只解析一个目标 ID ⇒ 同一个元素上的两个
+  // 效果共用同一个 spid；bldP 按效果计数 ⇒ 两条同 spid、不同 grpId。
+  check('ASSUMPTION：两条 bldP 的 spid 相同（同一元素上的两个效果）', bldPs.map((one) => one.spid), [
+    '2',
+    '2',
+  ]);
+  check('ASSUMPTION：两条 bldP 的 grpId 不同（0 / 1）', bldPs.map((one) => one.grpId), ['0', '1']);
+
+  // 模板没有 `__GRPID__` 时不注入 grpId 属性（emph:1:2），但 bldLst 里仍有它那条 bldP。
+  //
+  // 注册表里没有任何效果名映射到 emph:1:2 / emph:7:2，所以这条断言走
+  // presetKey 入口；等 03-04 补齐效果名映射后，这条断言继续有效。
+  const emphResult = generate(realSlide([makeObject('text', 'card-a')]), 'card-a', [
+    { presetKey: 'emph:1:2', duration: 2000 },
+  ]);
+  checkTrue(
+    'SC3（无 grpId 模板）：emph:1:2 渲染不抛错',
+    emphResult.error === null,
+    emphResult.error ? emphResult.error.message : ''
+  );
+  const emphTnLst = sliceBetween(emphResult.xml, '<p:tnLst>', '</p:tnLst>');
+  check('SC3（无 grpId 模板）：emph:1:2 的 <p:tnLst> 里没有 grpId 属性', countMatches(emphTnLst, /grpId=/g), 0);
+  checkTrue(
+    'SC3（无 grpId 模板）：emph:1:2 在 bldLst 里仍有它那条 bldP',
+    emphResult.xml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1
+  );
+  check('SC3（无 grpId 模板）：emph:1:2 只产生一条 bldP', countMatches(emphResult.xml, /<p:bldP\b/g), 1);
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
