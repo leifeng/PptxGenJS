@@ -19,6 +19,14 @@
  *   - D3-07：`<p:bldLst>` 每效果一条 `<p:bldP spid grpId animBg="1"/>`。
  *   - D3-08：一次调用把整组配置收全 —— 数组按配置顺序拼一棵 `<p:timing>`，
  *     不提供 append 式的增量构建器（拼两棵 `<p:timing>` 是非法的）。
+ *   - D3-09：嵌套效果（`meantime` / `auto`）**只保留含 `presetID=` 的最内层
+ *     行为 par** —— 它自己的外层（`cond delay="indefinite"`）与中层
+ *     （`cond delay="0"`）一并丢弃，id 也不给它们留（D3-06）。
+ *   - D3-11：「前一个效果」= 配置数组里的前一个。`meantime` / `auto` 挂在
+ *     **最近的 click 组拥有者**下（链式向上找）；嵌套片段与组拥有者的内层
+ *     行为 par **平级**（同一个中层 par 的 `<p:childTnLst>`），排在其后。
+ *   - D3-12：页内第一个效果是 `meantime` 时按 `click` 渲染；页内第一个效果是
+ *     `auto` 时直接抛错 —— 这一页还没有可依附的前一个触发源。
  *   - D3-14：`delay` 只落最内层行为 par 的 `<p:cond delay="…">`，中层 par 的 cond 固定 0。
  *   - D3-16：`duration` 必填，缺失即报错并给出该模板的 `defaultDuration` 作建议值。
  *   - D3-17：模板的三层 par 骨架原样保留，引擎只做 **token 级**替换 ——
@@ -68,8 +76,13 @@ import { exitTemplates } from './exit';
 import { pathTemplates } from './path';
 import { escapeTemplateValue, getTemplateByPresetKey, resolveEffect } from './registry';
 import type { AnimationTemplate } from './registry';
-import { NODE_TYPE_BY_TRIGGER } from './trigger';
-import type { AnimationTrigger } from './trigger';
+import {
+  NODE_TYPE_BY_TRIGGER,
+  planTriggerTree,
+  replaceChildTnLstContent,
+  splitParLayers,
+} from './trigger';
+import type { AnimationTrigger, TriggerNode } from './trigger';
 import { SLIDE_OBJECT_TYPES } from '../core-enums';
 import type { AnimationConfig, ISlideObject } from '../core-interfaces';
 
@@ -277,8 +290,20 @@ export interface PreparedEffect {
   templates: string[];
   /** 该效果的 grpId（从 0 起按效果顺序递增；combo 的几段共用同一个）。 */
   grpId: number;
-  /** 触发方式（`nodeType` 由它查 `NODE_TYPE_BY_TRIGGER` 得到）。 */
+  /**
+   * 触发方式（`nodeType` 由它查 `NODE_TYPE_BY_TRIGGER` 得到）。
+   *
+   * 这里存的是**归一后**的触发方式：页内第一个效果若写的是 `meantime`，
+   * 按 D3-12 归一成 `click`（这一页还没有可依附的前一个触发源），
+   * 因此它的 `nodeType` 是 `clickEffect`。
+   */
   trigger: AnimationTrigger;
+  /** 配置里写的原始触发方式（归一前的值，排查问题时看它）。 */
+  rawTrigger: AnimationTrigger;
+  /** 该效果在触发树里的节点（归属口径见 `planTriggerTree`）。 */
+  node: TriggerNode;
+  /** 是否是挂在组拥有者下面的嵌套效果（D3-09 / D3-11）。 */
+  nested: boolean;
   /** 目标 spid。 */
   spid: number;
   /** 延迟（毫秒）。 */
@@ -419,6 +444,22 @@ interface TemplateValues {
 }
 
 /**
+ * 把一个准备好的效果摊成回填取值。
+ *
+ * @param {PreparedEffect} effect 一个准备好的效果
+ * @returns {TemplateValues} 回填取值
+ */
+function valuesFor(effect: PreparedEffect): TemplateValues {
+  return {
+    spid: effect.spid,
+    grpId: effect.grpId,
+    nodeType: NODE_TYPE_BY_TRIGGER[effect.trigger],
+    duration: effect.duration,
+    delay: effect.delay,
+  };
+}
+
+/**
  * 把一个模板回填成可用的 XML 片段。
  *
  * 只做 **token 级**替换，不重建任何 `<p:cTn>`（D3-17 / T-03-17）：
@@ -462,6 +503,73 @@ function renderTemplate(
 }
 
 /**
+ * 只渲染模板的**最内层行为 par**（嵌套效果用，D3-09）。
+ *
+ * 嵌套效果（`meantime` / `auto`）不保留自己的外层与中层 par ——
+ * 那两层会跟组拥有者的外层 / 中层重复（`delay="indefinite"` 与
+ * `delay="0"` 各多出一份）。所以这里只切出含 `presetID=` 的那一段，
+ * 再按 token 回填。切分用 `splitParLayers`（深度感知的配对扫描，
+ * 不假设「第一个闭合标签就是本层的」）。
+ *
+ * @param {string} template 模板正文
+ * @param {string} presetKey 模板键（异常信息用）
+ * @param {TemplateValues} values 回填取值
+ * @param {IdCounter} counter `cTn@id` 计数器（D3-06）
+ * @returns {string} 最内层行为 par 的片段
+ */
+function renderInnerLayer(
+  template: string,
+  presetKey: string,
+  values: TemplateValues,
+  counter: IdCounter
+): string {
+  const layers = splitParLayers(template, presetKey);
+
+  // 最内层行为 par 自己的 cond delay 就是配置值（D3-14）。
+  let xml = layers.inner.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
+
+  // `__ID__` 按出现先后顺序取号（D3-06）：嵌套效果只消耗**内层**那几个 id，
+  // 它被丢掉的外层 / 中层不留号。
+  xml = xml.replace(/__ID__/g, () => {
+    const id = counter.next;
+    counter.next += 1;
+    return escapeTemplateValue(String(id));
+  });
+
+  xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
+  xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
+  xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
+  xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));
+
+  return xml;
+}
+
+/**
+ * 把嵌套片段插进组拥有者那一段的**中层** `<p:childTnLst>`。
+ *
+ * 插进去的位置是「组拥有者的内层行为 par 之后」—— 两者平级、同一层
+ * （D3-11）。切分用的是**渲染后**的文本（token 已回填），但 par 骨架
+ * 没变，`splitParLayers` 照样能切。
+ *
+ * @param {string} renderedSegment 组拥有者渲染好的一段（三层骨架）
+ * @param {string} presetKey 模板键（异常信息用）
+ * @param {string[]} children 嵌套片段（已渲染）
+ * @returns {string} 插好嵌套片段的那一段
+ */
+function insertNestedSegments(
+  renderedSegment: string,
+  presetKey: string,
+  children: string[]
+): string {
+  const layers = splitParLayers(renderedSegment, presetKey);
+  const ranges = layers.ranges;
+  const outerOwn = renderedSegment.slice(ranges.outer.start, ranges.middle.start);
+  const outerTail = renderedSegment.slice(ranges.middle.end, ranges.outer.end);
+  const middle = replaceChildTnLstContent(layers.middle, [layers.inner].concat(children));
+  return outerOwn + middle + outerTail;
+}
+
+/**
  * 第一步：把整组配置解析成「准备好的效果」（**不产出任何 XML**）。
  *
  * D3-08：一次调用收全 —— 数组里的每个效果都在这里解析完，
@@ -482,18 +590,48 @@ export function prepareEffects(
   configs: AnimationConfig | AnimationConfig[]
 ): PreparedEffect[] {
   const list = normalizeConfig(configs);
+
+  // 先把触发方式解析出来、排成一棵触发树（D3-11 / D3-12）。
+  // 「第一个效果不能是 afterEffect」这条错必须**早于**目标解析 ——
+  // 页内第一个效果就没有可依附的前一个触发源，这跟目标存不存在无关。
+  const rawTriggers: AnimationTrigger[] = [];
+  for (const item of list) {
+    rawTriggers.push(resolveTrigger(item));
+  }
+  const tree = planTriggerTree(rawTriggers);
+
+  // 归属口径完全由 `planTriggerTree` 决定（T-03-13）：顶层节点是组拥有者，
+  // 其余节点都是挂在某个组拥有者下面的嵌套效果。
+  const ownerIndexes = new Set<number>();
+  const nodeByIndex = new Map<number, TriggerNode>();
+  const collect = (nodes: TriggerNode[]): void => {
+    for (const node of nodes) {
+      nodeByIndex.set(node.index, node);
+      if (node.children.length > 0) {
+        collect(node.children);
+      }
+    }
+  };
+  for (const owner of tree) {
+    ownerIndexes.add(owner.index);
+    collect([owner]);
+  }
+
   const spid = resolveTargetSpid(host, elId);
   const prepared: PreparedEffect[] = [];
 
   for (let index = 0; index < list.length; index++) {
     const item = list[index];
+    const node = nodeByIndex.get(index);
+    if (!node) {
+      throw engineError(`内部错误：第 ${index + 1} 个效果没有触发树节点。`);
+    }
 
     // 注册表抛出的错误原样上抛，引擎不 catch、不改写前缀（D3-04 / T-03-08）。
     const resolved = resolveEffectConfig(item);
     const meta = templateMetaFor(resolved.presetKeys[0]);
     const duration = resolveDuration(item, meta.defaultDuration);
     const delay = resolveDelay(item);
-    const trigger = resolveTrigger(item);
 
     prepared.push({
       index,
@@ -501,7 +639,11 @@ export function prepareEffects(
       templates: resolved.templates.slice(),
       // grpId 按效果在配置里的序号分配（0、1、2…），combo 的几段共用同一个（D3-07 / D3-23）。
       grpId: index,
-      trigger,
+      // 归一后的触发方式：页内第一个 `meantime` 按 `click` 渲染（D3-12）。
+      trigger: node.kind,
+      rawTrigger: rawTriggers[index],
+      node,
+      nested: !ownerIndexes.has(index),
       spid,
       delay,
       duration,
@@ -521,6 +663,15 @@ export function prepareEffects(
  * 「效果顺序 → 段顺序 → 模板内 `__ID__` 出现顺序」；
  * combo 展开成多段时，几段各自连续取号（D3-19）。
  *
+ * D3-11：片段按**触发树**装配 ——
+ *  - 顶层节点（组拥有者）整段三层骨架都保留；
+ *  - 挂在它下面的嵌套效果（`meantime` / `auto`）只保留**最内层行为 par**
+ *    （D3-09），插进组拥有者**最后一段模板**的中层 `<p:childTnLst>`，
+ *    与组拥有者的内层行为 par 平级、排在其后。
+ *
+ * 取号顺序也跟着文档顺序走：组拥有者的几段先取号，嵌套片段再取号，
+ * 下一个组最后取号 —— 因此 `cTn@id` 在文档顺序上单调递增。
+ *
  * @param {PreparedEffect[]} prepared 第一步的产物
  * @param {IdCounter} [counter] id 计数器（缺省新建一个，调用内有效）
  * @returns {string[]} 按顺序排好的片段数组
@@ -531,23 +682,45 @@ export function renderEffectSegments(
 ): string[] {
   const segments: string[] = [];
 
-  for (const effect of prepared) {
-    const nodeType = NODE_TYPE_BY_TRIGGER[effect.trigger];
-    for (const template of effect.templates) {
-      segments.push(
-        renderTemplate(
-          template,
-          {
-            spid: effect.spid,
-            grpId: effect.grpId,
-            nodeType,
-            duration: effect.duration,
-            delay: effect.delay,
-          },
-          counter
-        )
+  for (const owner of prepared) {
+    // 嵌套效果不单独成段 —— 它由组拥有者带着渲染（D3-11）。
+    if (owner.nested) {
+      continue;
+    }
+
+    const children = owner.node.children
+      .map((child) => prepared[child.index])
+      .filter((child): child is PreparedEffect => child !== undefined);
+
+    // 组拥有者自己的每一段模板：整段三层骨架都保留。
+    const ownerSegments: string[] = [];
+    for (const template of owner.templates) {
+      ownerSegments.push(renderTemplate(template, valuesFor(owner), counter));
+    }
+
+    if (children.length > 0 && ownerSegments.length > 0) {
+      // 嵌套效果只渲染最内层行为 par（D3-09）：它自己的外层
+      // （`cond delay="indefinite"`）与中层（`cond delay="0"`）都丢弃，
+      // id 也不给它们留（D3-06）—— 只有内层那几个 id 被消耗掉。
+      const nestedSegments: string[] = [];
+      for (const child of children) {
+        for (let i = 0; i < child.templates.length; i++) {
+          nestedSegments.push(
+            renderInnerLayer(child.templates[i], child.presetKeys[i], valuesFor(child), counter)
+          );
+        }
+      }
+
+      // 插进组拥有者最后一段模板的中层 `<p:childTnLst>`（D3-11）。
+      const lastIndex = ownerSegments.length - 1;
+      ownerSegments[lastIndex] = insertNestedSegments(
+        ownerSegments[lastIndex],
+        owner.presetKeys[lastIndex],
+        nestedSegments
       );
     }
+
+    segments.push(...ownerSegments);
   }
 
   return segments;
