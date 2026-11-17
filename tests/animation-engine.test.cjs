@@ -860,5 +860,199 @@ if (trigger && registry) {
   );
 }
 
+// ── SC4（触发时序）：click / meantime / auto 的分组与嵌套 ────────────────────
+//
+// 归属：SC4 → 03-01 实现 click 行 / 03-03 补齐 meantime / auto 嵌套。
+//
+// 断言一律**模板无关**：不写死 cTn 的 id 号段，也不写死绝对下标 ——
+// 效果段靠 `presetClass` 区分（entr:10:0 与 exit:10:0 的 presetID 都是 "10"，
+// 光看 presetID 分不出来）。
+
+if (slide && engine) {
+  /**
+   * 走一遍 `<p:par>` 嵌套：每个 par 记下**自己**的 cTn 属性、深度与父 par。
+   *
+   * 「自己的 cTn」= 该 par 里第一个 `<p:cTn>`（模板骨架里 par 直接包着自己的
+   * cTn）—— 不是「体内出现过 presetID=」：外层 / 中层 par 的体内也有 presetID。
+   *
+   * @param {string} xml XML 文本
+   * @returns {Array<{start: number, depth: number, parentStart: number, attrs: Object, hasPresetId: boolean}>}
+   */
+  function parLayers(xml) {
+    const text = String(xml);
+    const found = [];
+    const stack = [];
+    const tokenRe = /<p:par\b[^>]*>|<\/p:par>/g;
+    let token = tokenRe.exec(text);
+    while (token !== null) {
+      if (token[0] !== '</p:par>') {
+        stack.push({ start: token.index, depth: stack.length });
+      } else {
+        const open = stack.pop();
+        if (open) {
+          const body = text.slice(open.start, token.index + token[0].length);
+          const ctn = /<p:cTn\b[^>]*>/.exec(body);
+          const attrs = ctn ? attrsOf(ctn[0], /<p:cTn\b[^>]*>/g)[0] || {} : {};
+          found.push({
+            start: open.start,
+            depth: open.depth,
+            parentStart: stack.length ? stack[stack.length - 1].start : -1,
+            attrs: attrs,
+            hasPresetId: attrs.presetID !== undefined,
+          });
+        }
+      }
+      token = tokenRe.exec(text);
+    }
+    // 栈是「先出内层」，这里按起点排回文档顺序。
+    found.sort((a, b) => a.start - b.start);
+    return found;
+  }
+
+  // ── SC4-A：页内首个效果是 afterEffect ⇒ 早失败（D3-12 / T-03-06）──────
+  const firstAuto = generate(slide, 'card-a', {
+    effect: 'fadeIn',
+    duration: 500,
+    trigger: 'auto',
+  });
+  checkTrue('SC4-A：首个效果是 auto 时抛错', firstAuto.error !== null);
+  checkTrue('SC4-A：抛错时一个字符的 XML 都没产出', firstAuto.xml === '');
+  checkTrue(
+    'SC4-A：错误消息点名 afterEffect',
+    firstAuto.error ? firstAuto.error.message.indexOf('afterEffect') !== -1 : false,
+    firstAuto.error ? firstAuto.error.message : ''
+  );
+
+  // ── SC4-B：页内首个效果是 meantime ⇒ 按 click 渲染（D3-12）──────────────
+  const firstMeanwhile = generate(slide, 'card-a', {
+    effect: 'fadeIn',
+    duration: 500,
+    trigger: 'meantime',
+  });
+  checkTrue('SC4-B：首个效果是 meantime 时不抛错', firstMeanwhile.error === null);
+  checkTrue(
+    'SC4-B：按 click 渲染（nodeType="clickEffect"）',
+    firstMeanwhile.xml.indexOf('nodeType="clickEffect"') !== -1
+  );
+  checkTrue(
+    'SC4-B：不渲染成 withEffect',
+    firstMeanwhile.xml.indexOf('nodeType="withEffect"') === -1
+  );
+  check(
+    'SC4-B：只有一段最内层行为 par',
+    parLayers(firstMeanwhile.xml).filter((one) => one.hasPresetId).length,
+    1
+  );
+  check(
+    'SC4-B：那一段是 clickEffect',
+    parLayers(firstMeanwhile.xml).filter((one) => one.hasPresetId)[0].attrs.nodeType,
+    'clickEffect'
+  );
+
+  // ── SC4-C：click + meantime ⇒ 嵌进上一层（D3-09 / D3-11）────────────────
+  const nested = generate(slide, 'card-a', [
+    { effect: 'fadeIn', duration: 500, delay: 300, trigger: 'click' },
+    { effect: 'fadeOut', duration: 400, delay: 200, trigger: 'meantime' },
+  ]);
+  checkTrue('SC4-C：click + meantime 不抛错', nested.error === null, nested.error ? nested.error.message : '');
+  const nestedLayers = parLayers(nested.xml);
+  const nestedBehaviors = nestedLayers.filter((one) => one.hasPresetId);
+  check('SC4-C：顶层组只有 1 个（嵌套效果不另起外层 par）', nestedLayers.filter((one) => one.depth === 1).length, 1);
+  check('SC4-C：最内层行为 par 有 2 段', nestedBehaviors.length, 2);
+  check('SC4-C：两段行为 par 在同一层', nestedBehaviors[0].depth === nestedBehaviors[1].depth, true);
+  check(
+    'SC4-C：两段行为 par 挂在同一个父 par 下（同一个中层 par 的 childTnLst）',
+    nestedBehaviors[0].parentStart === nestedBehaviors[1].parentStart,
+    true
+  );
+  check(
+    'SC4-C：两段行为 par 的 presetClass 依次是 entr / exit',
+    nestedBehaviors.map((one) => one.attrs.presetClass),
+    ['entr', 'exit']
+  );
+  check('SC4-C：两段行为 par 的 grpId 依次是 0 / 1', nestedBehaviors.map((one) => one.attrs.grpId), ['0', '1']);
+  check('SC4-C：delay="indefinite" 恰好 1 次', countMatches(nested.xml, /delay="indefinite"/g), 1);
+  check('SC4-C：nodeType="clickEffect" 恰好 1 次', countMatches(nested.xml, /nodeType="clickEffect"/g), 1);
+  check('SC4-C：nodeType="withEffect" 恰好 1 次', countMatches(nested.xml, /nodeType="withEffect"/g), 1);
+  checkTrue('SC4-C：组那一层的 delay 落在 300 上', nested.xml.indexOf('<p:cond delay="300"/>') !== -1);
+  checkTrue('SC4-C：嵌套那一层的 delay 落在 200 上', nested.xml.indexOf('<p:cond delay="200"/>') !== -1);
+  const nestedIds = ctnIds(nested.xml);
+  check(
+    'SC4-C：cTn id 在文档顺序上单调递增',
+    nestedIds.every((value, index) => index === 0 || value > nestedIds[index - 1]),
+    true
+  );
+
+  // ── SC4-D：click → meantime → auto 链式归为一组（D3-11）─────────────────
+  const chained = generate(slide, 'card-a', [
+    { effect: 'fadeIn', duration: 500, delay: 300, trigger: 'click' },
+    { effect: 'fadeOut', duration: 400, delay: 200, trigger: 'meantime' },
+    { effect: 'fadeIn', duration: 300, delay: 100, trigger: 'auto' },
+  ]);
+  checkTrue('SC4-D：链式三个效果不抛错', chained.error === null, chained.error ? chained.error.message : '');
+  const chainedLayers = parLayers(chained.xml);
+  const chainedBehaviors = chainedLayers.filter((one) => one.hasPresetId);
+  check('SC4-D：链式的 3 个效果归成 1 个顶层组', chainedLayers.filter((one) => one.depth === 1).length, 1);
+  check('SC4-D：最内层行为 par 有 3 段', chainedBehaviors.length, 3);
+  check(
+    'SC4-D：三种 nodeType 各 1 次',
+    [
+      countMatches(chained.xml, /nodeType="clickEffect"/g),
+      countMatches(chained.xml, /nodeType="withEffect"/g),
+      countMatches(chained.xml, /nodeType="afterEffect"/g),
+    ],
+    [1, 1, 1]
+  );
+  check(
+    'SC4-D：内层 grpId 依次是 0 / 1 / 2',
+    chainedBehaviors.map((one) => one.attrs.grpId),
+    ['0', '1', '2']
+  );
+  check('SC4-D：<p:bldP> 恰好 3 条', countMatches(chained.xml, /<p:bldP\b/g), 3);
+  check(
+    'SC4-D：三段行为 par 都在同一个父 par 下',
+    chainedBehaviors[0].parentStart === chainedBehaviors[1].parentStart &&
+      chainedBehaviors[1].parentStart === chainedBehaviors[2].parentStart,
+    true
+  );
+
+  // ── SC4-E：两个 click ⇒ 各自成组（D3-11）────────────────────────────────
+  const twoClicks = generate(slide, 'card-a', [
+    { effect: 'fadeIn', duration: 500, trigger: 'click' },
+    { effect: 'fadeOut', duration: 400, trigger: 'click' },
+  ]);
+  checkTrue('SC4-E：两个 click 不抛错', twoClicks.error === null, twoClicks.error ? twoClicks.error.message : '');
+  const twoClickLayers = parLayers(twoClicks.xml);
+  const twoClickBehaviors = twoClickLayers.filter((one) => one.hasPresetId);
+  check('SC4-E：两个 click 各自成组', twoClickLayers.filter((one) => one.depth === 1).length, 2);
+  check('SC4-E：最内层行为 par 有 2 段', twoClickBehaviors.length, 2);
+  check('SC4-E：nodeType="clickEffect" 出现 2 次', countMatches(twoClicks.xml, /nodeType="clickEffect"/g), 2);
+  check('SC4-E：两个组各带一份 delay="indefinite"', countMatches(twoClicks.xml, /delay="indefinite"/g), 2);
+  check(
+    'SC4-E：两段行为 par 挂在不同的父 par 下（各自成组）',
+    twoClickBehaviors[0].parentStart !== twoClickBehaviors[1].parentStart,
+    true
+  );
+
+  // ── SC4-F：nodeType 只写在带 presetID= 的 cTn 上（T-03-07 / D3-10）──────
+  check(
+    'SC4-F：带 nodeType 的 cTn 只有 tmRoot / mainSeq 与那两段行为 par',
+    attrsOf(nested.xml, /<p:cTn\b[^>]*>/g)
+      .filter((one) => one.nodeType !== undefined)
+      .map((one) => (one.presetID !== undefined ? 'presetID' : one.nodeType)),
+    ['tmRoot', 'mainSeq', 'presetID', 'presetID']
+  );
+  check(
+    'SC4-F：外层 / 中层的 cTn 都不带 nodeType',
+    nestedLayers.filter((one) => one.depth === 1 || one.depth === 2).map((one) => one.attrs.nodeType),
+    [undefined, undefined]
+  );
+  check(
+    'SC4-F：withEffect 那一段自己带 presetID=',
+    nestedBehaviors[1].attrs.presetID !== undefined && nestedBehaviors[1].attrs.nodeType === 'withEffect',
+    true
+  );
+}
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
