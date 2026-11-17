@@ -1054,5 +1054,304 @@ if (slide && engine) {
   );
 }
 
+// ── PRM-01 断言（03-04 T3）───────────────────────────────────────────────
+//
+// 归属：03-04 负责参数面（duration / delay / type / easing / params）与
+// 双入口（D3-20）。
+//
+// 断言口径：不写死 cTn 的 id 号段，一律靠「带 presetID= 的那一层」定位；
+// delay 的落点靠「每一层 par 自己 cTn 之后的第一个 <p:cond>」判定。
+
+if (slide && engine) {
+  /**
+   * 取标签上的属性（键 → 值）。
+   *
+   * @param {string} tag 标签原文
+   * @returns {Object} 属性表
+   */
+  function tagAttrs(tag) {
+    const attrs = {};
+    const pattern = /([A-Za-z_:][-A-Za-z0-9_:.]*)="([^"]*)"/g;
+    let one = pattern.exec(tag);
+    while (one !== null) {
+      attrs[one[1]] = one[2];
+      one = pattern.exec(tag);
+    }
+    return attrs;
+  }
+
+  /**
+   * 逐层拆出每个 par 的「自己的 cTn 属性」与「自己的 cond」。
+   *
+   * depth：tmRoot 那层是 0，往里每嵌一层 +1。
+   *
+   * @param {string} xml 整段 XML
+   * @returns {Array<Object>} 每层 par 的描述
+   */
+  function parOwnLayers(xml) {
+    const text = String(xml);
+    const found = [];
+    const stack = [];
+    let cursor = 0;
+    while (cursor < text.length) {
+      const openAt = text.indexOf('<p:par', cursor);
+      const closeAt = text.indexOf('</p:par>', cursor);
+      if (openAt === -1 && closeAt === -1) break;
+      if (openAt !== -1 && (closeAt === -1 || openAt < closeAt)) {
+        stack.push({ start: openAt, depth: stack.length });
+        cursor = text.indexOf('>', openAt) + 1;
+        continue;
+      }
+      const open = stack.pop();
+      if (open) {
+        const body = text.slice(open.start, closeAt);
+        const ctnAt = body.indexOf('<p:cTn');
+        const ctnEnd = ctnAt === -1 ? -1 : body.indexOf('>', ctnAt);
+        const attrs = ctnAt === -1 || ctnEnd === -1 ? {} : tagAttrs(body.slice(ctnAt, ctnEnd + 1));
+        const after = ctnAt === -1 ? '' : body.slice(ctnEnd + 1);
+        const condAt = after.indexOf('<p:cond ');
+        const condEnd = condAt === -1 ? -1 : after.indexOf('>', condAt);
+        found.push({
+          depth: open.depth,
+          start: open.start,
+          attrs: attrs,
+          hasPresetId: attrs.presetID !== undefined,
+          cond: condAt === -1 || condEnd === -1 ? '' : after.slice(condAt, condEnd + 1),
+        });
+      }
+      cursor = closeAt + '</p:par>'.length;
+    }
+    found.sort((a, b) => a.start - b.start);
+    return found;
+  }
+
+  /**
+   * 取「带 presetID= 的那一层」（最内层行为 par）。
+   *
+   * @param {string} xml 整段 XML
+   * @returns {Object} 该层的描述
+   */
+  function behaviorLayer(xml) {
+    const layers = parOwnLayers(xml).filter((one) => one.hasPresetId);
+    return layers[0] || {};
+  }
+
+  /**
+   * 取 cond 上的 delay 取值。
+   *
+   * @param {string} cond cond 标签原文
+   * @returns {string|undefined} delay 取值
+   */
+  function condDelay(cond) {
+    return tagAttrs(cond).delay;
+  }
+
+  /**
+   * 统计子串出现次数。
+   *
+   * @param {string} text 原文
+   * @param {string} needle 子串
+   * @returns {number} 次数
+   */
+  function countOccurrences(text, needle) {
+    let count = 0;
+    let at = text.indexOf(needle);
+    while (at !== -1) {
+      count++;
+      at = text.indexOf(needle, at + needle.length);
+    }
+    return count;
+  }
+
+  // ── duration：必填、有限、≥ 1 的整数（D3-16 / PRM-01 / T-03-09）─────────
+  const dur600 = generate(slide, 'card-a', { effect: 'fadeIn', duration: 600 });
+  checkTrue(
+    'PRM-01：duration=600 渲染成 dur="600"',
+    dur600.error === null && dur600.xml.indexOf('dur="600"') !== -1,
+    dur600.error ? dur600.error.message : ''
+  );
+  const durMissing = generate(slide, 'card-a', { effect: 'fadeIn' });
+  checkTrue('PRM-01：缺 duration 抛错', durMissing.error !== null);
+  checkTrue(
+    'PRM-01：缺 duration 的错误消息写明「duration 必填」',
+    durMissing.error !== null && durMissing.error.message.indexOf('duration 必填') !== -1,
+    durMissing.error ? durMissing.error.message : ''
+  );
+  checkTrue(
+    'PRM-01：缺 duration 的错误消息带默认时长 500',
+    durMissing.error !== null && durMissing.error.message.indexOf('500') !== -1,
+    durMissing.error ? durMissing.error.message : ''
+  );
+  checkTrue(
+    'PRM-01：duration=0 抛错',
+    generate(slide, 'card-a', { effect: 'fadeIn', duration: 0 }).error !== null
+  );
+  checkTrue(
+    'PRM-01：duration=-1 抛错',
+    generate(slide, 'card-a', { effect: 'fadeIn', duration: -1 }).error !== null
+  );
+  checkTrue(
+    'PRM-01：duration 不是数字时抛错',
+    generate(slide, 'card-a', { effect: 'fadeIn', duration: 'x' }).error !== null
+  );
+
+  // ── delay：只落最内层 par 的 cond，中层固定 0（D3-14 / PRM-01）──────────
+  const delayed = generate(slide, 'card-a', { effect: 'fadeIn', duration: 600, delay: 300 });
+  const delayedLayers = parOwnLayers(delayed.xml);
+  const delayedBehavior = delayedLayers.filter((one) => one.hasPresetId)[0] || {};
+  const delayedMiddle = delayedLayers.filter((one) => one.depth === 2)[0] || {};
+  checkTrue(
+    'PRM-01：delay=300 落在最内层行为 par 的 cond 上',
+    condDelay(delayedBehavior.cond) === '300',
+    `cond=${delayedBehavior.cond}`
+  );
+  checkTrue(
+    'PRM-01：中层 par 的 cond 固定为 delay="0"',
+    condDelay(delayedMiddle.cond) === '0',
+    `cond=${delayedMiddle.cond}`
+  );
+
+  // ── type：presetKey 入口要比家族（D3-18 / T-03-20）─────────────────────
+  const typeMismatch = generate(slide, 'card-a', { presetKey: 'entr:10:0', duration: 500, type: 'out' });
+  checkTrue('PRM-01：presetKey 与 type 家族不符时抛错', typeMismatch.error !== null);
+  checkTrue(
+    'PRM-01：家族不符的错误消息写明「type 与 presetKey 的家族不符」',
+    typeMismatch.error !== null && typeMismatch.error.message.indexOf('type 与 presetKey 的家族不符') !== -1,
+    typeMismatch.error ? typeMismatch.error.message : ''
+  );
+  const typeOk = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500, type: 'in' });
+  checkTrue('PRM-01：效果名入口 type 为 in 时不抛错', typeOk.error === null, typeOk.error ? typeOk.error.message : '');
+
+  // ── easing：只校验，不进 XML（D3-15 / T-03-21）──────────────────────────
+  const easingBad = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500, easing: 'nope' });
+  checkTrue('PRM-01：非法 easing 抛错', easingBad.error !== null);
+  checkTrue(
+    'PRM-01：非法 easing 的错误消息列出五个合法值',
+    easingBad.error !== null &&
+      ['linear', 'easeIn', 'easeOut', 'easeInOut', 'swing'].every(
+        (one) => easingBad.error.message.indexOf(one) !== -1
+      ),
+    easingBad.error ? easingBad.error.message : ''
+  );
+  const easingOk = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500, easing: 'easeInOut' });
+  checkTrue('PRM-01：合法 easing 不抛错', easingOk.error === null, easingOk.error ? easingOk.error.message : '');
+  checkTrue('PRM-01：easing 不进 XML', easingOk.error === null && easingOk.xml.indexOf('easing') === -1);
+  checkTrue(
+    'PRM-01：easing 的取值不回显进 XML',
+    easingOk.error === null && easingOk.xml.indexOf('easeInOut') === -1
+  );
+
+  // ── params：键与值的形状，两个入口各按各的白名单（D3-15 / T-03-20）────
+  const paramsNumber = generate(slide, 'card-a', {
+    effect: 'fxBlindsH',
+    duration: 700,
+    params: { '--ppt-slat': 16 },
+  });
+  checkTrue('PRM-01：params 的值不是字符串时抛错', paramsNumber.error !== null);
+  checkTrue(
+    'PRM-01：params 值类型错误的错误消息写明「必须是字符串」',
+    paramsNumber.error !== null && paramsNumber.error.message.indexOf('必须是字符串') !== -1,
+    paramsNumber.error ? paramsNumber.error.message : ''
+  );
+  const paramsBadKey = generate(slide, 'card-a', {
+    effect: 'fadeIn',
+    duration: 500,
+    params: { '--ppt-slat': '16px' },
+  });
+  checkTrue('PRM-01：效果名入口不接受该参数时抛错', paramsBadKey.error !== null);
+  checkTrue(
+    'PRM-01：效果名入口的参数错误前缀是 resolveEffect',
+    paramsBadKey.error !== null && paramsBadKey.error.message.indexOf('ERROR: resolveEffect() error:') === 0,
+    paramsBadKey.error ? paramsBadKey.error.message : ''
+  );
+  const paramsPresetOk = generate(slide, 'card-a', {
+    presetKey: 'entr:3:10',
+    duration: 700,
+    params: { '--ppt-slat': '16px' },
+  });
+  checkTrue(
+    'PRM-01：presetKey 入口接受属于自己的参数',
+    paramsPresetOk.error === null,
+    paramsPresetOk.error ? paramsPresetOk.error.message : ''
+  );
+  const paramsPresetOk2 = generate(slide, 'card-a', {
+    presetKey: 'entr:3:10',
+    duration: 700,
+    params: { '--ppt-reveal-pos': '0% 0%' },
+  });
+  checkTrue(
+    'PRM-01：presetKey 入口接受 --ppt-reveal-pos',
+    paramsPresetOk2.error === null,
+    paramsPresetOk2.error ? paramsPresetOk2.error.message : ''
+  );
+  const paramsPresetBad = generate(slide, 'card-a', {
+    presetKey: 'entr:10:0',
+    duration: 500,
+    params: { '--ppt-slat': '16px' },
+  });
+  checkTrue('PRM-01：presetKey 入口拒绝不属于它的参数', paramsPresetBad.error !== null);
+  checkTrue(
+    'PRM-01：presetKey 入口的参数错误消息列出可用参数',
+    paramsPresetBad.error !== null && paramsPresetBad.error.message.indexOf('可用') !== -1,
+    paramsPresetBad.error ? paramsPresetBad.error.message : ''
+  );
+  const paramsPresetNumber = generate(slide, 'card-a', {
+    presetKey: 'entr:3:10',
+    duration: 700,
+    params: { '--ppt-slat': 16 },
+  });
+  checkTrue(
+    'PRM-01：presetKey 入口的 params 值不是字符串时抛错',
+    paramsPresetNumber.error !== null,
+    paramsPresetNumber.error ? paramsPresetNumber.error.message : ''
+  );
+
+  // ── 双入口：逐字符相同（D3-20 / SC1）──────────────────────────────────
+  const byEffect = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500 });
+  const byPreset = generate(slide, 'card-a', { presetKey: 'entr:10:0', duration: 500 });
+  checkTrue('PRM-01：两个入口都不抛错', byEffect.error === null && byPreset.error === null);
+  checkTrue('PRM-01：效果名入口与 presetKey 入口逐字符相同', byEffect.xml === byPreset.xml);
+  const unknownPreset = generate(slide, 'card-a', { presetKey: 'entr:99:99', duration: 500 });
+  checkTrue('PRM-01：未知 presetKey 抛错', unknownPreset.error !== null);
+  checkTrue(
+    'PRM-01：未知 presetKey 的错误消息列出可用 presetKey',
+    unknownPreset.error !== null && unknownPreset.error.message.indexOf('可用 presetKey') !== -1,
+    unknownPreset.error ? unknownPreset.error.message : ''
+  );
+
+  // ── 未知顶层键：容忍且不透传（SC5）────────────────────────────────────
+  const unknownKeys = generate(slide, 'card-a', {
+    effect: 'fadeIn',
+    duration: 500,
+    originalEffect: 'x',
+    groupId: 7,
+  });
+  checkTrue('PRM-01：未知顶层键不抛错', unknownKeys.error === null, unknownKeys.error ? unknownKeys.error.message : '');
+  checkTrue(
+    'PRM-01：未知顶层键不进 XML',
+    unknownKeys.error === null && unknownKeys.xml.indexOf('originalEffect') === -1
+  );
+
+  // ── 模板缺省占位符：模板没有的属性不注入（D3-13 / T-03-19）────────────
+  const emphPreset = generate(slide, 'card-a', { presetKey: 'emph:1:2', duration: 2000 });
+  const emphLayer = behaviorLayer(emphPreset.xml);
+  checkTrue(
+    'PRM-01：模板没有 grpId 时，内层段也不带 grpId',
+    emphLayer.attrs.grpId === undefined,
+    `attrs=${brief(emphLayer.attrs)}`
+  );
+  checkTrue(
+    'PRM-01：模板没有 grpId 时，<p:bldLst> 里仍有且仅有一条 <p:bldP>',
+    countOccurrences(emphPreset.xml, '<p:bldP ') === 1
+  );
+  const entrPreset = generate(slide, 'card-a', { presetKey: 'entr:11:0', duration: 1000 });
+  const entrLayer = behaviorLayer(entrPreset.xml);
+  checkTrue(
+    'PRM-01：模板没有 dur 占位符时，内层段不带 dur',
+    entrLayer.attrs.dur === undefined,
+    `attrs=${brief(entrLayer.attrs)}`
+  );
+}
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
