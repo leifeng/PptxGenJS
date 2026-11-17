@@ -86,7 +86,7 @@
 - [x] 03-01-PLAN.md — 把 Phase 3 的接缝打通：造出 `tests/animation-engine.test.cjs` 测试骨架与公开类型 `AnimationConfig`（src 侧 + `types/index.d.ts` 双写），再用最薄的一条纵切证明「自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>` 字符串」这条链路是通的
 
 **Wave 1** *(blocked on Wave 0 completion)*
-- [ ] 03-02-PLAN.md — 把「一条 click 效果」加厚成「一组效果」：配置数组一次收下、按顺序拼成一棵完整 timing；`<p:cTn>` id 由同一计数器分配、grpId 页内唯一、`<p:bldLst>` 里恰好一条 `<p:bldP>` 与之对应；combo 展开成两段 par 但共用一个 grpId 与一条 `<p:bldP>`
+- [x] 03-02-PLAN.md — 把「一条 click 效果」加厚成「一组效果」：配置数组一次收下、按顺序拼成一棵完整 timing；`<p:cTn>` id 由同一计数器分配、grpId 页内唯一、`<p:bldLst>` 里恰好一条 `<p:bldP>` 与之对应；combo 展开成两段 par 但共用一个 grpId 与一条 `<p:bldP>`
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 03-03-PLAN.md — 把「多个平级效果」加厚成「按触发关系嵌套」：`meantime` / `auto` 的效果被塞进触发源 click 效果中层 par 的 `<p:childTnLst>`，链式向上找最近的 click 组拥有者；页内首个效果是 `auto` 时在产出任何 XML 之前抛错
@@ -125,7 +125,7 @@
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete    | 2026-11-16 |
-| 3. XML 拼接引擎与触发时序 | v1.1 | 1/4 | In Progress | - |
+| 3. XML 拼接引擎与触发时序 | v1.1 | 2/4 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |
 

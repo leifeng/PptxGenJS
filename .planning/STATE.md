@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
 status: executing
-stopped_at: Completed 03-01-PLAN.md
-last_updated: "2026-11-17T09:35:59.965Z"
+stopped_at: Completed 03-02-PLAN.md
+last_updated: "2026-11-17T09:55:48.128Z"
 last_activity: 2026-11-17
-last_activity_desc: Phase 03 计划 03-01 完成 —— XML 接缝与最小纵切打通
-state_head: 13d6081a5e81ac51153bdc8b8e3f62fa2f9bca0a
+last_activity_desc: Phase 03 计划 03-02 完成 —— 多效果一次收全与 combo 展开
+state_head: 77e94e88527c8a8e0d1092e396e441f90d96e660
 progress:
   total_phases: 2
   completed_phases: 1
   total_plans: 10
-  completed_plans: 7
+  completed_plans: 8
   percent: 50
 ---
 
@@ -36,7 +36,7 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
-| v1.1 Phase 3 | 🚧 执行中（2026-11-17，1/4 计划完成：03-01 接缝与最小纵切） |
+| v1.1 Phase 3 | 🚧 执行中（2026-11-17，2/4 计划完成：03-02 多效果一次收全与 combo 展开） |
 
 ## 阶段进度
 
@@ -44,7 +44,7 @@ progress:
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
-| 3 | XML 拼接引擎与触发时序 | 🚧 执行中（1/4 计划完成 · 03-01 接缝与最小纵切） | 25% |
+| 3 | XML 拼接引擎与触发时序 | 🚧 执行中（2/4 计划完成 · 03-02 多效果一次收全与 combo 展开） | 50% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
 
@@ -67,6 +67,7 @@ progress:
 - [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
 - [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
 - [x] 2026-11-17 Phase 3 计划 03-01：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-02：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
 
 ## 下一步行动
 
@@ -74,7 +75,7 @@ progress:
 /gsd-execute-phase 3
 ```
 
-继续 Phase 3「XML 拼接引擎与触发时序」的 03-02 计划：把 03-01 打通的那条最小纵切扩成完整拼接面 —— 多段 par / 效果数组 / 三种触发结构 / `grpId` 与 `<p:bldP>` 配对 / `params` 面。
+继续 Phase 3「XML 拼接引擎与触发时序」的 03-03 计划：把「多个平级效果」加厚成「按触发关系嵌套」—— `meantime` / `auto` 的效果被塞进触发源 click 效果中层 par 的 `<p:childTnLst>`，链式向上找最近的 click 组拥有者；页内首个效果是 `auto` 时在产出任何 XML 之前抛错。
 
 ## Project Reference
 
@@ -122,11 +123,11 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
-Plan: 1 of 4
+Plan: 2 of 4
 Total Plans in Phase: 4
-Status: 03-01 complete — 下一步 03-02
-Last activity: 2026-11-17 — Phase 03 计划 03-01 完成（XML 接缝与最小纵切打通）
-Last Activity Description: Phase 03 计划 03-01 完成 —— XML 接缝与最小纵切打通
+Status: 03-02 complete — 下一步 03-03
+Last activity: 2026-11-17 — Phase 03 计划 03-02 完成（多效果一次收全与 combo 展开）
+Last Activity Description: Phase 03 计划 03-02 完成 —— 多效果一次收全与 combo 展开
 
 Progress: [█████░░░░░] 50%
 
@@ -137,8 +138,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-17T09:35:58.971Z
-**Stopped at:** Completed 03-01-PLAN.md
+**Last session:** 2026-11-17T09:55:47.663Z
+**Stopped at:** Completed 03-02-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -152,6 +153,7 @@ Progress: [█████░░░░░] 50%
 | Phase 02 P05 | 14min | 3 tasks | 7 files |
 | Phase 02 P06 | 17min | 3 tasks | 5 files |
 | Phase 03 P01 | 147min | 3 tasks | 8 files |
+| Phase 03 P02 | 15min | 3 tasks | 2 files |
 
 ## Decisions
 
@@ -203,3 +205,11 @@ Progress: [█████░░░░░] 50%
 - [Phase 03]: 引擎只做 token 级替换、不重建任何 <p:cTn>：模板自带的 accel / decel / nodePh 属性必须原样保留（D3-17 / T-03-17）。
 - [Phase 03]: fill 本计划不动：模板里 presetID= 那个 cTn 的 fill="hold" 原样保留，D3-13 的推导与覆写放在 03-04。
 - [Phase 03]: 一个效果 → 若干段 par（共用同一个 grpId）+ 一条 <p:bldP>：combo 效果不被悄悄截断成第一段（D3-23 口径），03-02 补这条路径的断言。
+- [Phase 03]: D3-08 落地：引擎只有「一次收全部」一个入口 —— 配置数组按顺序拼成一棵 <p:timing>，不导出任何 append / 增量构建器；断言里显式检查导出名里没有 append 式函数
+- [Phase 03]: GEN-01 原子性落地为 Pattern A（validate-first-then-produce）：prepareEffects 先把全部效果解析成 PreparedEffect[]，任一效果解析失败整次抛错；解析全部通过后才开始渲染，因此不存在半棵 timing
+- [Phase 03]: D3-06 落地：id 计数器收敛成调用内部的 IdCounter（{ next: 3 }），随参数传给 renderEffectSegments；不跨调用续接 —— 第二次调用 id 从头再来（单测固定）
+- [Phase 03]: 取号顺序固定为「效果顺序 → 段顺序 → 模板内 __ID__ 出现顺序」；一个模板消耗几个 id 由它自己 __ID__ 的出现次数决定，不按模板类型猜个数（entr:10:0 消耗 5 个）
+- [Phase 03]: D3-07 / GEN-05 落地：<p:bldP> 按效果计数 —— 每个效果恰好一条，属性顺序固定 spid → grpId → animBg="1"；combo 展开成两段 par 也只有一条
+- [Phase 03]: grpId 在 prepareEffects 阶段按效果下标分配（0 起递增），与渲染解耦；模板里没有 __GRPID__ 的（emph:1:2 / emph:7:2）不注入 grpId 属性，但照样占用一个 grpId 编号并写进 <p:bldLst>
+- [Phase 03]: D3-19 / D3-23 落地：combo 效果按 presetKey 顺序展开成若干段平级 par（顺序与 presetKeys 一致），各段共用同一个 grpId；每段各自连续取 id 号
+- [Phase 03]: D3-17 守住：展开后的每一段 par 都来自模板原文，引擎只做 token 级替换，不重建任何 <p:cTn>

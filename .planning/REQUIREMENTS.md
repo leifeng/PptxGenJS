@@ -21,11 +21,11 @@
 
 ### GEN 生成与注入
 
-- [ ] **GEN-01**: 开发者可调用 `genXmlAnimation(elementId, config)`，`config` 支持单个对象或数组，返回拼接后的 XML 字符串
+- [x] **GEN-01**: 开发者可调用 `genXmlAnimation(elementId, config)`，`config` 支持单个对象或数组，返回拼接后的 XML 字符串
 - [x] **GEN-02**: `elementId` 为 v1.0 的字符串自定义 ID，库内按幻灯片对象列表解析为数字 `spid`；解析不到时报错
 - [ ] **GEN-03**: 开发者可调用 `slide.addAnimation(elementId, config)`，写盘时 `<p:timing>` 被写入对应 `slideX.xml`
-- [ ] **GEN-04**: `<p:timing>` 内所有 `cTn@id` 由统一计数器分配，全局唯一
-- [ ] **GEN-05**: `grpId` 在同一幻灯片内唯一，并与 `<p:bldLst>` 的 `<p:bldP>` 一一对应
+- [x] **GEN-04**: `<p:timing>` 内所有 `cTn@id` 由统一计数器分配，全局唯一
+- [x] **GEN-05**: `grpId` 在同一幻灯片内唯一，并与 `<p:bldLst>` 的 `<p:bldP>` 一一对应
 
 ### TRG 触发与时序
 
@@ -82,10 +82,10 @@
 | TPL-04 | Phase 2 | Complete |
 | TPL-05 | Phase 2 | Complete |
 | TPL-06 | Phase 3 | Complete |
-| GEN-01 | Phase 3 | Pending |
+| GEN-01 | Phase 3 | Complete |
 | GEN-02 | Phase 3 | Complete |
-| GEN-04 | Phase 3 | Pending |
-| GEN-05 | Phase 3 | Pending |
+| GEN-04 | Phase 3 | Complete |
+| GEN-05 | Phase 3 | Complete |
 | TRG-01 | Phase 3 | Pending |
 | TRG-02 | Phase 3 | Pending |
 | TRG-03 | Phase 3 | Pending |
