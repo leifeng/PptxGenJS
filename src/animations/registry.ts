@@ -1803,34 +1803,57 @@ function validateParams(
 ): Record<string, string> {
   const rules = entry.paramsRules || {};
   const known = Object.keys(rules).sort();
+  return validateParamsCore(rules, params, 'resolveEffect', (key) =>
+    `效果 "${escapeForMessage(effect)}" 不接受参数 "${escapeForMessage(key)}"。` +
+      `该效果支持的参数（文档 §6 / D-20）：${known.length ? known.join('、') : '（无）'}。` +
+      `方向只写一种：方向要么写 key，要么写参数，不要两种都写（文档 §5.2，§8 第⑧项）。`
+  );
+}
+
+/**
+ * 参数校验的核心 —— 效果名入口与 presetKey 入口共用同一套取值规则。
+ *
+ * 键的白名单由调用方给（效果名入口给 `entry.paramsRules`，presetKey 入口给该
+ * presetKey 上的键集合）；取值形状（必须是字符串 / 不能含破坏 XML 的字符 /
+ * `PARAM_VALUE_PATTERNS` 形状白名单 / 键自身的 min-max 区间）在这里统一实现，
+ * 两条入口不会分叉。
+ *
+ * @param {Record<string, ParamRule>} rules 键 → 规则（白名单）
+ * @param {Record<string, string>} params 调用方给的参数
+ * @param {string} api 错误前缀里的 api 名
+ * @param {(key: string) => string} rejectText 键不在白名单时的那句提示
+ * @returns {Record<string, string>} 转义后的参数
+ * @throws {Error} 键、值或范围不合法
+ */
+function validateParamsCore(
+  rules: Record<string, ParamRule>,
+  params: Record<string, string>,
+  api: string,
+  rejectText: (key: string) => string
+): Record<string, string> {
   const escaped: Record<string, string> = {};
 
   for (const key of Object.keys(params)) {
     if (!Object.prototype.hasOwnProperty.call(rules, key)) {
-      throw resolverError(
-        'resolveEffect',
-        `效果 "${escapeForMessage(effect)}" 不接受参数 "${escapeForMessage(key)}"。` +
-          `该效果支持的参数（文档 §6 / D-20）：${known.length ? known.join('、') : '（无）'}。` +
-          `方向只写一种：方向要么写 key，要么写参数，不要两种都写（文档 §5.2，§8 第⑧项）。`
-      );
+      throw resolverError(api, rejectText(key));
     }
 
     const raw = params[key];
     if (typeof raw !== 'string') {
       throw resolverError(
-        'resolveEffect',
+        api,
         `参数 "${escapeForMessage(key)}" 的值必须是字符串，收到 ${typeof raw}（文档 §8：params 的值一律用字符串）。`
       );
     }
     if (/[<>"'\r\n]/.test(raw)) {
       throw resolverError(
-        'resolveEffect',
+        api,
         `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 含非法字符（< > " ' 或换行）。`
       );
     }
     if (!PARAM_VALUE_PATTERNS.some((pattern) => pattern.test(raw))) {
       throw resolverError(
-        'resolveEffect',
+        api,
         `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 形状不合法：` +
           `只接受裸数字、px、%、deg、var(--ppt-*)、calc(var(--ppt-*) * -1) 或两段坐标（如 "0% 0%"）。`
       );
@@ -1841,26 +1864,26 @@ function validateParams(
       const numeric = /^(-?\d+(?:\.\d+)?)(px|%|deg)?$/.exec(raw);
       if (!numeric) {
         throw resolverError(
-          'resolveEffect',
+          api,
           `参数 "${escapeForMessage(key)}" 需要数值，收到 "${escapeForMessage(raw)}"。`
         );
       }
       const value = Number(numeric[1]);
       if (!Number.isFinite(value)) {
         throw resolverError(
-          'resolveEffect',
+          api,
           `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 不是有限数值。`
         );
       }
       if (typeof rule.min === 'number' && value < rule.min) {
         throw resolverError(
-          'resolveEffect',
+          api,
           `参数 "${escapeForMessage(key)}" 的值 ${value} 小于下限 ${rule.min}（文档 §6）。`
         );
       }
       if (typeof rule.max === 'number' && value > rule.max) {
         throw resolverError(
-          'resolveEffect',
+          api,
           `参数 "${escapeForMessage(key)}" 的值 ${value} 大于上限 ${rule.max}（文档 §6）。`
         );
       }
@@ -1870,6 +1893,84 @@ function validateParams(
   }
 
   return escaped;
+}
+
+/** 参数取值规则（D-20 表里的一项）。 */
+type ParamRule = { min?: number; max?: number; step?: number; unit?: string; default: string };
+
+/**
+ * 取某个 presetKey 上的参数规则（键 → 规则）。
+ *
+ * 规则来自注册表里命中该 presetKey 的效果条目的 `paramsRules`；若没有任何效果
+ * 命中该 presetKey，则退回 D-20 全库规则的键之并集 —— 这样即使 presetKey 拼错，
+ * 也能给出可用的键清单，而不是一句“不可用”的空列表。
+ *
+ * @param {string} presetKey 模板键（如 `entr:3:10`）
+ * @returns {Record<string, ParamRule>} 键 → 规则
+ */
+function paramsRulesForPresetKey(presetKey: string): Record<string, ParamRule> {
+  const rules: Record<string, ParamRule> = {};
+  let matched = false;
+
+  for (const effect of Object.keys(ANIMATION_REGISTRY)) {
+    const entry = ANIMATION_REGISTRY[effect];
+    if (!entry || !Array.isArray(entry.presetKeys) || entry.presetKeys.indexOf(presetKey) === -1) {
+      continue;
+    }
+    matched = true;
+    const entryRules = entry.paramsRules || {};
+    for (const key of Object.keys(entryRules)) {
+      if (!Object.prototype.hasOwnProperty.call(rules, key)) {
+        rules[key] = entryRules[key];
+      }
+    }
+  }
+
+  if (!matched) {
+    for (const effect of Object.keys(D20_PARAMS_RULES)) {
+      const effectRules = D20_PARAMS_RULES[effect] || {};
+      for (const key of Object.keys(effectRules)) {
+        if (!Object.prototype.hasOwnProperty.call(rules, key)) {
+          rules[key] = effectRules[key];
+        }
+      }
+    }
+  }
+
+  return rules;
+}
+
+/**
+ * 列出某个 presetKey 可用的参数键（字母序）。
+ *
+ * @param {string} presetKey 模板键（如 `entr:3:10`）
+ * @returns {string[]} 可用参数键；该 presetKey 没有任何可调参数时返回空数组
+ */
+export function listParamsKeysForPresetKey(presetKey: string): string[] {
+  return Object.keys(paramsRulesForPresetKey(presetKey)).sort();
+}
+
+/**
+ * 按 presetKey 校验并转义参数（presetKey 入口的参数面）。
+ *
+ * 取值规则与效果名入口共用 `validateParamsCore`（字符串 / 非法字符 / 形状白名单 /
+ * 键自身的 min-max 区间）；键的白名单是该 presetKey 命中的效果条目的 `paramsRules`。
+ *
+ * @param {string} presetKey 模板键（如 `entr:3:10`）
+ * @param {Record<string, string>} params 调用方给的参数
+ * @returns {Record<string, string>} 转义后的参数
+ * @throws {Error} 键不在白名单、值形状不合法或越界
+ */
+export function validateParamsForPresetKey(
+  presetKey: string,
+  params: Record<string, string>
+): Record<string, string> {
+  const rules = paramsRulesForPresetKey(presetKey);
+  const known = Object.keys(rules).sort();
+  return validateParamsCore(rules, params, 'validateParamsForPresetKey', (key) =>
+    `presetKey "${escapeForMessage(presetKey)}" 不接受参数 "${escapeForMessage(key)}"。` +
+      `该 presetKey 可用的参数（文档 §6 / D-20）：${known.length ? known.join('、') : '（无）'}。`
+  );
 }
 
 /**

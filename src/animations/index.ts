@@ -8,8 +8,11 @@
  *     Phase 2 期间这个文件不增删任何一个对外导出。
  *   - Phase 3（口径改写）：本阶段起本文件**开始**增加对外导出 ——
  *     `buildAnimationTiming`（拼装引擎的唯一入口）与触发表类型
- *     `AnimationTrigger`。查找逻辑仍然全部留在 `registry.ts`；这里不加索引、
- *     不加缓存 —— 那会让「谁说了算」变成两处。
+ *     `AnimationTrigger`；03-04 再加参数校验面（`validateAnimationConfig`）、
+ *     家族映射表（`TYPE_TO_PRESET_CLASS` / `PRESET_CLASS_TO_TYPE`）与
+ *     presetKey 入口的参数面（`listParamsKeysForPresetKey` /
+ *     `validateParamsForPresetKey`）。查找逻辑仍然全部留在 `registry.ts`；
+ *     这里不加索引、不加缓存 —— 那会让「谁说了算」变成两处。
  *   - D-16：对外的用户可见动画 API（`slide.addAnimation`）属 Phase 4；
  *     这里不出现任何用户可见的调用入口。
  *   - D-14：存储形态是 TS 模块 + 字符串常量，运行时不得读文件；因此
@@ -25,8 +28,16 @@ export {
   resolveEffect,
   getTemplateByPresetKey,
   listEffects,
+  listParamsKeysForPresetKey,
+  validateParamsForPresetKey,
 } from './registry';
 
-export { buildAnimationTiming } from './engine';
-export type { AnimationBuildResult, AnimationHost } from './engine';
+export {
+  buildAnimationTiming,
+  validateAnimationConfig,
+  TYPE_TO_PRESET_CLASS,
+  PRESET_CLASS_TO_TYPE,
+  EASING_VALUES,
+} from './engine';
+export type { AnimationBuildResult, AnimationHost, AnimationFamily } from './engine';
 export type { AnimationTrigger } from './trigger';

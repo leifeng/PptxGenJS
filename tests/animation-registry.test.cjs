@@ -21,15 +21,13 @@ const path = require('path');
 const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs'));
 
 const registry = loadTsModule('src/animations/registry.ts');
-const enums = loadTsModule('src/core-enums.ts');
+const engine = loadTsModule('src/animations/engine.ts');
 const templateTables = {
   entr: loadTsModule('src/animations/entrance.ts').entranceTemplates,
   emph: loadTsModule('src/animations/emphasis.ts').emphasisTemplates,
   exit: loadTsModule('src/animations/exit.ts').exitTemplates,
   path: loadTsModule('src/animations/path.ts').pathTemplates,
 };
-
-const { PRESET_CLASS } = enums;
 
 const MAX_LOGGED = 140;
 
@@ -54,13 +52,8 @@ function checkTrue(label, condition, detail) {
   console.log(`${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? `: ${detail}` : ''}`);
 }
 
-/** 效果类别 ⇒ presetClass（两侧都经由 PRESET_CLASS 枚举，D-12）。 */
-const TYPE_TO_PRESET_CLASS = {
-  in: PRESET_CLASS.ENTR,
-  out: PRESET_CLASS.EXIT,
-  attention: PRESET_CLASS.EMPH,
-  path: PRESET_CLASS.PATH,
-};
+/** 效果类别 ⇒ presetClass（家族映射只有一份，由引擎导出；D-12 / 03-04 T1）。 */
+const { TYPE_TO_PRESET_CLASS } = engine;
 
 /** 目录 §4 的 117 个效果名（52 + 46 之外的 12 强调 + 1 路径都在这）。 */
 const EXPECTED_EFFECTS = {
@@ -202,6 +195,80 @@ for (const effect of allEffects) {
     resolved.templates.length === entry.presetKeys.length
   );
 }
+
+// ── 6. presetKey 入口的参数面（03-04 T1）───────────────────────────────
+// presetKey 入口过去绕过注册表的参数校验；03-04 起由 registry 提供
+// listParamsKeysForPresetKey / validateParamsForPresetKey 两个导出兜底，
+// 键白名单取「命中该 presetKey 的效果条目的 paramsRules」。
+check(
+  'entr:3:10 的参数白名单 = --ppt-reveal-pos + --ppt-slat',
+  registry.listParamsKeysForPresetKey('entr:3:10'),
+  ['--ppt-reveal-pos', '--ppt-slat']
+);
+check(
+  'entr:10:0 命中的效果没有 paramsRules ⇒ 白名单为空',
+  registry.listParamsKeysForPresetKey('entr:10:0'),
+  []
+);
+
+check(
+  'entr:3:10 接受 --ppt-reveal-pos 并返回转义副本',
+  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-reveal-pos': '0% 0%' }),
+  { '--ppt-reveal-pos': '0% 0%' }
+);
+
+let presetKeyUnknownKeyError = null;
+try {
+  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-nope': '1px' });
+} catch (err) {
+  presetKeyUnknownKeyError = err;
+}
+checkTrue('entr:3:10 拒绝未知参数键', presetKeyUnknownKeyError !== null);
+checkTrue(
+  'entr:3:10 的未知参数错误消息列出可用键',
+  presetKeyUnknownKeyError !== null &&
+    presetKeyUnknownKeyError.message.indexOf('--ppt-reveal-pos') !== -1 &&
+    presetKeyUnknownKeyError.message.indexOf('--ppt-slat') !== -1,
+  presetKeyUnknownKeyError ? presetKeyUnknownKeyError.message : ''
+);
+checkTrue(
+  'entr:3:10 的未知参数错误前缀是 validateParamsForPresetKey',
+  presetKeyUnknownKeyError !== null &&
+    presetKeyUnknownKeyError.message.indexOf('ERROR: validateParamsForPresetKey() error:') === 0
+);
+
+let presetKeyEmptyError = null;
+try {
+  registry.validateParamsForPresetKey('entr:10:0', { '--ppt-reveal-pos': '0% 0%' });
+} catch (err) {
+  presetKeyEmptyError = err;
+}
+checkTrue('entr:10:0 拒绝任何参数键', presetKeyEmptyError !== null);
+
+let presetKeyRangeError = null;
+try {
+  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-slat': '1px' });
+} catch (err) {
+  presetKeyRangeError = err;
+}
+checkTrue(
+  'entr:3:10 的 --ppt-slat 复用键自身的区间规则（下限 4）',
+  presetKeyRangeError !== null && presetKeyRangeError.message.indexOf('小于下限 4') !== -1,
+  presetKeyRangeError ? presetKeyRangeError.message : ''
+);
+
+let presetKeyNonStringError = null;
+try {
+  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-slat': 16 });
+} catch (err) {
+  presetKeyNonStringError = err;
+}
+checkTrue(
+  'entr:3:10 的参数值非字符串时报错',
+  presetKeyNonStringError !== null &&
+    presetKeyNonStringError.message.indexOf('必须是字符串') !== -1,
+  presetKeyNonStringError ? presetKeyNonStringError.message : ''
+);
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

@@ -74,7 +74,12 @@ import { entranceTemplates } from './entrance';
 import { emphasisTemplates } from './emphasis';
 import { exitTemplates } from './exit';
 import { pathTemplates } from './path';
-import { escapeTemplateValue, getTemplateByPresetKey, resolveEffect } from './registry';
+import {
+  escapeTemplateValue,
+  getTemplateByPresetKey,
+  resolveEffect,
+  validateParamsForPresetKey,
+} from './registry';
 import type { AnimationTemplate } from './registry';
 import {
   NODE_TYPE_BY_TRIGGER,
@@ -83,7 +88,7 @@ import {
   splitParLayers,
 } from './trigger';
 import type { AnimationTrigger, TriggerNode } from './trigger';
-import { SLIDE_OBJECT_TYPES } from '../core-enums';
+import { PRESET_CLASS, SLIDE_OBJECT_TYPES } from '../core-enums';
 import type { AnimationConfig, ISlideObject } from '../core-interfaces';
 
 /** 引擎读目标所需的最小宿主形状（不依赖 Slide 类，避免循环引用）。 */
@@ -122,6 +127,35 @@ const TEMPLATE_TABLES: Record<string, Record<string, AnimationTemplate>> = {
   exit: exitTemplates,
   path: pathTemplates,
 };
+
+/** 家族名（调用方在 `type` 里写的值）。 */
+export type AnimationFamily = 'in' | 'out' | 'attention' | 'path';
+
+/**
+ * 家族映射（type → presetClass）—— 全仓唯一一份。
+ *
+ * `type` 是调用方写的家族名（in / out / attention / path），`presetClass` 是模板库
+ * 里的分类名（entr / exit / emph / path）；两边不同名，必须显式换算。
+ * 效果名入口的家族由注册表给出，presetKey 入口的家族由模板的 `presetClass` 反推
+ * （D3-18 的家族一致性校验就靠这两张表）。
+ */
+export const TYPE_TO_PRESET_CLASS: Record<AnimationFamily, string> = {
+  in: PRESET_CLASS.ENTR,
+  out: PRESET_CLASS.EXIT,
+  attention: PRESET_CLASS.EMPH,
+  path: PRESET_CLASS.PATH,
+};
+
+/** `TYPE_TO_PRESET_CLASS` 的逆映射（presetClass → type）。 */
+export const PRESET_CLASS_TO_TYPE: Record<string, AnimationFamily | undefined> = {
+  entr: 'in',
+  exit: 'out',
+  emph: 'attention',
+  path: 'path',
+};
+
+/** 合法的 easing 取值（D3-15：只校验，不进 `<p:timing>`）。 */
+export const EASING_VALUES: string[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'swing'];
 
 /**
  * spid 与「对象索引 + 2」不同源的目标类型：表格 / 媒体 / 在线 / 表格单元格 / 备注。
@@ -360,51 +394,145 @@ function resolveEffectConfig(config: AnimationConfig): ResolvedEffect {
 }
 
 /**
- * 取 `duration`（毫秒）。
+ * 把注册表错误里的**原因**取出来（去掉注册表自己的 api 前缀）。
  *
- * D3-16：必填，缺失即报错并带上该模板的 `defaultDuration` 作建议值；
- * 非法值（NaN / Infinity / < 1 / 非整数）同样报错。
+ * 只换契约前缀、不改原因文本：对外的错误是 `ERROR: genXmlAnimation() error: …`，
+ * 原因（哪把键不合法、可用的键有哪些）一个字都不动。
+ *
+ * @param {unknown} error 注册表抛出的错误
+ * @returns {string} 原因文本
+ */
+function registryReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const marker = 'ERROR: validateParamsForPresetKey() error: ';
+  return message.indexOf(marker) === 0 ? message.slice(marker.length) : message;
+}
+
+/**
+ * 这个配置走的是哪条入口（效果名 / presetKey）。
  *
  * @param {AnimationConfig} config 一条配置
- * @param {number} defaultDuration 该模板的默认时长
+ * @returns {'effect'|'presetKey'} 入口
+ */
+function configSource(config: AnimationConfig): 'effect' | 'presetKey' {
+  const hasPresetKey = typeof config.presetKey === 'string' && config.presetKey.length > 0;
+  return hasPresetKey ? 'presetKey' : 'effect';
+}
+
+/**
+ * 校验一条效果的配置（D3-16 / D3-18 / D3-15）。
+ *
+ * 五项一次校验完，顺序固定：**duration → delay → type → easing → params**。
+ * 任何一项不合法都抛 `ERROR: genXmlAnimation() error: <原因>`（D3-04 的错误契约）。
+ *
+ * 两条入口的分工：
+ *   - **效果名入口**：`type` 与 `params` 由注册表在 `resolveEffect` 里校验过
+ *     （家族不符、键不在 D-20 清单里），这里不重复校验；
+ *   - **presetKey 入口**：注册表没有这条路径 —— 家族由模板的 `presetClass` 反推，
+ *     参数白名单由注册表的 `validateParamsForPresetKey` 给出（D3-18 / D3-15）。
+ *
+ * 未知的顶层键一律放过（D3-11：容忍 `id` / `groupId` / `extensions` 之类），
+ * 而且它们不会被透传进 `<p:timing>`。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @param {{presetClass: string; defaultDuration: number; source: 'effect'|'presetKey'}} resolved 入口与模板信息
+ */
+export function validateAnimationConfig(
+  config: AnimationConfig,
+  resolved: { presetClass: string; defaultDuration: number; source: 'effect' | 'presetKey' }
+): void {
+  const label = config.effect || config.presetKey || '（未命名效果）';
+
+  // 1. duration：必填，且是 ≥ 1 的整数毫秒（D3-16）。
+  if (isMissing(config.duration)) {
+    throw engineError(`duration 必填；${label} 默认可用 ${resolved.defaultDuration}ms。`);
+  }
+  const duration = config.duration as number;
+  if (typeof duration !== 'number' || !Number.isFinite(duration)) {
+    throw engineError(
+      `duration 必须是有限数值（毫秒），收到 ${escapeForMessage(duration)}；` +
+        `${label} 默认可用 ${resolved.defaultDuration}ms。`
+    );
+  }
+  if (!Number.isInteger(duration) || duration < 1) {
+    throw engineError(
+      `duration 必须是 ≥ 1 的整数毫秒值，收到 ${escapeForMessage(duration)}；` +
+        `${label} 默认可用 ${resolved.defaultDuration}ms。`
+    );
+  }
+
+  // 2. delay：缺省 0；给了就必须是 ≥ 0 的整数毫秒（D3-14）。
+  if (!isMissing(config.delay)) {
+    const delay = config.delay as number;
+    if (typeof delay !== 'number' || !Number.isFinite(delay)) {
+      throw engineError(`delay 必须是有限数值（毫秒），收到 ${escapeForMessage(delay)}。`);
+    }
+    if (!Number.isInteger(delay) || delay < 0) {
+      throw engineError(`delay 必须是 ≥ 0 的整数毫秒值，收到 ${escapeForMessage(delay)}。`);
+    }
+  }
+
+  // 3. type：效果名入口由注册表校验；presetKey 入口用模板的 presetClass 反推家族（D3-18）。
+  if (resolved.source === 'presetKey' && !isMissing(config.type)) {
+    const family = PRESET_CLASS_TO_TYPE[resolved.presetClass];
+    if (family && family !== config.type) {
+      throw engineError(
+        `type 与 presetKey 的家族不符：presetKey "${escapeForMessage(config.presetKey)}" 属于 "${family}"，` +
+          `却写成了 "${escapeForMessage(config.type)}"（文档 §8 第②项；可用 type：in、out、attention、path）。`
+      );
+    }
+  }
+
+  // 4. easing：只校验，不进 `<p:timing>`（D3-15）。
+  if (!isMissing(config.easing)) {
+    const easing = config.easing as string;
+    if (typeof easing !== 'string' || EASING_VALUES.indexOf(easing) === -1) {
+      throw engineError(
+        `easing 只接受 ${EASING_VALUES.join('、')}，收到 ${escapeForMessage(easing)}。`
+      );
+    }
+  }
+
+  // 5. params：效果名入口由注册表校验；presetKey 入口走注册表的 presetKey 参数面（D3-15）。
+  if (resolved.source === 'presetKey' && !isMissing(config.params)) {
+    const params = config.params as Record<string, string>;
+    if (typeof params !== 'object' || params === null || Array.isArray(params)) {
+      throw engineError(`params 必须是一个对象（键 → 字符串值），收到 ${escapeForMessage(params)}。`);
+    }
+    try {
+      validateParamsForPresetKey(String(config.presetKey), params);
+    } catch (error) {
+      // 注册表的原因文本原样保留，只把错误契约的前缀换成引擎的（D3-04）。
+      throw engineError(registryReason(error));
+    }
+  }
+}
+
+/**
+ * 取 `duration`（毫秒）。
+ *
+ * 合法性由 `validateAnimationConfig` 统一校验（D3-16），这里只负责取数。
+ *
+ * @param {AnimationConfig} config 一条配置
  * @returns {number} 时长（毫秒）
  */
-function resolveDuration(config: AnimationConfig, defaultDuration: number): number {
-  const duration = config.duration;
-  if (isMissing(duration)) {
-    throw engineError(
-      `duration 必填（文档 §2.1）：该模板的默认时长是 ${defaultDuration}ms，请显式给出 duration。`
-    );
-  }
-  if (
-    typeof duration !== 'number' ||
-    !Number.isFinite(duration) ||
-    duration < 1 ||
-    !Number.isInteger(duration)
-  ) {
-    throw engineError(
-      `duration 必须是 ≥ 1 的整数毫秒值，收到 ${String(duration)}；` +
-        `该模板的默认时长是 ${defaultDuration}ms。`
-    );
-  }
-  return duration;
+function resolveDuration(config: AnimationConfig): number {
+  return Number(config.duration);
 }
 
 /**
  * 取 `delay`（毫秒，缺省 0）。
  *
+ * 合法性由 `validateAnimationConfig` 统一校验（D3-14），这里只负责取数。
+ *
  * @param {AnimationConfig} config 一条配置
  * @returns {number} 延迟（毫秒）
  */
 function resolveDelay(config: AnimationConfig): number {
-  const delay = config.delay;
-  if (isMissing(delay)) {
+  if (isMissing(config.delay)) {
     return 0;
   }
-  if (typeof delay !== 'number' || !Number.isFinite(delay) || delay < 0) {
-    throw engineError(`delay 必须是 ≥ 0 的毫秒值，收到 ${String(delay)}。`);
-  }
-  return delay;
+  return Number(config.delay);
 }
 
 /**
@@ -630,7 +758,15 @@ export function prepareEffects(
     // 注册表抛出的错误原样上抛，引擎不 catch、不改写前缀（D3-04 / T-03-08）。
     const resolved = resolveEffectConfig(item);
     const meta = templateMetaFor(resolved.presetKeys[0]);
-    const duration = resolveDuration(item, meta.defaultDuration);
+    // 效果解析成功之后、token 替换之前，先把这条配置校验一遍
+    // （duration / delay / type / easing / params）。配置是数组时，
+    // 任何一条不合法都让整次调用抛错。
+    validateAnimationConfig(item, {
+      presetClass: meta.presetClass,
+      defaultDuration: meta.defaultDuration,
+      source: configSource(item),
+    });
+    const duration = resolveDuration(item);
     const delay = resolveDelay(item);
 
     prepared.push({
