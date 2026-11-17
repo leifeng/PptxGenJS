@@ -229,29 +229,252 @@ function realSlide(objects) {
   return slide;
 }
 
-/** `src/animations/engine.ts` 在本任务里还没写出来 —— 软失败，不让文件崩掉。 */
+/** `src/animations/engine.ts` 加载失败时留 null，测试里据此软失败而不是整文件崩掉。 */
 let engine = null;
 try {
   engine = loadTsModule('src/animations/engine.ts');
 } catch (error) {
   engine = null;
-  console.log(`NOTE  src/animations/engine.ts 尚未就绪：${error && error.message}`);
+  console.log(`NOTE  src/animations/engine.ts 加载失败：${error && error.message}`);
 }
 
-// ── SC1–SC5 骨架断言（Wave 0 先立桩，后续计划逐条转绿） ─────────────────
+/**
+ * 调用 `genXmlAnimation` 并把结果 / 异常收成一对，便于断言。
+ *
+ * @param {Object} slide Slide 实例
+ * @param {string} elId 目标 ID
+ * @param {Object} config 动画配置
+ * @returns {{xml: string, error: Error|null}} 结果与异常
+ */
+function generate(slide, elId, config) {
+  try {
+    return { xml: slide.genXmlAnimation(elId, config), error: null };
+  } catch (error) {
+    return { xml: '', error };
+  }
+}
 
-// SC1：返回整段 `<p:timing>`（由 03-01 实现单效果，03-02 实现多效果数组）
-check('SC1 骨架：genXmlAnimation 返回 <p:timing> 字符串（03-01 / 03-02）', false, true);
-// SC2：自定义 ID 解析为数字 spid（由 03-01 实现）
-check('SC2 骨架：自定义 ID 解析为数字 spid（03-01）', false, true);
-// SC3：cTn id 唯一 + grpId ↔ bldLst 一一对应（由 03-02 实现）
-check('SC3 骨架：cTn id 唯一且 bldLst 一一对应（03-02）', false, true);
-// SC4：meantime / auto 嵌进中层 childTnLst（由 03-03 实现）
-check('SC4 骨架：meantime / auto 嵌套进中层 childTnLst（03-03）', false, true);
-// SC5：duration / delay 渲染 + 未知效果名报错（由 03-03 / 03-04 实现）
-check('SC5 骨架：duration / delay 渲染且未知效果名报错（03-03 / 03-04）', false, true);
+// ── SC1–SC5 断言 ────────────────────────────────────────────────────────
+//
+// 归属（哪个计划负责哪一半）：
+//   SC1 → 03-01 实现单效果 / 03-02 实现多效果数组
+//   SC2 → 03-01（本计划全部）
+//   SC3 → 03-01 实现单效果这一半 / 03-02 补齐多效果递增
+//   SC4 → 03-01 实现 click 行 / 03-03 补齐 meantime / auto 嵌套
+//   SC5 → 03-01 实现 duration 渲染与未知效果名报错 / 03-04 补齐参数面
 
-checkTrue('Wave 0：引擎模块已就位', Boolean(engine && engine.buildAnimationTiming));
+checkTrue('引擎模块已就位（buildAnimationTiming 已导出）', Boolean(engine && engine.buildAnimationTiming));
+
+const slide = realSlide([makeObject('text', 'card-a')]);
+checkTrue('src/slide.ts 装载成功（真实 Slide 实例可用）', Boolean(slide));
+
+if (slide && engine) {
+  // ── SC1：返回整段 `<p:timing>` ──────────────────────────────────────
+  const single = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500 });
+  const xml = single.xml;
+
+  checkTrue('SC1：genXmlAnimation 不抛错', single.error === null, single.error ? single.error.message : '');
+  checkTrue('SC1：返回的是字符串', typeof xml === 'string');
+  checkTrue('SC1：字符串以 <p:timing> 开头', xml.indexOf('<p:timing>') === 0);
+  checkTrue('SC1：字符串以 </p:timing> 结尾', xml.slice(-'</p:timing>'.length) === '</p:timing>');
+
+  // ── 外壳：tmRoot = 1、mainSeq = 2（D3-05 / D3-06）───────────────────
+  checkTrue(
+    'SC1：外壳含 tmRoot 骨架 cTn（id=1）',
+    xml.indexOf('<p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">') !== -1
+  );
+  checkTrue(
+    'SC1：外壳含 mainSeq 骨架 cTn（id=2）',
+    xml.indexOf('<p:cTn id="2" dur="indefinite" nodeType="mainSeq">') !== -1
+  );
+
+  // ── 模板三层 par 的 cTn（id=3 / id=4）─────────────────────────────────
+  checkTrue('SC1：模板外层 par 的 cTn 是 id=3', xml.indexOf('<p:cTn id="3" fill="hold">') !== -1);
+  checkTrue('SC1：模板中层 par 的 cTn 是 id=4', xml.indexOf('<p:cTn id="4" fill="hold">') !== -1);
+
+  // ── 最内层行为 par 的 cTn（id=5，带 presetID= 的那一段）──────────────
+  checkTrue(
+    'SC1：带 presetID= 的 cTn 是 id=5 / grpId=0 / nodeType=clickEffect',
+    xml.indexOf(
+      '<p:cTn id="5" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">'
+    ) !== -1
+  );
+
+  // ── TRG-01 / TRG-03：nodeType 只落在带 presetID= 的那段 cTn 上 ───────
+  const ctnAttrs = attrsOf(xml, /<p:cTn\b[^>]*>/g);
+  check(
+    'SC4（click 行）：nodeType 只出现在 tmRoot / mainSeq / 带 presetID 的那段 cTn 上',
+    ctnAttrs.filter((a) => a.nodeType !== undefined).map((a) => a.id),
+    ['1', '2', '5']
+  );
+  check(
+    'SC4（click 行）：id=3 与 id=4 的两个 cTn 不带 nodeType',
+    ctnAttrs.filter((a) => a.id === '3' || a.id === '4').map((a) => a.nodeType),
+    [undefined, undefined]
+  );
+
+  // ── SC5：duration 渲染进 XML ────────────────────────────────────────
+  checkTrue('SC5：duration 渲染成 dur="500"', xml.indexOf('dur="500"') !== -1);
+
+  // ── SC2：自定义 ID → 数字 spid ───────────────────────────────────────
+  checkTrue('SC2：目标写成 <p:spTgt spid="2"/>（索引 0 + 2）', xml.indexOf('<p:spTgt spid="2"/>') !== -1);
+
+  // ── D3-07：`<p:bldLst>` 每效果一条 `<p:bldP>` ────────────────────────
+  checkTrue(
+    'SC3：<p:bldP spid="2" grpId="0" animBg="1"/> 存在',
+    xml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1
+  );
+  checkTrue('SC3：</p:tnLst> 之后紧跟 <p:bldLst>', xml.indexOf('</p:tnLst><p:bldLst>') !== -1);
+  check('SC3：<p:bldLst> 里恰好一条 <p:bldP>', countMatches(xml, /<p:bldP\b/g), 1);
+
+  // ── SC3：cTn id 由同一个计数器分配、无一重复 ─────────────────────────
+  check('SC3：cTn id 是 1 / 2 / 3..7（模板五个节点）', ctnIds(xml), [1, 2, 3, 4, 5, 6, 7]);
+  check('SC3：cTn id 无一重复', new Set(ctnIds(xml)).size, ctnIds(xml).length);
+
+  // ── D3-17 / T-03-17：token 级替换后不留占位符 ───────────────────────
+  check('占位符一个都不残留', xml.indexOf('__'), -1);
+
+  // ── SC2：解析不到目标 ID → 抛错并点名 ────────────────────────────────
+  const missing = generate(slide, 'missing-id', { effect: 'fadeIn', duration: 500 });
+  checkTrue('SC2：解析不到的目标 ID 抛错', missing.error !== null);
+  checkTrue(
+    'SC2：错误前缀是 ERROR: genXmlAnimation() error:',
+    missing.error !== null && missing.error.message.indexOf('ERROR: genXmlAnimation() error:') === 0,
+    missing.error ? missing.error.message : ''
+  );
+  checkTrue(
+    'SC2：错误消息点名了 missing-id',
+    missing.error !== null && missing.error.message.indexOf('missing-id') !== -1
+  );
+
+  // ── TPL-06 / T-03-08：未知效果名由注册表自己抛错、原样上抛 ────────────
+  const unknown = generate(slide, 'card-a', { effect: 'noSuchEffect', duration: 500 });
+  checkTrue('TPL-06：未知效果名抛错', unknown.error !== null);
+  checkTrue(
+    'TPL-06：错误前缀是注册表自己的 ERROR: resolveEffect() error:（引擎不改写）',
+    unknown.error !== null && unknown.error.message.indexOf('ERROR: resolveEffect() error:') === 0,
+    unknown.error ? unknown.error.message : ''
+  );
+  checkTrue(
+    'TPL-06：错误消息点名了被拒的效果名',
+    unknown.error !== null && unknown.error.message.indexOf('noSuchEffect') !== -1
+  );
+  checkTrue(
+    'TPL-06：错误消息列出了全部可用效果名',
+    unknown.error !== null && unknown.error.message.indexOf('可用效果名') !== -1
+  );
+
+  // ── D3-16：duration 必填，缺失即报错并给 defaultDuration 作建议 ────────
+  const noDuration = generate(slide, 'card-a', { effect: 'fadeIn' });
+  checkTrue('D3-16：缺 duration 抛错', noDuration.error !== null);
+  checkTrue(
+    'D3-16：缺 duration 的错误前缀是 ERROR: genXmlAnimation() error:',
+    noDuration.error !== null && noDuration.error.message.indexOf('ERROR: genXmlAnimation() error:') === 0,
+    noDuration.error ? noDuration.error.message : ''
+  );
+  checkTrue(
+    'D3-16：缺 duration 的错误消息给出该模板的 defaultDuration（500ms）作建议',
+    noDuration.error !== null && noDuration.error.message.indexOf('500') !== -1,
+    noDuration.error ? noDuration.error.message : ''
+  );
+
+  // ── D3-22 / T-03-11：警告落到 slide 实例上 ───────────────────────────
+  const warnSlide = realSlide([makeObject('text', 'card-a')]);
+  check('D3-22：新建 slide 的 getAnimationWarnings() 是空数组', warnSlide.getAnimationWarnings(), []);
+  checkTrue('D3-22：getAnimationWarnings() 返回数组', Array.isArray(warnSlide.getAnimationWarnings()));
+  const degraded = generate(warnSlide, 'card-a', { effect: 'flipInX', duration: 1000 });
+  checkTrue('D3-22：降级效果的解析不抛错', degraded.error === null, degraded.error ? degraded.error.message : '');
+  checkTrue(
+    'D3-22：降级效果的警告落到 slide 实例上（不静默丢弃）',
+    warnSlide.getAnimationWarnings().length > 0
+  );
+
+  // ── D3-24 收窄：空字符串 ID 的对象不参与匹配 ──────────────────────────
+  const emptyIdSlide = realSlide([makeObject('image', ''), makeObject('text', 'card-b')]);
+  const emptyId = generate(emptyIdSlide, 'card-b', { effect: 'fadeIn', duration: 500 });
+  checkTrue(
+    'D3-24：空字符串 ID 的对象不参与匹配（不抛错）',
+    emptyId.error === null,
+    emptyId.error ? emptyId.error.message : ''
+  );
+  checkTrue('D3-24：目标是 card-b（索引 1 + 2 = 3）', emptyId.xml.indexOf('<p:spTgt spid="3"/>') !== -1);
+  checkTrue(
+    'D3-24：空字符串 ID 那个对象的 spid（2）没有出现在 spTgt 里',
+    emptyId.xml.indexOf('<p:spTgt spid="2"/>') === -1
+  );
+
+  // ── D3-24：调用方把 '' 当目标 ID 传入 → 抛错 ──────────────────────────
+  const blankTarget = generate(slide, '', { effect: 'fadeIn', duration: 500 });
+  checkTrue('D3-24：目标 ID 为空字符串时抛错', blankTarget.error !== null);
+  checkTrue(
+    'D3-24：空目标 ID 的错误前缀是 ERROR: genXmlAnimation() error:',
+    blankTarget.error !== null && blankTarget.error.message.indexOf('ERROR: genXmlAnimation() error:') === 0,
+    blankTarget.error ? blankTarget.error.message : ''
+  );
+  checkTrue(
+    'D3-24：空目标 ID 的错误消息说明「目标 ID 不能为空字符串」',
+    blankTarget.error !== null && blankTarget.error.message.indexOf('目标 ID 不能为空字符串') !== -1,
+    blankTarget.error ? blankTarget.error.message : ''
+  );
+
+  // ── D3-03：同页多个对象同自定义 ID → 抛错并说明命中个数 ───────────────
+  const dupSlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-a')]);
+  const duplicated = generate(dupSlide, 'card-a', { effect: 'fadeIn', duration: 500 });
+  checkTrue('D3-03：同页重复的自定义 ID 抛错（不取第一个）', duplicated.error !== null);
+  checkTrue(
+    'D3-03：重复 ID 的错误前缀是 ERROR: genXmlAnimation() error:',
+    duplicated.error !== null && duplicated.error.message.indexOf('ERROR: genXmlAnimation() error:') === 0,
+    duplicated.error ? duplicated.error.message : ''
+  );
+  checkTrue(
+    'D3-03：重复 ID 的错误消息点名了 card-a',
+    duplicated.error !== null && duplicated.error.message.indexOf('card-a') !== -1,
+    duplicated.error ? duplicated.error.message : ''
+  );
+  checkTrue(
+    'D3-03：重复 ID 的错误消息说明了命中个数（2）',
+    duplicated.error !== null && duplicated.error.message.indexOf('2 个对象') !== -1,
+    duplicated.error ? duplicated.error.message : ''
+  );
+
+  // ── D3-03：spid 不同源的目标类型逐一抛错 ──────────────────────────────
+  for (const type of ['table', 'media', 'online', 'tablecell', 'notes']) {
+    const typedSlide = realSlide([makeObject(type, 'card-a')]);
+    const typed = generate(typedSlide, 'card-a', { effect: 'fadeIn', duration: 500 });
+    checkTrue(
+      `D3-03：${type} 类型的目标抛错`,
+      typed.error !== null,
+      typed.error ? typed.error.message : '没有抛错'
+    );
+    checkTrue(
+      `D3-03：${type} 类型的错误前缀是 ERROR: genXmlAnimation() error:`,
+      typed.error !== null && typed.error.message.indexOf('ERROR: genXmlAnimation() error:') === 0,
+      typed.error ? typed.error.message : ''
+    );
+    checkTrue(
+      `D3-03：${type} 类型的错误消息说明该类型不支持`,
+      typed.error !== null && typed.error.message.indexOf(type) !== -1,
+      typed.error ? typed.error.message : ''
+    );
+  }
+
+  // ── D3-14：delay 只落最内层行为 par，中层 par 的 cond 固定 0 ───────────
+  const delaySlide = realSlide([makeObject('text', 'card-a')]);
+  const delayed = generate(delaySlide, 'card-a', { effect: 'fadeIn', duration: 500, delay: 300 });
+  checkTrue('D3-14：带 delay 的调用不抛错', delayed.error === null, delayed.error ? delayed.error.message : '');
+  check(
+    'D3-14：四个 <p:cond> 分别是 indefinite / 0（中层）/ 300（最内层）/ 0',
+    attrsOf(delayed.xml, /<p:cond\b[^>]*>/g).map((a) => a.delay),
+    ['indefinite', '0', '300', '0']
+  );
+  const noDelaySlide = realSlide([makeObject('text', 'card-a')]);
+  const noDelay = generate(noDelaySlide, 'card-a', { effect: 'fadeIn', duration: 500 });
+  check(
+    'D3-14：不带 delay 时中层与最内层的 cond 都是 0',
+    attrsOf(noDelay.xml, /<p:cond\b[^>]*>/g).map((a) => a.delay),
+    ['indefinite', '0', '0', '0']
+  );
+}
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

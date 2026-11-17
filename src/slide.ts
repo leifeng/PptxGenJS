@@ -5,6 +5,7 @@
 import type { CHART_NAME, SHAPE_NAME } from './core-enums';
 import type {
   AddSlideProps,
+  AnimationConfig,
   BackgroundProps,
   HexColor,
   IChartMulti,
@@ -28,6 +29,7 @@ import type {
   TextPropsOptions,
 } from './core-interfaces';
 import * as genObj from './gen-objects';
+import { buildAnimationTiming } from './animations/engine';
 
 export default class Slide {
   private readonly _setSlideNum: (value: SlideNumberProps) => void;
@@ -48,6 +50,7 @@ export default class Slide {
   public _newAutoPagedSlides: PresSlide[];
 
   private _id: string;
+  private _animationWarnings: string[];
 
   constructor(params: {
     addSlide: (options?: AddSlideProps) => PresSlide;
@@ -73,6 +76,7 @@ export default class Slide {
     this._slideNum = params.slideNumber;
     this._slideObjects = [];
     this._id = undefined;
+    this._animationWarnings = [];
     /** NOTE: Slide Numbers: In order for Slide Numbers to function they need to be in all 3 files: master/layout/slide
      * `defineSlideMaster` and `addNewSlide.slideNumber` will add {slideNumber} to `this.masterSlide` and `this.slideLayouts`
      * so, lastly, add to the Slide now.
@@ -268,5 +272,36 @@ export default class Slide {
       typeof text === 'string' || typeof text === 'number' ? [{ text, options }] : text;
     genObj.addTextDefinition(this, textParam, options, false);
     return this;
+  }
+
+  /**
+   * 把一条（或一组）动画配置拼成整段 `<p:timing>` XML（D3-01 / D3-22）。
+   *
+   * 这是 Slide 上第一个**不返回 `this`** 的方法：返回的就是可以直接写进
+   * slide XML 的那一整段字符串（D3-05）。降级 / 警告信息不藏在返回值里 ——
+   * 它们落到本页实例上，由 `getAnimationWarnings()` 取回（D3-21 / D3-22）。
+   *
+   * 目标用对象的自定义 ID 定位（精确匹配、大小写敏感），内部解析成数字
+   * `spid`（与写盘同源：对象索引 + 2）。
+   *
+   * @param {string} elId - 目标对象的自定义 ID
+   * @param {AnimationConfig|AnimationConfig[]} config - 动画配置
+   * @return {string} 整段 `<p:timing>` XML
+   */
+  public genXmlAnimation(elId: string, config: AnimationConfig | AnimationConfig[]): string {
+    const result = buildAnimationTiming(this, elId, config);
+    for (const warning of result.warnings) {
+      this._animationWarnings.push(warning);
+    }
+    return result.xml;
+  }
+
+  /**
+   * 取回本页累积的动画降级 / 警告信息（D3-22）。
+   *
+   * @return {string[]} 警告列表（副本，改它不影响内部状态）
+   */
+  public getAnimationWarnings(): string[] {
+    return this._animationWarnings.slice();
   }
 }
