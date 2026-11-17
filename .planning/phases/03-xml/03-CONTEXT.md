@@ -1,0 +1,154 @@
+# Phase 3: XML 拼接引擎与触发时序 - Context
+
+**Gathered:** 2026-11-17
+**Status:** Ready for planning
+
+## Phase Boundary
+
+Phase 3 交付「把动画配置拼成合法 `<p:timing>` 的引擎」：
+
+1. **解析层** —— 元素自定义 ID → 数字 spid（与写盘同源编号）；效果名 / presetKey → 模板（复用 Phase 2 的注册表与查询函数）；
+2. **拼装层** —— 单条或一组效果 → 一棵完整的 `<p:timing>` 树（tmRoot/mainSeq 骨架 + 三层 par + `<p:bldLst>`），含 `cTn@id` 分配、`grpId` 分配、触发时序嵌套；
+3. **校验层** —— 目标可解析、效果名可解析、触发合法、参数合法（错误一律抛出并带可用名/建议值）。
+
+为 Phase 4（`slide.addAnimation` 公开 API + 写盘注入）提供唯一拼装入口。
+
+**本阶段不做**：不写盘（`<p:timing>` 不进 slide XML —— Phase 4 负责）；不提供公开 `slide.addAnimation`（D-16）；不写 inline style（easing / params 的落地是 Phase 4，见 D3-15）；不做 COM 实测（Phase 5）。
+
+## Implementation Decisions
+
+> 决策编号 `D3-xx` 与 Phase 2 的 `D-xx`（全局编号，D-01..D-23）区分开，避免引用歧义。
+
+### API 形态与 spid 解析
+
+- **D3-01:** 调用形态 = **Slide 方法 `slide.genXmlAnimation(elId, config)`**。与既有 `slide.addText/addShape/addImage/...` 风格一致，且能直接读到本页对象列表（spid 解析所需）。不采用自由函数形态（`genXmlAnimation(slide, elId, config)` / 自由函数 + ctx）。— **Reversibility:** costly ——
+- **D3-02:** spid 编号 = **复用写盘同源编号**：`slide._slideObjects` 索引 + 2（`src/gen-xml.ts:488` / `:677` / `:835` 的 `String(idx + 2)`）。不另建 id→spid 映射表，不由写盘层回调注入编号。理由：两处编号必须恒等，否则 `<p:spTgt spid>` 会指错对象。— **Reversibility:** one-way ——
+- **D3-03:** 目标解析失败**一律抛错**：找不到 / 歧义（同页多个对象带同一自定义 ID）/ 类型不支持（表格、媒体）三种都报错；不取第一个、不静默跳过。— **Reversibility:** reversible ——
+- **D3-04:** 错误契约沿用 Phase 2：`ERROR: <api>() error: …` 前缀。不新建错误码体系、不抛裸 `Error`、不引入自定义 Error 子类。— **Reversibility:** reversible ——
+
+### XML 形态与页面级合并
+
+- **D3-05:** 返回**整段完整 `<p:timing>`**（含 tmRoot / mainSeq 骨架 + `<p:tnLst>` + `<p:bldLst>`），不返回效果片段，也不把 `<p:bldLst>` 拆成独立输出。— **Reversibility:** costly ——
+- **D3-06:** id 分配在**每次调用内部**完成：`tmRoot = 1`、`mainSeq = 2` 固定占位，效果相关的 `cTn@id` 从 **3** 起顺序分配；`grpId` 从 **0** 起按效果顺序递增。计数器不跨调用续接（每次调用产出一棵自洽的树）。
+- **D3-07:** `<p:bldLst>` **每效果一条** `<p:bldP spid="<目标 spid>" grpId="<该效果 grpId>" animBg="1"/>`，接在 `<p:tnLst>` 之后（GEN-05：grpId 页内唯一且与 `bldP` 一一对应）。
+- **D3-08:** 分工 = **引擎一次收全部效果**（单个 config 对象或 `config[]`）返回一棵完整 timing；**Phase 4 只收集配置，写盘时一次调用**引擎。引擎不提供 append 构建器，也不同时提供两种入口 —— 页内 id / grpId 唯一性由引擎内部统一保证。— **Reversibility:** costly ——
+
+### 触发时序结构
+
+- **D3-09:** with / after 效果嵌进前一个效果的中层 `childTnLst` 时，**只保留模板的内层行为 par**（带 `presetID` / `presetClass` / `presetSubtype` / `nodeType` 的那层）。外层 `cond delay="indefinite"` 会另起一个点击组、中层 `cond delay="0"` 父级已提供，两层都丢弃。
+- **D3-10:** meantime 与 auto **只靠 `nodeType` 区分**（`withEffect` / `afterEffect`），`stCondLst` 沿用模板的 `<p:cond delay="…"/>`，不自己发明 `evt` 引用条件。样本 82 个效果全是 `clickEffect`，无 with/after 先例；时序语义交给 PowerPoint 按 OOXML 惯例解释，Phase 5 COM 实测校准。— **Reversibility:** costly ——
+- **D3-11:** 「前一个效果」= 配置数组里的前一个效果；其自身是 with / auto 时**向上找到最近的 click 组拥有者**，把内层 par 放进该 click 组中层 par 的 `childTnLst`（与该 click 效果的内层 par 平级）。链式情形下所有效果归到同一个 click 组，各自 `grpId` 递增。
+- **D3-12:** 页内第一个效果是 `meantime` 时**按 click 渲染**（`animation-format.md` §2.3「同一页的第一条动画一定按主动触发处理」）；只有首个效果是 `afterEffect` 才报错，说明缺少触发源（TRG-03）。
+
+### 参数与填充渲染
+
+- **D3-13:** 内层行为节点的 `fill` **按 §2.6 推导**：`out` / `path` ⇒ `hold`，`in` / `attention` ⇒ `remove`；config 显式给 `fill` 时以 config 为准；**模板里的 `fill` 在渲染时被覆写**。依据 D-21 §8-⑨「退场与路径默认 hold」与 D-23。
+- **D3-14:** `delay` **只落最内层行为 par** 的 `<p:cond delay="…">`，中层 par 的 cond 固定 0。总延迟 = 配置值（不做 2×）。理由：with / after 只保留内层（见 D3-09），它们没有中层可用，规则统一才不必分叉。
+- **D3-15:** `easing`（§2.5，CSS 取值）与 `params`（§2.7，CSS 变量 → 元素 inline style）**不进 `<p:timing>`**：`<p:timing>` 里没有对应结构（样本 0 处 easing）。Phase 3 只做校验（easing ∈ `linear/easeIn/easeOut/easeInOut/swing`；params 键 ⊆ §6 白名单、值为字符串）并原样透传，Phase 4 写盘时写 inline style。
+- **D3-16:** `duration` **必填**（§2.1），缺失即报错；错误文案带上该模板的 `defaultDuration` 作建议值（如「duration 必填；fadeIn 默认可用 500ms」）。
+
+### 承袭决策（由 Phase 2 已锁决策与文档口径推导，不重新讨论）
+
+- **D3-17:** click 效果沿用模板的**三层 par 骨架**（D-01），引擎只替换占位符（`__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DUR__` / `__DELAY__`，清单见 D-09）并改写 `nodeType`，不重造骨架。
+- **D3-18:** config 的 `type` 必须与解析出的效果家族一致（`in`⇒`entr` / `out`⇒`exit` / `attention`⇒`emph` / `path`⇒`path`），不一致报错。依据 D-21 §8-② + D-18 + 「不静默降级」。
+- **D3-19:** combo 效果（`backIn*` / `backOut*`，D-13）按序输出**两段 par**，引擎必须支持多 presetKey 展开。
+- **D3-20:** 效果名与 presetKey **双入口**（SC1）：效果名走 `resolveEffect`，presetKey 走 `getTemplateByPresetKey`（D-15）。
+- **D3-21:** 降级信息（`degraded` / `warnings`，D-11）**不得静默丢弃**；但 D3-05 定的是「返回 XML 字符串」，两者需要一条通道 —— 通道形态留给规划阶段定（见「Specific Ideas」的开放点）。
+
+### Claude's Discretion
+
+本次讨论没有留给 Claude 的自由裁量项；D3-17 ~ D3-21 是按 Phase 2 已锁决策与权威文档推导出的继承项，规划阶段可复核。
+
+## Canonical References
+
+**下游 agent 在规划与实现前 MUST 阅读下列文件。**
+
+### 阶段目标与需求
+
+- `.planning/ROADMAP.md` — "### Phase 3: XML 拼接引擎与触发时序" 的目标与成功标准 1–5（SC1–SC5 是本阶段的验收口径）
+- `.planning/REQUIREMENTS.md` — GEN-01 / GEN-02 / GEN-04 / GEN-05 / TRG-01 / TRG-02 / TRG-03 / PRM-01 / TPL-06（Phase 3 全部 Pending）
+- `.planning/PROJECT.md` — v1.1「库内动画支持」里程碑的目标与已交付记录
+
+### Phase 2 继承物
+
+- `.planning/phases/02-animation-template-library/02-CONTEXT.md` — Phase 2 的 D-01..D-23 决策全文（本阶段所有「承袭决策」的出处；尤其 D-01 三层骨架、D-03 产物断言、D-09 占位符清单、D-13 combo、D-15 三个查询函数、D-16 公开 API 归 Phase 4、D-18 唯一权威、D-21 §8 校验清单、D-23 默认时长与缓动）
+- `.planning/phases/02-animation-template-library/02-RESEARCH.md` — 样本解析过程、模板构造与占位符化细节
+- `.planning/phases/02-animation-template-library/02-PATTERNS.md` — 已确立的代码模式
+- `.planning/phases/02-animation-template-library/02-VALIDATION.md` — Phase 2 的验证口径与断言位置
+- `.planning/phases/02-animation-template-library/02-SECURITY.md` — 威胁与缓解（写盘相关约束在 Phase 4 仍适用）
+- `.planning/phases/02-animation-template-library/02-VERIFICATION.md` — Phase 2 的验证结论（168 条模板 / 117 名映射的证据）
+
+### 引擎要用的代码
+
+- `src/animations/registry.ts` — 映射表 `ANIMATION_REGISTRY` 与三个查询函数 `resolveEffect` / `getTemplateByPresetKey` / `listEffects`，另有 `escapeTemplateValue`（D-15）
+- `src/animations/index.ts` — 对外 barrel（D3-20 的双入口从这里取）
+- `src/animations/entrance.ts` / `src/animations/emphasis.ts` / `src/animations/exit.ts` / `src/animations/path.ts` — 168 条模板字符串与六种占位符
+- `src/animations/MANIFEST.json` — 全库清单（presetKey / presetClass / effectNames / source / defaultDuration）
+- `src/gen-xml.ts` — 写盘层：spid 编号口径（`String(idx + 2)`，:488 / :677 / :835）、自定义 ID 落 `<p:cNvPr @title>`（:489-492）；Phase 3 的 spid 解析必须与之同源（D3-02）
+- `src/slide.ts` — 公开 slide API 的落点与风格（D3-01）
+- `src/core-enums.ts` — `PRESET_CLASS` 等枚举（家族判定、D3-13 的 fill 推导依据）
+- `src/gen-utils.ts` — `encodeXmlEntities` 等 XML 工具（拼装时属性值转义）
+- `src/core-interfaces.ts` / `types/index.d.ts` — 公开类型；若新增类型须双写，且 D-16 边界内不得出现 `addAnimation`
+
+### 样本与解析笔记
+
+- `动画示例.xml` — PowerPoint 真实产物样本（Phase 2 的抽取源）。**注意：未被 git 跟踪**，仓内引用它在别的机器上可能缺失
+- `xml拆解说明.md` — 占位符化规则与约束检查清单
+- `tests/load-animation-module.cjs` — 测试侧加载 TS 模块的方式
+- `tests/animation-templates.test.cjs` / `tests/animation-registry.test.cjs` / `tests/animation-params.test.cjs` / `tests/animation-direction.test.cjs` / `tests/animation-exit.test.cjs` — 现有断言位置（Phase 3 新增断言沿用同一风格）
+- `tests/run-all.cjs` — 测试汇总入口（`npm test`）
+
+### 外部权威文档（仓外，唯一权威）
+
+- `E:\test\ppt\analysis\传入参数说明文档\animation-format.md` — 字段语义唯一权威（D-18）：§2.1 字段表、§2.3 首条动画按主动触发、§2.5 easing 取值、§2.6 fill 推导、§2.7 params 语义、§5.2 方向两法、§6.1/§6.2 params 白名单、§8 校验清单
+- `E:\test\ppt\analysis\传入参数说明文档\animation-examples.json` / `animation-examples.md` — 同目录配套示例
+
+### 历史草稿（不得照实现）
+
+- `.planning/codebase/ANIMATION-SPEC.md` — 2026-06-10 的旧草稿（`slide.addAnimation(target: number)`、`type: 'entrance'|'exit'|'emphasis'`、`trigger: afterPrevious|beforePrevious`），与 D-16 / D-21 及本次决策冲突，**仅作历史参考**
+- `.planning/codebase/ARCHITECTURE.md` — 架构图（参考）
+
+## Existing Code Insights
+
+### Reusable Assets
+
+- `resolveEffect` / `getTemplateByPresetKey` / `listEffects`（`src/animations/registry.ts`）—— 效果名解析、presetKey 直通、可用名列表三件事直接复用，Phase 3 不另建解析器（D3-20）
+- 模板字符串 + 六种占位符（`src/animations/*.ts`）—— 拼装原料；`__DUR__` 落在行为节点（`p:anim` / `p:animEffect` / `p:animScale` / `p:animRot` / `p:animClr` / `p:animMotion`），`__DELAY__` 落在中层与内层的 `<p:cond delay="0">`
+- `PRESET_CLASS`（`src/core-enums.ts`）—— 家族判定
+- `encodeXmlEntities`（`src/gen-utils.ts`）/ `escapeTemplateValue`（`src/animations/registry.ts`）—— 拼装时属性值转义
+- `src/gen-xml.ts` 的对象遍历与编号逻辑 —— spid 解析的同源参照（D3-02）
+
+### Established Patterns
+
+- 生成脚本 + `--check` 幂等闸门（D-02）：Phase 3 若产出静态资产，同样要有可重跑校验
+- 「映射不到 → 报错并列出全部可用名」—— 效果名解析沿用同一契约
+- `ERROR: <api>() error: …` 错误前缀（D3-04）
+- 测试用 `.cjs` + `tests/load-animation-module.cjs` 加载 TS 模块，`tests/run-all.cjs` 汇总退出码
+- XML 前缀统一 `p:`、不写内联 `xmlns`、属性顺序与实体写法与样本逐字一致
+
+### Integration Points
+
+- `src/slide.ts` 新增方法 → 引擎模块（建议落在 `src/animations/` 下）→ `src/animations/registry.ts`（解析）→ Phase 4 的 `src/gen-xml.ts`（把 `<p:timing>` 注入 slide XML）
+- Phase 4 的 `slide.addAnimation` 只收集配置，写盘时**一次调用**引擎（D3-08）
+
+## Specific Ideas
+
+- 最小示例（SC1）：`genXmlAnimation('card-a', {effect:'fadeIn'})` 返回一段 `<p:timing>` 字符串；传数组时按顺序拼接多效果
+- 效果名可写传入名（`fadeIn`），也可写 presetKey（`entr:10:0`）（SC1）
+- 开放点（规划阶段定）：**降级 / 警告信息的通道** —— D3-05 / D3-21 要求既返回字符串又不丢 `degraded` / `warnings`（D-11）
+- 开放点（规划阶段定）：**combo 效果的 grpId 归属** —— `backIn*` 展开成两段 par 时，是共用一个 grpId + 一条 `bldP`，还是两个 grpId + 两条 `bldP`（GEN-05 要求 grpId 页内唯一且与 `bldP` 一一对应）
+- 开放点（规划阶段定）：**自定义 ID 的取值规则** —— Phase 2 定了自定义 ID 走 `<p:cNvPr @title>`，Phase 3 解析时需确认同一规则，并区分「没有自定义 ID」与「空标题」
+
+## Deferred Ideas
+
+- 公开 API `slide.addAnimation(elId, opts)` 与写盘注入 —— **Phase 4**（D-16；GEN-03 / PRM-02 / PRM-03 / PRM-04 同属 Phase 4）
+- easing / params 的 inline style 落地 —— **Phase 4**（D3-15：Phase 3 只校验透传）
+- 87 条推导模板、with / after 语义、fill 覆写后的实际表现的 **COM 实测** —— **Phase 5**（D-08 / D-11 的验证出口）
+- Phase 2 遗留 review 项：`src/core-enums.ts` 被整文件改写行尾（WR-01；仓内 EOL 混用且无 `.gitattributes`）—— 属里程碑级 EOL 决策，不由本阶段处理
+- 模板本体 fill 与 §2.6 推导不一致 —— Phase 2 的 42 条 exit 模板是 `fill="remove"`，与 D3-13 的推导（out ⇒ hold）相反；本阶段渲染时覆写、不改模板，模板本体是否统一留给 Phase 5 COM 校验时定夺
+- 方向语义两套并存（写法 A 有独立方向 key / 写法 B 写进 `params`）—— D-10 已定，本阶段不改
+
+---
+
+*Phase: 3-XML 拼接引擎与触发时序*
+*Context gathered: 2026-11-17*
