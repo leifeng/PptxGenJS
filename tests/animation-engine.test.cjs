@@ -474,6 +474,121 @@ if (slide && engine) {
     attrsOf(noDelay.xml, /<p:cond\b[^>]*>/g).map((a) => a.delay),
     ['indefinite', '0', '0', '0']
   );
+
+  // ── 03-02 / SC1：数组分支 —— 一次收全、按配置顺序拼一棵 `<p:timing>` ────
+  //
+  // ASSUMPTION（03-02 T1）：配置数组里的每个效果都进**同一棵** `<p:timing>`，
+  // 顺序 = 配置顺序；引擎不提供 append 式的增量构建器，也不重排。
+  const arraySlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
+  const arrayResult = generate(arraySlide, 'card-a', [
+    { effect: 'fadeIn', duration: 500 },
+    { effect: 'fadeOut', duration: 500 },
+  ]);
+  const arrayXml = arrayResult.xml;
+
+  checkTrue(
+    'SC1（数组分支）：genXmlAnimation 不抛错',
+    arrayResult.error === null,
+    arrayResult.error ? arrayResult.error.message : ''
+  );
+  checkTrue('SC1（数组分支）：字符串以 <p:timing> 开头', arrayXml.indexOf('<p:timing>') === 0);
+  checkTrue(
+    'SC1（数组分支）：字符串以 </p:timing> 结尾',
+    arrayXml.slice(-'</p:timing>'.length) === '</p:timing>'
+  );
+
+  // 用 presetClass 区分两段：entr:10:0 与 exit:10:0 的 presetID 都是 "10"，
+  // 拿 presetID 分不出入场 / 退场。
+  const entrPos = arrayXml.indexOf('presetClass="entr"');
+  const exitPos = arrayXml.indexOf('presetClass="exit"');
+  checkTrue(
+    'SC1（数组分支）：两个效果都进了同一棵 timing（entr 段 + exit 段各一）',
+    entrPos !== -1 && exitPos !== -1
+  );
+  checkTrue(
+    'SC1（数组分支）：顺序按配置原样保留（entr 段在 exit 段之前，不重排）',
+    entrPos !== -1 && exitPos !== -1 && entrPos < exitPos
+  );
+  check('SC1（数组分支）：entr 段恰好一处', countMatches(arrayXml, /presetClass="entr"/g), 1);
+  check('SC1（数组分支）：exit 段恰好一处', countMatches(arrayXml, /presetClass="exit"/g), 1);
+
+  // 两个目标各自解析（card-a → spid 2、card-b → spid 3）
+  checkTrue('SC1（数组分支）：card-a 的 spid 是 2', arrayXml.indexOf('<p:spTgt spid="2"/>') !== -1);
+  const cardBResult = generate(
+    realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]),
+    'card-b',
+    [{ effect: 'fadeIn', duration: 500 }]
+  );
+  checkTrue(
+    'SC1（数组分支）：另一个目标 card-b 单独调用不抛错',
+    cardBResult.error === null,
+    cardBResult.error ? cardBResult.error.message : ''
+  );
+  checkTrue(
+    'SC1（数组分支）：card-b 的 spid 是 3（索引 1 + 2）',
+    cardBResult.xml.indexOf('<p:spTgt spid="3"/>') !== -1
+  );
+
+  // GEN-01：数组里有一个未知效果名 → 整次抛错，不返回任何 XML
+  const badArray = generate(realSlide([makeObject('text', 'card-a')]), 'card-a', [
+    { effect: 'fadeIn', duration: 500 },
+    { effect: 'noSuchEffect', duration: 500 },
+  ]);
+  checkTrue('GEN-01：数组里有未知效果名时整次抛错', badArray.error !== null);
+  checkTrue('GEN-01：抛错时不返回任何 XML（不返回半棵 timing）', badArray.xml === '');
+  checkTrue(
+    'GEN-01：错误消息点名了被拒的效果名 noSuchEffect',
+    badArray.error !== null && badArray.error.message.indexOf('noSuchEffect') !== -1
+  );
+
+  // 三步 API 在位；引擎不导出 append 式的增量构建器（D3-08）
+  checkTrue('03-02：prepareEffects 已导出', typeof engine.prepareEffects === 'function');
+  checkTrue('03-02：renderEffectSegments 已导出', typeof engine.renderEffectSegments === 'function');
+  checkTrue('03-02：renderTimingEnvelope 已导出', typeof engine.renderTimingEnvelope === 'function');
+  check(
+    '03-02：引擎不导出 append 式的增量构建器',
+    Object.keys(engine).filter((name) => name.toLowerCase().indexOf('append') !== -1),
+    []
+  );
+
+  // ── 03-02：第一步 prepareEffects 只解析、不产出 ─────────────────────────
+  const prepared = engine.prepareEffects(arraySlide, 'card-a', [
+    { effect: 'fadeIn', duration: 500 },
+    { effect: 'fadeOut', duration: 500 },
+  ]);
+  check('03-02：prepareEffects 按配置顺序返回两个效果', prepared.length, 2);
+  check('03-02：prepareEffects 的 index 是 0 / 1', prepared.map((one) => one.index), [0, 1]);
+  check('03-02：prepareEffects 的 grpId 是 0 / 1', prepared.map((one) => one.grpId), [0, 1]);
+  check(
+    '03-02：prepareEffects 的 presetKeys 是 entr:10:0 / exit:10:0',
+    prepared.map((one) => one.presetKeys[0]),
+    ['entr:10:0', 'exit:10:0']
+  );
+  check('03-02：prepareEffects 解析出每个效果的模板正文', prepared.map((one) => one.templates.length), [1, 1]);
+
+  let prepareError = null;
+  try {
+    engine.prepareEffects(realSlide([makeObject('text', 'card-a')]), 'card-a', [
+      { effect: 'fadeIn', duration: 500 },
+      { effect: 'noSuchEffect', duration: 500 },
+    ]);
+  } catch (error) {
+    prepareError = error;
+  }
+  checkTrue('GEN-01：prepareEffects 在解析阶段就抛错（产出之前）', prepareError !== null);
+
+  // ── 03-02：第二步 / 第三步各自可单独调用 ────────────────────────────────
+  const segments = engine.renderEffectSegments(prepared);
+  check('03-02：renderEffectSegments 一个模板一段', segments.length, 2);
+  const envelope = engine.renderTimingEnvelope(segments, ['<p:bldP spid="2" grpId="0" animBg="1"/>']);
+  checkTrue(
+    '03-02：renderTimingEnvelope 拼出整段 <p:timing>',
+    envelope.indexOf('<p:timing>') === 0 && envelope.slice(-'</p:timing>'.length) === '</p:timing>'
+  );
+  checkTrue(
+    '03-02：renderTimingEnvelope 把片段放进 <p:tnLst>',
+    envelope.indexOf(segments[0]) !== -1 && envelope.indexOf(segments[1]) !== -1
+  );
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);

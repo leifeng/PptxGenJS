@@ -17,12 +17,26 @@
  *     效果相关的 `cTn@id` 从 3 起顺序分配；grpId 从 0 起按效果顺序递增；
  *     计数器不跨调用续接。
  *   - D3-07：`<p:bldLst>` 每效果一条 `<p:bldP spid grpId animBg="1"/>`。
+ *   - D3-08：一次调用把整组配置收全 —— 数组按配置顺序拼一棵 `<p:timing>`，
+ *     不提供 append 式的增量构建器（拼两棵 `<p:timing>` 是非法的）。
  *   - D3-14：`delay` 只落最内层行为 par 的 `<p:cond delay="…">`，中层 par 的 cond 固定 0。
  *   - D3-16：`duration` 必填，缺失即报错并给出该模板的 `defaultDuration` 作建议值。
  *   - D3-17：模板的三层 par 骨架原样保留，引擎只做 **token 级**替换 ——
  *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DUR__` /
  *     `__DELAY__`；**不重建任何 `<p:cTn>`**，否则会丢掉模板自带的
  *     accel / decel / nodePh 等属性。
+ *   - D3-19 / D3-23：combo 效果按 `presetKeys` 顺序展开成多段平级的 par，
+ *     几段共用同一个 grpId、只对应一条 `<p:bldP>`。
+ *
+ * 三步分工（03-02）：
+ *
+ *   1. `prepareEffects` —— 只解析、只校验，**不产出任何 XML**；
+ *   2. `renderEffectSegments` —— 只回填 token，按「效果顺序 → 段顺序 →
+ *      模板内 `__ID__` 出现顺序」出片段；
+ *   3. `renderTimingEnvelope` —— 只拼外壳（tmRoot / mainSeq / `<p:bldLst>`）。
+ *
+ * 「先校验、后产出」：任何一个配置解析不过，整次调用抛错，
+ * 绝不返回半棵 `<p:timing>`（GEN-01）。
  *
  * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、presetKey 走
  * `getTemplateByPresetKey`；本文件不另建查询入口，也不加索引或缓存 ——
@@ -55,6 +69,18 @@ export interface AnimationBuildResult {
   params: Record<string, string>;
   /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
   easing?: string;
+}
+
+/**
+ * `cTn@id` 计数器（D3-06）。
+ *
+ * 计数器活在**一次调用内部**：tmRoot=1、mainSeq=2 固定占掉，
+ * 效果相关的 id 从 3 起顺序分配；计数器不跨调用续接，
+ * 也不做模块级缓存（模块级缓存会让第二次调用接着第一次的号走）。
+ */
+export interface IdCounter {
+  /** 下一个可用的 `cTn@id`。 */
+  next: number;
 }
 
 /** 模板分类表（按 presetClass 分文件，与 `registry.ts` 同源）。 */
@@ -217,6 +243,38 @@ interface ResolvedEffect {
 }
 
 /**
+ * 一个效果「解析完毕、尚未渲染」的中间形态（03-02）。
+ *
+ * 这是 `prepareEffects` 的产物、`renderEffectSegments` 的输入：
+ * 解析阶段把「这个效果是什么、要多少号、归哪一组」全部定下来，
+ * 渲染阶段只负责把 token 填进去 —— 两段职责不混在一起。
+ */
+export interface PreparedEffect {
+  /** 该效果在配置数组里的序号（0 起）。 */
+  index: number;
+  /** 模板键（与 `templates` 一一对应；combo 效果有多个）。 */
+  presetKeys: string[];
+  /** 模板正文（与 `presetKeys` 一一对应；combo 效果有多个）。 */
+  templates: string[];
+  /** 该效果的 grpId（从 0 起按效果顺序递增；combo 的几段共用同一个）。 */
+  grpId: number;
+  /** 触发方式（`nodeType` 由它查 `NODE_TYPE_BY_TRIGGER` 得到）。 */
+  trigger: AnimationTrigger;
+  /** 目标 spid。 */
+  spid: number;
+  /** 延迟（毫秒）。 */
+  delay: number;
+  /** 时长（毫秒）。 */
+  duration: number;
+  /** 降级 / 警告信息（不得静默丢弃，D3-21 / D3-22）。 */
+  warnings: string[];
+  /** 校验并转义后的模板参数（Phase 3 只透传，Phase 4 写 inline style，D3-15）。 */
+  params: Record<string, string>;
+  /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
+  easing?: string;
+}
+
+/**
  * 解析一条配置的效果。
  *
  * D3-20：效果名与 presetKey 是同一个行为的两条入口，二选一。
@@ -349,13 +407,13 @@ interface TemplateValues {
  *
  * @param {string} template 模板正文
  * @param {TemplateValues} values 回填取值
- * @param {{current: number}} counter `cTn@id` 计数器（D3-06）
+ * @param {IdCounter} counter `cTn@id` 计数器（D3-06）
  * @returns {string} 回填后的片段
  */
 function renderTemplate(
   template: string,
   values: TemplateValues,
-  counter: { current: number }
+  counter: IdCounter
 ): string {
   let xml = template;
 
@@ -369,12 +427,14 @@ function renderTemplate(
 
   // `__ID__` 按出现先后顺序取同一个计数器的下一个值（D3-06）。
   xml = xml.replace(/__ID__/g, () => {
-    const id = counter.current;
-    counter.current += 1;
+    const id = counter.next;
+    counter.next += 1;
     return escapeTemplateValue(String(id));
   });
 
   xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
+  // `__GRPID__` 只在模板自己写了占位符时才替换：模板没有这个占位符
+  // （如 emph:1:2 / emph:7:2）就**不注入** grpId 属性 —— 引擎不改写模板结构。
   xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
   xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
   xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));
@@ -383,7 +443,133 @@ function renderTemplate(
 }
 
 /**
+ * 第一步：把整组配置解析成「准备好的效果」（**不产出任何 XML**）。
+ *
+ * D3-08：一次调用收全 —— 数组里的每个效果都在这里解析完，
+ * 顺序按配置原样保留，不重排、不合并。
+ *
+ * GEN-01（先校验、后产出）：任何一个配置解析不过（未知效果名、缺 duration、
+ * trigger 非法……），异常在这里就上抛 —— 此时一个片段都还没渲染，
+ * 绝不会返回半棵 `<p:timing>`。
+ *
+ * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
+ * @param {string} elId 目标对象的自定义 ID
+ * @param {AnimationConfig|AnimationConfig[]} configs 一条或一组动画配置
+ * @returns {PreparedEffect[]} 准备好的效果数组（顺序 = 配置顺序）
+ */
+export function prepareEffects(
+  host: AnimationHost,
+  elId: string,
+  configs: AnimationConfig | AnimationConfig[]
+): PreparedEffect[] {
+  const list = normalizeConfig(configs);
+  const spid = resolveTargetSpid(host, elId);
+  const prepared: PreparedEffect[] = [];
+
+  for (let index = 0; index < list.length; index++) {
+    const item = list[index];
+
+    // 注册表抛出的错误原样上抛，引擎不 catch、不改写前缀（D3-04 / T-03-08）。
+    const resolved = resolveEffectConfig(item);
+    const meta = templateMetaFor(resolved.presetKeys[0]);
+    const duration = resolveDuration(item, meta.defaultDuration);
+    const delay = resolveDelay(item);
+    const trigger = resolveTrigger(item);
+
+    prepared.push({
+      index,
+      presetKeys: resolved.presetKeys.slice(),
+      templates: resolved.templates.slice(),
+      // grpId 按效果在配置里的序号分配（0、1、2…），combo 的几段共用同一个（D3-07 / D3-23）。
+      grpId: index,
+      trigger,
+      spid,
+      delay,
+      duration,
+      warnings: resolved.warnings.slice(),
+      params: Object.assign({}, resolved.params),
+      easing: typeof item.easing === 'string' ? item.easing : undefined,
+    });
+  }
+
+  return prepared;
+}
+
+/**
+ * 第二步：把准备好的效果渲染成片段（一个模板一段）。
+ *
+ * D3-06：所有效果共用**同一个**计数器，取号顺序是
+ * 「效果顺序 → 段顺序 → 模板内 `__ID__` 出现顺序」；
+ * combo 展开成多段时，几段各自连续取号（D3-19）。
+ *
+ * @param {PreparedEffect[]} prepared 第一步的产物
+ * @param {IdCounter} [counter] id 计数器（缺省新建一个，调用内有效）
+ * @returns {string[]} 按顺序排好的片段数组
+ */
+export function renderEffectSegments(
+  prepared: PreparedEffect[],
+  counter: IdCounter = { next: 3 }
+): string[] {
+  const segments: string[] = [];
+
+  for (const effect of prepared) {
+    const nodeType = NODE_TYPE_BY_TRIGGER[effect.trigger];
+    for (const template of effect.templates) {
+      segments.push(
+        renderTemplate(
+          template,
+          {
+            spid: effect.spid,
+            grpId: effect.grpId,
+            nodeType,
+            duration: effect.duration,
+            delay: effect.delay,
+          },
+          counter
+        )
+      );
+    }
+  }
+
+  return segments;
+}
+
+/**
+ * 第三步：把片段拼进 `<p:timing>` 外壳。
+ *
+ * D3-05：返回**整段** timing（tmRoot / mainSeq / `<p:tnLst>` / `<p:bldLst>`），
+ * 不是片段。
+ *
+ * @param {string[]} segments 效果片段（第二步的产物）
+ * @param {string[]} bldPs `<p:bldP>` 条目（每效果一条）
+ * @returns {string} 整段 `<p:timing>` XML
+ */
+export function renderTimingEnvelope(segments: string[], bldPs: string[]): string {
+  return TIMING_HEAD + segments.join('') + TIMING_BODY_CLOSE + bldPs.join('') + TIMING_TAIL;
+}
+
+/**
+ * 拼一条 `<p:bldP>`（D3-07）。
+ *
+ * **按效果计数，不按 par 段计数**：combo 展开成多段 par 时，
+ * 那几段共用同一个 grpId，因此只对应一条 `<p:bldP>`（D3-23）。
+ *
+ * @param {PreparedEffect} effect 一个准备好的效果
+ * @returns {string} `<p:bldP …/>` 片段
+ */
+function renderBuildParagraph(effect: PreparedEffect): string {
+  return (
+    `<p:bldP spid="${escapeTemplateValue(String(effect.spid))}" grpId="${escapeTemplateValue(
+      String(effect.grpId)
+    )}" animBg="1"/>`
+  );
+}
+
+/**
  * 拼装引擎入口。
+ *
+ * 三步串联：`prepareEffects` → `renderEffectSegments` → `renderTimingEnvelope`。
+ * 解析全部在前、渲染全部在后（GEN-01）。
  *
  * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
  * @param {string} elId 目标对象的自定义 ID
@@ -395,48 +581,29 @@ export function buildAnimationTiming(
   elId: string,
   config: AnimationConfig | AnimationConfig[]
 ): AnimationBuildResult {
-  const configs = normalizeConfig(config);
-  const spid = resolveTargetSpid(host, elId);
+  // 第一步：解析 + 校验（失败即抛错，不产出任何 XML）。
+  const prepared = prepareEffects(host, elId, config);
+
+  // 第二步：回填 token（计数器活在这一次调用内部，不跨调用续接）。
+  const segments = renderEffectSegments(prepared, { next: 3 });
+
+  // 第三步：拼外壳（每效果一条 `<p:bldP>`）。
+  const bldPs = prepared.map(renderBuildParagraph);
+  const xml = renderTimingEnvelope(segments, bldPs);
 
   const warnings: string[] = [];
   const params: Record<string, string> = {};
-  const segments: string[] = [];
-  const builds: string[] = [];
-  const counter = { current: 3 };
-  let grpId = 0;
   let easing: string | undefined;
 
-  for (const item of configs) {
-    const resolved = resolveEffectConfig(item);
-    const meta = templateMetaFor(resolved.presetKeys[0]);
-    const duration = resolveDuration(item, meta.defaultDuration);
-    const delay = resolveDelay(item);
-    const trigger = resolveTrigger(item);
-    const nodeType = NODE_TYPE_BY_TRIGGER[trigger];
-
-    for (const template of resolved.templates) {
-      segments.push(renderTemplate(template, { spid, grpId, nodeType, duration, delay }, counter));
-    }
-
-    // D3-07 / D3-23：每效果一条 `<p:bldP>`；combo 展开成多段 par 时共用同一个 grpId。
-    builds.push(
-      `<p:bldP spid="${escapeTemplateValue(String(spid))}" grpId="${escapeTemplateValue(
-        String(grpId)
-      )}" animBg="1"/>`
-    );
-
-    for (const warning of resolved.warnings) {
+  for (const effect of prepared) {
+    for (const warning of effect.warnings) {
       warnings.push(warning);
     }
-    Object.assign(params, resolved.params);
-    grpId += 1;
-
-    if (!easing && typeof item.easing === 'string') {
-      easing = item.easing;
+    Object.assign(params, effect.params);
+    if (!easing && effect.easing) {
+      easing = effect.easing;
     }
   }
-
-  const xml = TIMING_HEAD + segments.join('') + TIMING_BODY_CLOSE + builds.join('') + TIMING_TAIL;
 
   return { xml, warnings, params, easing };
 }
