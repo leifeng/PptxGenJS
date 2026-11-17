@@ -2828,6 +2828,32 @@ declare namespace PptxGenJS {
      * @deprecated in 3.3.0 - use `background` instead
      */
     bkgd: string;
+
+    /**
+     * Build the animation XML (`<p:timing>`) for one element of this slide.
+     *
+     * The target is located by the element's custom `id` (exact match,
+     * case-sensitive) and is resolved to the numeric `spid` used when the
+     * slide is written out.
+     *
+     * This is the first method on `Slide` that does NOT return `this` — it
+     * returns the XML string that can be written into the slide directly.
+     * Degradation and warning details are not hidden in the return value:
+     * they are collected on this slide instance and read back with
+     * `getAnimationWarnings()`.
+     *
+     * @param {string} elId - custom ID of the target element
+     * @param {AnimationConfig|AnimationConfig[]} config - animation configuration
+     * @return {string} the complete `<p:timing>` XML
+     */
+    genXmlAnimation(elId: string, config: AnimationConfig | AnimationConfig[]): string;
+    /**
+     * Read back the animation degradation / warning messages collected on
+     * this slide.
+     *
+     * @return {string[]} warning list (a copy — mutating it does not affect the slide)
+     */
+    getAnimationWarnings(): string[];
   }
 
   /* ------------------------------------------------------------------------- *
