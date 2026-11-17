@@ -76,6 +76,7 @@ import { exitTemplates } from './exit';
 import { pathTemplates } from './path';
 import {
   escapeTemplateValue,
+  getRegistryEntry,
   getTemplateByPresetKey,
   resolveEffect,
   validateParamsForPresetKey,
@@ -196,6 +197,89 @@ function escapeForMessage(value: unknown): string {
 /** 取值缺失（undefined / null）。 */
 function isMissing(value: unknown): boolean {
   return typeof value === 'undefined' || value === null;
+}
+
+/**
+ * 推导效果的 `fill`（D3-13）。
+ *
+ * `fill` 决定行为节点结束后画面留不留：退场与路径动画要留住最后一帧（`hold`），
+ * 入场与强调动画要让出画面（`remove`）。
+ *
+ * 调用方显式写了 `config.fill` 就用它（D3-13：显式优先），没写才按家族推导。
+ *
+ * @param {AnimationFamily} family 效果家族（in / out / attention / path）
+ * @param {'hold'|'remove'} [explicit] 调用方显式指定的 fill
+ * @returns {'hold'|'remove'} 最终采用的 fill
+ */
+export function deriveFillForEffect(
+  family: AnimationFamily,
+  explicit?: 'hold' | 'remove'
+): 'hold' | 'remove' {
+  if (explicit === 'hold' || explicit === 'remove') {
+    return explicit;
+  }
+  return family === 'out' || family === 'path' ? 'hold' : 'remove';
+}
+
+/**
+ * 把片段里「带 presetID= 的那个 `<p:cTn>`」的 `fill` 改成指定值（D3-13）。
+ *
+ * **定点覆写，不重建节点**：只改那个开始标签里 `fill="…"` 的取值，标签之后的内容
+ * 一个字符都不动 —— 子 `<p:set>` 上的 `fill="hold"`、`nodePh="1"`、`accel`、
+ * `decel` 全部原样保留（accel/decel 留到 Phase 4 改）。
+ *
+ * 模板没写 `fill=` 时**不注入**一个：返回与输入逐字符相同的字符串。
+ * 找不到带 `presetID=` 的 `<p:cTn>` 时抛错 —— 宁可炸，也不要静默改错地方。
+ *
+ * @param {string} xmlSegment 一段效果片段
+ * @param {'hold'|'remove'} fill 目标 fill
+ * @returns {string} 覆写后的片段
+ */
+export function rewriteInnerFill(xmlSegment: string, fill: 'hold' | 'remove'): string {
+  const presetAt = xmlSegment.indexOf('presetID=');
+  const tagStart = presetAt === -1 ? -1 : xmlSegment.lastIndexOf('<p:cTn', presetAt);
+  const tagEnd = tagStart === -1 ? -1 : xmlSegment.indexOf('>', tagStart);
+  const startTag = tagEnd === -1 ? '' : xmlSegment.slice(tagStart, tagEnd);
+  if (presetAt === -1 || startTag.indexOf('presetID=') === -1) {
+    throw engineError('模板片段里找不到带 presetID 的行为节点，无法定位 fill。');
+  }
+  // 属性的分隔符是空格：这样 'fill=' 不会误配到别的属性名上。
+  const fillAt = startTag.indexOf(' fill=');
+  if (fillAt === -1) {
+    // 模板没写 fill 属性：不注入，输出与输入逐字符相同。
+    return xmlSegment;
+  }
+  const valueStart = tagStart + fillAt + ' fill='.length;
+  const quote = xmlSegment.charAt(valueStart);
+  if (quote !== '"' && quote !== "'") {
+    return xmlSegment;
+  }
+  const valueEnd = xmlSegment.indexOf(quote, valueStart + 1);
+  if (valueEnd === -1) {
+    return xmlSegment;
+  }
+  return xmlSegment.slice(0, valueStart + 1) + fill + xmlSegment.slice(valueEnd);
+}
+
+/**
+ * 取效果的家族（效果名入口看注册表，presetKey 入口看模板的 presetClass）。
+ *
+ * D3-18：家族决定 `fill` 的推导，也决定 `type` 校验时该跟谁比。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @param {string} presetKey 该效果解析出来的模板键
+ * @returns {AnimationFamily} 效果家族
+ */
+function familyOfEffect(config: AnimationConfig, presetKey: string): AnimationFamily {
+  const effect = config.effect;
+  if (typeof effect === 'string' && effect.length > 0) {
+    const entry = getRegistryEntry(effect);
+    if (entry && entry.type) {
+      return entry.type;
+    }
+  }
+  const meta = templateMetaFor(presetKey);
+  return PRESET_CLASS_TO_TYPE[meta.presetClass] || 'in';
 }
 
 /**
@@ -350,6 +434,8 @@ export interface PreparedEffect {
   params: Record<string, string>;
   /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
   easing?: string;
+  /** 最终采用的 fill（D3-13：显式优先，否则按家族推导）。 */
+  fill: 'hold' | 'remove';
 }
 
 /**
@@ -768,6 +854,9 @@ export function prepareEffects(
     });
     const duration = resolveDuration(item);
     const delay = resolveDelay(item);
+    // fill 按 D3-13 推导：显式优先，否则按家族（out/path ⇒ hold，in/attention ⇒ remove）。
+    const family = familyOfEffect(item, resolved.presetKeys[0]);
+    const fill = deriveFillForEffect(family, item.fill);
 
     prepared.push({
       index,
@@ -786,6 +875,7 @@ export function prepareEffects(
       warnings: resolved.warnings.slice(),
       params: Object.assign({}, resolved.params),
       easing: typeof item.easing === 'string' ? item.easing : undefined,
+      fill,
     });
   }
 
@@ -831,7 +921,10 @@ export function renderEffectSegments(
     // 组拥有者自己的每一段模板：整段三层骨架都保留。
     const ownerSegments: string[] = [];
     for (const template of owner.templates) {
-      ownerSegments.push(renderTemplate(template, valuesFor(owner), counter));
+      // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
+      ownerSegments.push(
+        rewriteInnerFill(renderTemplate(template, valuesFor(owner), counter), owner.fill)
+      );
     }
 
     if (children.length > 0 && ownerSegments.length > 0) {
@@ -841,8 +934,12 @@ export function renderEffectSegments(
       const nestedSegments: string[] = [];
       for (const child of children) {
         for (let i = 0; i < child.templates.length; i++) {
+          // 嵌套效果各自覆写自己那一段的 fill（D3-13），但仍与组拥有者共用 grpId 与一条 bldP。
           nestedSegments.push(
-            renderInnerLayer(child.templates[i], child.presetKeys[i], valuesFor(child), counter)
+            rewriteInnerFill(
+              renderInnerLayer(child.templates[i], child.presetKeys[i], valuesFor(child), counter),
+              child.fill
+            )
           );
         }
       }

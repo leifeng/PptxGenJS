@@ -296,7 +296,7 @@ if (slide && engine) {
   checkTrue(
     'SC1：带 presetID= 的 cTn 是 id=5 / grpId=0 / nodeType=clickEffect',
     xml.indexOf(
-      '<p:cTn id="5" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">'
+      '<p:cTn id="5" presetID="10" presetClass="entr" presetSubtype="0" fill="remove" grpId="0" nodeType="clickEffect">'
     ) !== -1
   );
 
