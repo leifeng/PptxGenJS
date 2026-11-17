@@ -1351,6 +1351,164 @@ if (slide && engine) {
     entrLayer.attrs.dur === undefined,
     `attrs=${brief(entrLayer.attrs)}`
   );
+
+  // ── fill 推导与定点覆写（03-04 T2 / D3-13 / T-03-19 · Nyquist 补测）──────
+  //
+  // 口径：deriveFillForEffect 的家族映射逐个钉死；rewriteInnerFill 的三条硬约束
+  // —— 模板本来没有 fill 属性时不许注入、开始标签之后的内容一个字都不许动、
+  // 找不到带 presetID 的 cTn 就抛错（不兜底猜测）。
+
+  // ── 家族推导：out / path ⇒ hold，in / attention ⇒ remove ────────────────
+  check(
+    'PRM-01：deriveFillForEffect("in") 推导为 remove',
+    engine.deriveFillForEffect('in'),
+    'remove'
+  );
+  check(
+    'PRM-01：deriveFillForEffect("out") 推导为 hold',
+    engine.deriveFillForEffect('out'),
+    'hold'
+  );
+  check(
+    'PRM-01：deriveFillForEffect("attention") 推导为 remove',
+    engine.deriveFillForEffect('attention'),
+    'remove'
+  );
+  check(
+    'PRM-01：deriveFillForEffect("path") 推导为 hold',
+    engine.deriveFillForEffect('path'),
+    'hold'
+  );
+  check(
+    'PRM-01：deriveFillForEffect("in", "hold") 显式值优先于家族推导',
+    engine.deriveFillForEffect('in', 'hold'),
+    'hold'
+  );
+  check(
+    'PRM-01：deriveFillForEffect("out", "remove") 显式值优先于家族推导',
+    engine.deriveFillForEffect('out', 'remove'),
+    'remove'
+  );
+
+  // ── 模板本来就没有 fill 属性：不许注入 ─────────────────────────────────
+  const noFillFragment =
+    '<p:cTn id="9" presetID="10" presetClass="entr" presetSubtype="0" grpId="0" nodeType="clickEffect">' +
+    '<p:set><p:cBhvr><p:cTn id="10" dur="500"/></p:cBhvr></p:set></p:cTn>';
+  const noFillOut = engine.rewriteInnerFill(noFillFragment, 'remove');
+  check(
+    'PRM-01：模板没有 fill 属性时，rewriteInnerFill 的输出与输入逐字符相同',
+    noFillOut,
+    noFillFragment
+  );
+  checkTrue(
+    'PRM-01：模板没有 fill 属性时，输出里没有被注入 fill=',
+    countOccurrences(noFillOut, 'fill=') === 0
+  );
+
+  // ── 定点覆写：只改带 presetID= 的那个 cTn 的开始标签 ────────────────────
+  const fillXml = byEffect.xml; // 真实 entr:10:0 的渲染结果（与 SC1 同一份）
+  const fillCtnAttrs = attrsOf(fillXml, /<p:cTn\b[^>]*>/g);
+  const presetCtnAttrs = fillCtnAttrs.filter((one) => one.presetID !== undefined);
+  const removeCtnAttrs = fillCtnAttrs.filter((one) => one.fill === 'remove');
+  const holdCtnAttrs = fillCtnAttrs.filter((one) => one.fill === 'hold');
+  check('PRM-01：渲染结果里带 presetID= 的 cTn 只有一个', presetCtnAttrs.length, 1);
+  check('PRM-01：整段 XML 里带 fill="remove" 的 cTn 只有一个', removeCtnAttrs.length, 1);
+  check(
+    'PRM-01：带 fill="remove" 的那个 cTn 就是带 presetID="10" 的那一个',
+    removeCtnAttrs[0] ? removeCtnAttrs[0].presetID : undefined,
+    '10'
+  );
+  check(
+    'PRM-01：整段 XML 里带 fill="hold" 的 cTn 有三个（外层 / 中层 / 子节点）',
+    holdCtnAttrs.length,
+    3
+  );
+  checkTrue(
+    'PRM-01：外层 par 的 cTn（id=3）未被覆写，仍是 fill="hold"',
+    fillXml.indexOf('<p:cTn id="3" fill="hold">') !== -1
+  );
+  checkTrue(
+    'PRM-01：中层 par 的 cTn（id=4）未被覆写，仍是 fill="hold"',
+    fillXml.indexOf('<p:cTn id="4" fill="hold">') !== -1
+  );
+
+  // 取「带 presetID= 的那个最内层行为 par」的整段（从 <p:par> 到它自己的 </p:par>）
+  const fillLayer = parOwnLayers(fillXml).filter((one) => one.hasPresetId)[0] || {};
+  const fillSegment =
+    fillLayer.start === undefined
+      ? ''
+      : fillXml.slice(fillLayer.start, fillXml.indexOf('</p:par>', fillLayer.start) + '</p:par>'.length);
+  checkTrue(
+    'PRM-01：能从渲染结果里切出带 presetID="10" 的最内层行为 par',
+    fillSegment.indexOf('presetID="10"') !== -1
+  );
+
+  // 改写前后：子节点自己的 fill="hold" 一个都没少
+  const holdBefore = countOccurrences(fillSegment, 'fill="hold"');
+  const rewritten = engine.rewriteInnerFill(fillSegment, 'remove');
+  const holdAfter = countOccurrences(rewritten, 'fill="hold"');
+  check('PRM-01：rewriteInnerFill 改写前后 fill="hold" 的出现次数不变', holdAfter, holdBefore);
+  checkTrue(
+    'PRM-01：rewriteInnerFill 改写后子节点的 fill="hold" 仍然存在',
+    holdAfter >= 1 && rewritten.indexOf('fill="hold"') !== -1
+  );
+  checkTrue(
+    'PRM-01：rewriteInnerFill 改写后带 presetID 的 cTn 仍是 fill="remove"',
+    (attrsOf(rewritten, /<p:cTn\b[^>]*>/g).filter((one) => one.presetID !== undefined)[0] || {}).fill ===
+      'remove'
+  );
+
+  // 子节点 <p:set> 里那个 cTn 逐字符不变
+  const setCtnBefore = /<p:cTn\b[^>]*>/.exec(sliceBetween(fillSegment, '<p:set>', '</p:set>'));
+  const setCtnAfter = /<p:cTn\b[^>]*>/.exec(sliceBetween(rewritten, '<p:set>', '</p:set>'));
+  check(
+    'PRM-01：rewriteInnerFill 不动子节点 <p:set> 里的 cTn（逐字符相同）',
+    setCtnAfter ? setCtnAfter[0] : null,
+    setCtnBefore ? setCtnBefore[0] : null
+  );
+  checkTrue(
+    'PRM-01：子节点 <p:set> 的 cTn 本身仍带 fill="hold"',
+    setCtnBefore !== null && setCtnBefore[0].indexOf('fill="hold"') !== -1,
+    setCtnBefore ? brief(setCtnBefore[0]) : ''
+  );
+
+  // 把内层 cTn 的 fill 还原成模板里的 "hold"（模板态），再改写回去应当与渲染结果逐字符相同
+  const templateState = fillSegment.replace(
+    /(<p:cTn\b[^>]*presetID="10"[^>]*?)fill="remove"/,
+    '$1fill="hold"'
+  );
+  checkTrue(
+    'PRM-01：能从渲染结果还原出模板态片段（内层 cTn 的 fill="hold"）',
+    templateState !== fillSegment && templateState.indexOf('fill="hold"') !== -1
+  );
+  check(
+    'PRM-01：从模板态改写回来的片段与引擎渲染结果逐字符相同',
+    engine.rewriteInnerFill(templateState, 'remove'),
+    fillSegment
+  );
+
+  // ── 找不到带 presetID 的 cTn：抛错，不兜底猜测 ─────────────────────────
+  let noPresetError = null;
+  try {
+    engine.rewriteInnerFill('<p:cTn id="9"><p:childTnLst/></p:cTn>', 'remove');
+  } catch (error) {
+    noPresetError = error;
+  }
+  checkTrue(
+    'PRM-01：片段里没有带 presetID 的 cTn 时 rewriteInnerFill 抛错',
+    noPresetError !== null
+  );
+  checkTrue(
+    'PRM-01：找不到 presetID 的错误消息带引擎契约前缀',
+    noPresetError !== null &&
+      noPresetError.message.indexOf('ERROR: genXmlAnimation() error:') === 0,
+    noPresetError ? noPresetError.message : ''
+  );
+  checkTrue(
+    'PRM-01：找不到 presetID 的错误消息写明「presetID」',
+    noPresetError !== null && noPresetError.message.indexOf('presetID') !== -1,
+    noPresetError ? noPresetError.message : ''
+  );
 }
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
