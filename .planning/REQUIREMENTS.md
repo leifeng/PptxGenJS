@@ -15,14 +15,14 @@
 - [x] **TPL-03**: 入库模板由生成脚本产出并通过产物断言 —— 公式引用带 `#` 前缀、命名空间前缀统一 `p:`（无内联 `xmlns:p`）、`nodeType` 与 `spid` 参数化、三层 par 骨架完整、标签闭合
 - [x] **TPL-04**: 退场模板（对应传入目录的 46 个退场效果）通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一），校验不通过则从同族入场模板派生，派生结果同样受该校验约束
 - [x] **TPL-05**: 库提供传入参数说明文档的 117 个效果名 → presetKey 的映射表，同时接受 PowerPoint presetKey 直通（`entr:10:0`）
-- [ ] **TPL-06**: 映射表覆盖不到的效果名，生成时抛出明确错误并列出可用名（不降级、不静默跳过）
+- [x] **TPL-06**: 映射表覆盖不到的效果名，生成时抛出明确错误并列出可用名（不降级、不静默跳过）
 
 > **阶段边界（02-06 备注）：** D-21 的九条校验清单里，由本阶段 `resolveEffect` 承担的是五项 —— effect 存在性与大小写、type 与家族一致、`params` 键来自传入文档 §6 且值为字符串、方向只写一种、退场与路径默认 hold。`elId` 真实存在、`id` 页内唯一、`duration ≥ 1`、`delay ≥ 0`、`trigger` / `easing` / `fill` 取值合法这五项不出现在 Phase 2 的接口面上，属 Phase 3（拼接与编号）与 Phase 4（`slide.addAnimation`）的校验责任。TPL-06（生成期对未覆盖效果名报错）也归 Phase 3；本阶段负责的是库级 `resolveEffect` 的「查不到即抛错并列出可用名」。
 
 ### GEN 生成与注入
 
 - [ ] **GEN-01**: 开发者可调用 `genXmlAnimation(elementId, config)`，`config` 支持单个对象或数组，返回拼接后的 XML 字符串
-- [ ] **GEN-02**: `elementId` 为 v1.0 的字符串自定义 ID，库内按幻灯片对象列表解析为数字 `spid`；解析不到时报错
+- [x] **GEN-02**: `elementId` 为 v1.0 的字符串自定义 ID，库内按幻灯片对象列表解析为数字 `spid`；解析不到时报错
 - [ ] **GEN-03**: 开发者可调用 `slide.addAnimation(elementId, config)`，写盘时 `<p:timing>` 被写入对应 `slideX.xml`
 - [ ] **GEN-04**: `<p:timing>` 内所有 `cTn@id` 由统一计数器分配，全局唯一
 - [ ] **GEN-05**: `grpId` 在同一幻灯片内唯一，并与 `<p:bldLst>` 的 `<p:bldP>` 一一对应
@@ -81,9 +81,9 @@
 | TPL-03 | Phase 2 | Complete |
 | TPL-04 | Phase 2 | Complete |
 | TPL-05 | Phase 2 | Complete |
-| TPL-06 | Phase 3 | Pending |
+| TPL-06 | Phase 3 | Complete |
 | GEN-01 | Phase 3 | Pending |
-| GEN-02 | Phase 3 | Pending |
+| GEN-02 | Phase 3 | Complete |
 | GEN-04 | Phase 3 | Pending |
 | GEN-05 | Phase 3 | Pending |
 | TRG-01 | Phase 3 | Pending |

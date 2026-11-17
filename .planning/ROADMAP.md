@@ -76,12 +76,23 @@
 **Depends on**: Phase 2
 **Requirements**: GEN-01, GEN-02, GEN-04, GEN-05, TRG-01, TRG-02, TRG-03, TPL-06, PRM-01
 **Success Criteria** (what must be TRUE):
-  1. 开发者对目标幻灯片调用 `genXmlAnimation('card-a', {effect:'fadeIn'})` 得到一段 `<p:timing>` XML；传数组时按配置顺序拼接出多个效果，效果名既可用传入效果名也可用 presetKey
+  1. 开发者对目标幻灯片调用 `genXmlAnimation('card-a', {effect:'fadeIn'})` 得到一段 `<p:timing>` XML；传数组时按配置顺序拼接出多个效果，效果名既可用传入效果名也可用 presetKey（**口径说明**：`duration` 按 D3-16 必填，本条示例的简写省略了它；实际调用须带 `duration`，缺失时按 §8 抛错并在消息里给出该模板的默认时长建议）
   2. 字符串自定义 ID 被解析为该元素真实的数字 `spid`；解析不到时调用直接抛错并指出是哪个 ID 没解析到
   3. 同一页上多个效果拼接后，所有 `<p:cTn>` 的 `@id` 由同一个计数器分配、页内不重复；每个效果的 `grpId` 页内唯一，且 `<p:bldLst>` 中有且仅有一个 `<p:bldP>` 与之对应
   4. `trigger:'meantime'` / `trigger:'auto'` 的效果分别嵌进前一个效果的中层 `childTnLst`（不是顶层 `<p:par>`），`trigger:'click'` 才是顶层 `<p:par>`；该页第一个效果若为 `afterEffect`，调用抛错说明缺少触发源
   5. 配置里的 `duration` / `delay` / `type` 被渲染进 XML（`type` 决定 `presetClass` 家族）；效果名不在映射表内时抛错并在错误信息里列出全部可用效果名 —— 不静默降级、不静默跳过
-**Plans**: TBD
+**Plans**:
+**Wave 0**
+- [x] 03-01-PLAN.md — 把 Phase 3 的接缝打通：造出 `tests/animation-engine.test.cjs` 测试骨架与公开类型 `AnimationConfig`（src 侧 + `types/index.d.ts` 双写），再用最薄的一条纵切证明「自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>` 字符串」这条链路是通的
+
+**Wave 1** *(blocked on Wave 0 completion)*
+- [ ] 03-02-PLAN.md — 把「一条 click 效果」加厚成「一组效果」：配置数组一次收下、按顺序拼成一棵完整 timing；`<p:cTn>` id 由同一计数器分配、grpId 页内唯一、`<p:bldLst>` 里恰好一条 `<p:bldP>` 与之对应；combo 展开成两段 par 但共用一个 grpId 与一条 `<p:bldP>`
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-03-PLAN.md — 把「多个平级效果」加厚成「按触发关系嵌套」：`meantime` / `auto` 的效果被塞进触发源 click 效果中层 par 的 `<p:childTnLst>`，链式向上找最近的 click 组拥有者；页内首个效果是 `auto` 时在产出任何 XML 之前抛错
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-04-PLAN.md — 补齐参数面：`duration` / `delay` / `type` / `easing` / `fill` / `params` 的校验与渲染，效果名入口与 presetKey 入口行为一致；`fill` 按 §2.6 推导并对 `presetID=` 那个 cTn 做定点覆写；presetKey 入口的 params 校验由 `registry.ts` 新增的 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接
 
 ### Phase 4: 幻灯片动画 API、写盘注入与扩展参数
 **Goal**: 开发者用 `slide.addAnimation(elementId, config)` 声明动画，库把配置里的每项细节渲染出来，并随幻灯片写进最终 `.pptx`。
@@ -114,7 +125,7 @@
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete    | 2026-11-16 |
-| 3. XML 拼接引擎与触发时序 | v1.1 | 0/TBD | Not started | - |
+| 3. XML 拼接引擎与触发时序 | v1.1 | 1/4 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 0/TBD | Not started | - |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 0/TBD | Not started | - |
 

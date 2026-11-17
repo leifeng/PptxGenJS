@@ -2,25 +2,25 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
-current_phase: 3
+current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
-status: planning
-stopped_at: Phase 3 context gathered
-last_updated: "2026-11-17T01:53:08.090Z"
-last_activity: 2026-11-16
-last_activity_desc: Phase 02 complete, transitioned to Phase 3
-state_head: 423113808877de4ab65da52afeefbc77a47ce37e
+status: executing
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-11-17T09:35:59.965Z"
+last_activity: 2026-11-17
+last_activity_desc: Phase 03 计划 03-01 完成 —— XML 接缝与最小纵切打通
+state_head: 13d6081a5e81ac51153bdc8b8e3f62fa2f9bca0a
 progress:
   total_phases: 2
   completed_phases: 1
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 10
+  completed_plans: 7
   percent: 50
 ---
 
 # 项目状态
 
-**最后更新:** 2026-11-16
+**最后更新:** 2026-11-17
 
 ## 当前状态
 
@@ -36,6 +36,7 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
+| v1.1 Phase 3 | 🚧 执行中（2026-11-17，1/4 计划完成：03-01 接缝与最小纵切） |
 
 ## 阶段进度
 
@@ -43,7 +44,7 @@ progress:
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
-| 3 | XML 拼接引擎与触发时序 | ⏳ 待规划 | 0% |
+| 3 | XML 拼接引擎与触发时序 | 🚧 执行中（1/4 计划完成 · 03-01 接缝与最小纵切） | 25% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
 
@@ -65,16 +66,15 @@ progress:
 - [x] 2026-11-04 定义 v1.1 需求（21 条：TPL×6 / GEN×5 / TRG×3 / PRM×4 / VLD×3）
 - [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
 - [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
+- [x] 2026-11-17 Phase 3 计划 03-01：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
 
 ## 下一步行动
 
 ```
-/gsd-discuss-phase 3
+/gsd-execute-phase 3
 ```
 
-准备 Phase 3「XML 拼接引擎与触发时序」：把 Phase 2 的 168 条模板与 117 名映射拼成可用的 `<p:timing>` —— `genXmlAnimation(elementId, config｜config[])` 拼接方法 + clickEffect / withEffect / afterEffect 三种触发结构 + `<p:bldLst>` 再生。
-
-也可直接 `/gsd-plan-phase 3`（跳过讨论）或 `/gsd-plan-phase --research-phase 3`（先做调研）。
+继续 Phase 3「XML 拼接引擎与触发时序」的 03-02 计划：把 03-01 打通的那条最小纵切扩成完整拼接面 —— 多段 par / 效果数组 / 三种触发结构 / `grpId` 与 `<p:bldP>` 配对 / `params` 面。
 
 ## Project Reference
 
@@ -82,7 +82,7 @@ See: .planning/PROJECT.md (updated 2026-11-16)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 3 — XML 拼接引擎与触发时序
+**Current focus:** Phase 03 — XML 拼接引擎与触发时序
 
 ---
 
@@ -121,25 +121,25 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 3 — XML 拼接引擎与触发时序
-Plan: Not started
-Total Plans in Phase: 6
-Status: Ready to plan
-Last activity: 2026-11-16 — Phase 02 complete, transitioned to Phase 3
-Last Activity Description: Phase 02 complete, transitioned to Phase 3
+Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
+Plan: 1 of 4
+Total Plans in Phase: 4
+Status: 03-01 complete — 下一步 03-02
+Last activity: 2026-11-17 — Phase 03 计划 03-01 完成（XML 接缝与最小纵切打通）
+Last Activity Description: Phase 03 计划 03-01 完成 —— XML 接缝与最小纵切打通
 
 Progress: [█████░░░░░] 50%
 
 ## Operator Next Steps
 
-- `/gsd-discuss-phase 3` — 讨论 Phase 3「XML 拼接引擎与触发时序」
-- `/gsd-plan-phase 3` — 跳过讨论，直接规划 Phase 3
+- `/gsd-execute-phase 3` — 执行 Phase 3「XML 拼接引擎与触发时序」的 4 个计划（Wave 0 → 3）
+- `/gsd-review --phase 3 --all` — 可选：用外部 AI 交叉复核这 4 个计划
 
 ## Session
 
-**Last session:** 2026-11-17T01:53:07.912Z
-**Stopped at:** Phase 3 context gathered
-**Resume file:** .planning/phases/03-xml/03-CONTEXT.md
+**Last session:** 2026-11-17T09:35:58.971Z
+**Stopped at:** Completed 03-01-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -151,6 +151,7 @@ Progress: [█████░░░░░] 50%
 | Phase 2 P04 | 22min | 3 tasks | 6 files |
 | Phase 02 P05 | 14min | 3 tasks | 7 files |
 | Phase 02 P06 | 17min | 3 tasks | 5 files |
+| Phase 03 P01 | 147min | 3 tasks | 8 files |
 
 ## Decisions
 
@@ -192,3 +193,13 @@ Progress: [█████░░░░░] 50%
 - [Phase 02]: 公开类型双写只守「五个动画名两处都在 + 两侧都没有 addAnimation（D-16）」，不做整文件 diff（两文件本就有历史差异）；registry.ts 仍是唯一权威，src/animations/index.ts 是零逻辑 barrel（D-15）。
 - [Phase 02]: tests/run-all.cjs 用 spawnSync(stdio:'inherit') 逐文件跑并聚合退出码，status===null（被信号杀掉）计为 1，绝不吞失败；头注释写明 npm test 依赖 npm run build（tests/custom-id.test.cjs 装载 dist/pptxgen.cjs.js，而 dist/ 被 gitignore）。
 - [Phase 02]: 02-06：三份规划文档与库内产物同源 —— 117 个效果名 / 82 个容器 / 81 条入库样本 / 87 条新写 / 168 条总数；02-VALIDATION 收口为 validated + nyquist_compliant + wave_0_complete，签核可 grep
+- [Phase 03]: D3-24 收窄：扫描侧只匹配非空字符串 options.id —— 图片路径恒定写入 id: opt.id || ''，把 '' 当有效 ID 会让任意一张没有自定义 ID 的图片命中；调用方把 '' 作为 elId 传入时仍按无效 ID 抛错。
+- [Phase 03]: 空配置 / effect 与 presetKey 双给 / 两者都不给，三种意图不明确的情况一律抛错，不返回空壳 <p:timing>（与 TPL-06「不静默」同精神）。
+- [Phase 03]: 节点定位规则：唯一带 presetID= 的那个最内层 <p:cTn>，定位方式是找 presetID= 所在的那一段，绝不用「第一个 cTn」（外层 cTn 在最前面）。
+- [Phase 03]: token 级替换、不注入属性：没有 __GRPID__ 的模板不会被塞进 grpId、没有 __DUR__ 的模板不会被塞进 dur，替换后不允许残留任何 __。
+- [Phase 03]: __DELAY__ 按位置替换：以 presetID= 出现位置为界，之前的（中层 par）替换成 0，之后的（最内层行为 par）替换成配置的 delay（D3-14，总延迟 = 配置值，不做 2×）。
+- [Phase 03]: 注册表的错误不重写：未知效果名 / 未知 presetKey 由注册表自己抛，引擎不 catch、不改写前缀（调用方看到的是 ERROR: resolveEffect() error:）。
+- [Phase 03]: 公开形态定为 slide.genXmlAnimation(elId, config)（D3-01），返回 XML 字符串；降级 / 警告落到 slide 实例，由 getAnimationWarnings() 取出（D3-22）。
+- [Phase 03]: 引擎只做 token 级替换、不重建任何 <p:cTn>：模板自带的 accel / decel / nodePh 属性必须原样保留（D3-17 / T-03-17）。
+- [Phase 03]: fill 本计划不动：模板里 presetID= 那个 cTn 的 fill="hold" 原样保留，D3-13 的推导与覆写放在 03-04。
+- [Phase 03]: 一个效果 → 若干段 par（共用同一个 grpId）+ 一条 <p:bldP>：combo 效果不被悄悄截断成第一段（D3-23 口径），03-02 补这条路径的断言。

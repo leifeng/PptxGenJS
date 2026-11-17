@@ -11,12 +11,12 @@
     {
       "number": "2",
       "name": "动画模板库与效果命名映射",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "3",
       "name": "XML 拼接引擎与触发时序",
-      "status": "pending"
+      "status": "in_progress"
     },
     {
       "number": "4",
@@ -31,8 +31,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (plan phase 3)",
-    "reason": "Phase 2 of 4 — needs a plan"
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 4 · 50% · executing"
   },
-  "updated_at": "2026-11-16T12:00:53.631Z"
+  "updated_at": "2026-11-17T09:35:17.028Z"
 }
