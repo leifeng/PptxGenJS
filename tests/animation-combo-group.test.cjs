@@ -13,7 +13,18 @@
  *     第二段播在一个看不见的形状上，肉眼「没效果」。
  *
  * 正确结构：组合体的两段是**同一个点击组**里的两个最内层行为 par，
- * 第二段 `nodeType="withEffect"`（= 与前一段同时播放），共用 grpId 与一条 bldP。
+ * 第二段 `nodeType="withEffect"`（= 与前一段同时播放），**各拿一个 grpId、
+ * 各有一条 `<p:bldP>`**。
+ *
+ * 为什么必须各拿一个 grpId（第 7 轮，PowerPoint COM 实测）：
+ * 用 PowerPoint COM 建「点击 + 同时播放 + 之后播放」三个效果并存成 .pptx，
+ * 真实产物是 clickEffect=grpId 0 / withEffect=grpId 1 / afterEffect=grpId 2，
+ * `<p:bldLst>` 里也是三条 `<p:bldP spid="2" grpId="0|1|2"/>`。
+ * 而我们第 5 轮修完「同一个点击组」之后，组合体两段**共用 grpId 0**、
+ * 只有一条 `<p:bldP>` —— 用 COM 打开生成的 .pptx，`Slide.TimeLine.MainSequence`
+ * 对组合体页只报 **1 条效果**（PowerPoint 把两段折叠成一个），
+ * 第二段就永远不播。给第二段换成 grpId 1 并补一条 `<p:bldP>` 之后，
+ * COM 立刻报 **2 条效果**（trigger=1 点击 + trigger=2 同时）。
  *
  * 与本文件同族的回归：
  *   tests/animation-engine.test.cjs（SC5 组，结构断言）
@@ -106,6 +117,51 @@ function parDepth(xml) {
     token = tokenRe.exec(text);
   }
   return found;
+}
+
+/**
+ * 取所有 `style.visibility` 的 `<p:set>` 的延时。
+ *
+ * @param {string} xml XML 文本
+ * @returns {number[]} 延时列表（文档顺序）
+ */
+function visibilityDelays(xml) {
+  const out = [];
+  const re = /<p:set>[\s\S]*?<\/p:set>/g;
+  let match = re.exec(String(xml));
+  while (match !== null) {
+    const block = match[0];
+    if (/style\.visibility/.test(block)) {
+      const cond = /<p:cond\s+delay="([^"]*)"/.exec(block);
+      out.push(cond ? Number(cond[1]) : NaN);
+    }
+    match = re.exec(String(xml));
+  }
+  return out;
+}
+
+/**
+ * 整棵 timing 的动画链终点（各动画段 `delay + dur` 的最大值）。
+ *
+ * @param {string} xml XML 文本
+ * @returns {number} 链终点
+ */
+function animChainEnd(xml) {
+  let end = 0;
+  const re = /<p:(anim|animEffect|animScale|animRot)\b[^>]*>[\s\S]*?<\/p:\1>/g;
+  let match = re.exec(String(xml));
+  while (match !== null) {
+    const block = match[0];
+    const dur = /<p:cTn[^>]*\bdur="(\d+)"/.exec(block);
+    const cond = /<p:cond\s+delay="(\d+)"/.exec(block);
+    if (dur) {
+      const delay = cond ? Number(cond[1]) : 0;
+      const segEnd = delay + Number(dur[1]);
+      if (segEnd > end) end = segEnd;
+    }
+    match = re.exec(String(xml));
+  }
+  return end;
 }
 
 /**
@@ -234,12 +290,14 @@ if (slide && registry) {
       inner.map((one) => one.nodeType),
       ['clickEffect', 'withEffect']
     );
-    check(
-      `[${effect}] 两段共用同一个 grpId`,
-      inner.map((one) => one.grpId),
-      [inner[0] ? inner[0].grpId : undefined, inner[0] ? inner[0].grpId : undefined]
+    // 真实 PowerPoint：clickEffect=grpId 0 / withEffect=grpId 1 —— 各拿一个。
+    // 共用一个 grpId 会被折叠成一条效果（COM 实测），第二段永远不播。
+    checkTrue(
+      `[${effect}] 两段各拿一个 grpId（互不相同）`,
+      inner.length === 2 && inner[0].grpId !== undefined && inner[0].grpId !== inner[1].grpId,
+      `grpIds=${brief(inner.map((one) => one.grpId))}`
     );
-    check(`[${effect}] 只产生一条 bldP`, countMatches(xml, /<p:bldP\b/g), 1);
+    check(`[${effect}] 每段一条 bldP（2 段 ⇒ 2 条）`, countMatches(xml, /<p:bldP\b/g), 2);
 
     // 同时播放 ⇒ 两段的起始延时必须一样（缺省都是 0）。
     const delays = behaviorDelays(xml);
@@ -271,7 +329,13 @@ if (slide && registry) {
       inner.map((one) => one.nodeType),
       ['clickEffect', 'withEffect', 'withEffect']
     );
-    check('组合体 + meantime：bldP 按效果计数（2 个效果 ⇒ 2 条 bldP）', countMatches(nested.xml, /<p:bldP\b/g), 2);
+    // 3 段（组合体两段 + 嵌套一段）⇒ 3 条 bldP —— 每段一个 grpId、一条 bldP。
+    check('组合体 + meantime：bldP 按效果段计数（3 段 ⇒ 3 条 bldP）', countMatches(nested.xml, /<p:bldP\b/g), 3);
+    checkTrue(
+      '组合体 + meantime：3 个 grpId 互不相同',
+      inner.map((one) => one.grpId).filter((value, i, all) => all.indexOf(value) === i).length === 3,
+      `grpIds=${brief(inner.map((one) => one.grpId))}`
+    );
   }
 
   // ── 4. 对照组：两个独立 click 效果仍然是两个点击组（没被误合并） ────────
@@ -285,6 +349,29 @@ if (slide && registry) {
     const pars = parDepth(twoClicks.xml);
     check('两个独立 click 效果仍是两个点击组', pars.filter((one) => one.depth === 1).length, 2);
     check('两个独立 click 效果仍是两条 bldP', countMatches(twoClicks.xml, /<p:bldP\b/g), 2);
+  }
+  // ── 5. 退场组合体：两段的终态隐藏落在**整组**链终点（同时消失） ──────────
+  //
+  // backOut* = 位移退场（链终点 500ms）+ 弹跳退场（链终点 2334ms）。两段
+  // 同时播放，若各按自己那段算，第一段会在 499ms 就把形状隐藏，第二段之后
+  // 全播在看不见的形状上 —— 症状是「backOut 只剩飞出、没有弹跳」。
+
+  for (const effect of ['backOutDown', 'backOutLeft', 'backOutRight', 'backOutUp']) {
+    const result = generate(slide, 'card-a', { effect, duration: 500 });
+    checkTrue(`[${effect}] 渲染不抛错`, result.error === null, result.error ? result.error.message : '');
+    if (result.error) continue;
+    const delays = visibilityDelays(result.xml);
+    check(`[${effect}] 两段各有一次隐藏（2 个 visibility set）`, delays.length, 2);
+    checkTrue(
+      `[${effect}] 两段的隐藏时刻相同（整组链终点）`,
+      delays.length === 2 && delays[0] === delays[1],
+      `delays=${brief(delays)}`
+    );
+    check(
+      `[${effect}] 隐藏时刻 == 整组动画链终点 - 1`,
+      delays.length === 2 ? delays[0] : -1,
+      animChainEnd(result.xml) - 1
+    );
   }
 }
 

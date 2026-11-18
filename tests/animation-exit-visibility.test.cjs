@@ -347,6 +347,15 @@ if (slide && registryModule && typeof registryModule.listEffects === 'function')
         offenders.push(`${effect}@${duration}: 没有行为 par`);
         continue;
       }
+      // 终态隐藏落在**整组**动画链的终点前一毫秒（组合体的两段同时播放，
+      // 必须共用同一个终点 —— 否则第一段会先把形状隐藏掉，第二段播在看不见
+      // 的形状上）。单段退场时「整组终点」就是它自己那段。
+      const ends = blocks.map((block) => chainEnd(block)).filter((end) => end !== null);
+      if (ends.length === 0) {
+        offenders.push(`${effect}@${duration}: 算不出链终点`);
+        continue;
+      }
+      const groupEnd = Math.max(...ends);
       for (const block of blocks) {
         const sets = visibilitySets(block);
         if (sets.length !== 1) {
@@ -357,14 +366,9 @@ if (slide && registryModule && typeof registryModule.listEffects === 'function')
           offenders.push(`${effect}@${duration}: 终值 ${sets[0].value}`);
           continue;
         }
-        const end = chainEnd(block);
-        if (end === null) {
-          offenders.push(`${effect}@${duration}: 算不出链终点`);
-          continue;
-        }
-        if (Number(sets[0].delay) !== end - 1) {
+        if (Number(sets[0].delay) !== groupEnd - 1) {
           offenders.push(
-            `${effect}@${duration}: 隐藏延时 ${sets[0].delay} ≠ 链终点 ${end} - 1`
+            `${effect}@${duration}: 隐藏延时 ${sets[0].delay} ≠ 整组链终点 ${groupEnd} - 1`
           );
         }
       }

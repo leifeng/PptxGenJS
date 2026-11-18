@@ -14,9 +14,9 @@
  *   - D3-05：返回整段完整 `<p:timing>`（tmRoot / mainSeq 骨架 + `<p:tnLst>` +
  *     `<p:bldLst>`），不是片段。
  *   - D3-06：id 计数器在每次调用内部完成 —— tmRoot=1、mainSeq=2 固定，
- *     效果相关的 `cTn@id` 从 3 起顺序分配；grpId 从 0 起按效果顺序递增；
+ *     效果相关的 `cTn@id` 从 3 起顺序分配；grpId 从 0 起按**效果段**顺序递增；
  *     计数器不跨调用续接。
- *   - D3-07：`<p:bldLst>` 每效果一条 `<p:bldP spid grpId animBg="1"/>`。
+ *   - D3-07：`<p:bldLst>` 每**效果段**一条 `<p:bldP spid grpId animBg="1"/>`。
  *   - D3-08：一次调用把整组配置收全 —— 数组按配置顺序拼一棵 `<p:timing>`，
  *     不提供 append 式的增量构建器（拼两棵 `<p:timing>` 是非法的）。
  *   - D3-09：嵌套效果（`meantime` / `auto`）**只保留含 `presetID=` 的最内层
@@ -42,7 +42,11 @@
  *   - D3-19 / D3-23：combo 效果（一个效果名对应多张模板，如 `backInDown`
  *     → `entr:2:7` + `entr:54:0`）的各段是**同一个点击组**里的兄弟行为 par
  *     —— 第一段 `nodeType="clickEffect"`，其余段 `nodeType="withEffect"`
- *     （= 同时播放）；几段共用同一个 grpId、只对应一条 `<p:bldP>`。
+ *     （= 同时播放）。每段**各自一个 grpId、各自一条 `<p:bldP>`**：真实
+ *     PowerPoint 写出的 clickEffect=grpId 0 / withEffect=grpId 1、
+ *     `<p:bldLst>` 里是两条 `<p:bldP spid="2" grpId="0|1"/>`；几段共用一个
+ *     grpId 会被 PowerPoint 折叠成**一个**效果（动画窗格只出现一条），
+ *     组合体的第二段就永远不播。
  *
  * 三步分工（03-02）：
  *
@@ -57,9 +61,11 @@
  *      mainSeq=2 固定占掉，效果相关的 id 从 3 起，按「效果顺序 → 段顺序 →
  *      模板内 `__ID__` 出现顺序」连续分配；一个模板消耗几个号，就看它身上
  *      有几个 `__ID__`。计数器活在调用内部，**不跨调用续接**。
- *   2. **grpId 唯一且递增** —— grpId 从 0 起按**效果**顺序分配（不是按 par 段
- *      分配）；combo 展开成多段时，那几段共用同一个 grpId。
- *   3. **bldP 一一对应** —— 每个效果在 `<p:bldLst>` 里**恰好**一条
+ *   2. **grpId 唯一且递增** —— grpId 从 0 起按**效果段**顺序分配（不是按效果
+ *      分配）：一个效果对应多张模板时，每段各拿一个（真实 PowerPoint 的
+ *      clickEffect=0 / withEffect=1 就是这么写的）。几段共用一个 grpId 会被
+ *      PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
+ *   3. **bldP 一一对应** —— 每个**效果段**在 `<p:bldLst>` 里**恰好**一条
  *      `<p:bldP spid grpId animBg="1"/>`，属性顺序固定 spid → grpId → animBg。
  *      模板自己没写 `__GRPID__` 占位符（如 emph:1:2）时，引擎**不注入**
  *      grpId 属性，但 `<p:bldLst>` 里仍有它那一条。
@@ -474,8 +480,17 @@ export interface PreparedEffect {
   presetKeys: string[];
   /** 模板正文（与 `presetKeys` 一一对应；combo 效果有多个）。 */
   templates: string[];
-  /** 该效果的 grpId（从 0 起按效果顺序递增；combo 的几段共用同一个）。 */
+  /** 该效果第一段的 grpId（= `segmentGrpIds[0]`）。 */
   grpId: number;
+  /**
+   * 每个效果段各自的 grpId（与 `templates` 一一对应）。
+   *
+   * 真实 PowerPoint 写出的 combo 是 clickEffect=grpId 0 / withEffect=grpId 1 ——
+   * **每段一个 grpId**，`<p:bldLst>` 里也一条 `<p:bldP>` 对一段。几段共用一个
+   * grpId 会被 PowerPoint 折叠成**一个**效果（动画窗格只出现一条），组合体的
+   * 第二段就永远不播。
+   */
+  segmentGrpIds: number[];
   /**
    * 触发方式（`nodeType` 由它查 `NODE_TYPE_BY_TRIGGER` 得到）。
    *
@@ -723,6 +738,16 @@ interface TemplateValues {
   duration: number;
   /** 延迟（毫秒）。 */
   delay: number;
+  /**
+   * 终态隐藏的**绝对**延时（毫秒）。缺省时由 `renderTemplate` /
+   * `renderInnerLayer` 按「本段模板最晚起点 + duration」算。
+   *
+   * 组合体必须传**整组**的链终点：退场组合体的两段同时播放，若各按自己的
+   * 链终点算，第一段会在它自己的链终点（如 499ms）就把形状隐藏，
+   * 第二段（如弹跳到 2334ms）之后全播在看不见的形状上 —— 症状是
+   * 「backOut 只剩飞出、没有弹跳」。
+   */
+  endDelay?: number;
 }
 
 /**
@@ -792,7 +817,10 @@ function renderTemplate(
   // 就消失，肉眼看就是「没效果」；只按单段 duration 算则会让形状在
   // 动画播到一半时就没了，后半段播在不可见的形状上。先于 `__DELAY__`
   // 替换更稳。
-  const chainEnd = maxLiteralDelay(template) + values.duration;
+  const chainEnd =
+    values.endDelay !== undefined
+      ? values.endDelay
+      : maxLiteralDelay(template) + values.duration;
   xml = xml.replace(/__ENDDELAY__/g, () =>
     escapeTemplateValue(String(Math.max(0, chainEnd - 1)))
   );
@@ -848,7 +876,10 @@ function renderInnerLayer(
   // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒（与 `renderTemplate`
   // 同义）。链终点要按**渲染后**的口径算：模板里最晚一段的起点
   // （字面延时）+ 每段的时长（= duration）。
-  const chainEnd = maxLiteralDelay(layers.inner) + values.duration;
+  const chainEnd =
+    values.endDelay !== undefined
+      ? values.endDelay
+      : maxLiteralDelay(layers.inner) + values.duration;
   let xml = layers.inner.replace(/__ENDDELAY__/g, () =>
     escapeTemplateValue(String(Math.max(0, chainEnd - 1)))
   );
@@ -947,6 +978,10 @@ export function prepareEffects(
 
   const spid = resolveTargetSpid(host, elId);
   const prepared: PreparedEffect[] = [];
+  // grpId 从 0 起按**效果段**顺序递增：一个效果对应多张模板时，每段各拿一个
+  // （真实 PowerPoint：clickEffect=0 / withEffect=1）。共用一个 grpId 会被
+  // PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
+  let grpCounter = 0;
 
   for (let index = 0; index < list.length; index++) {
     const item = list[index];
@@ -973,12 +1008,16 @@ export function prepareEffects(
     const family = familyOfEffect(item, resolved.presetKeys[0]);
     const fill = deriveFillForEffect(family, item.fill);
 
+    // 每个效果段一个 grpId（D3-06 / D3-23；真实 PowerPoint 的 clickEffect 与
+    // withEffect 各拿一个，`<p:bldLst>` 里也各有一条 `<p:bldP>`）。
+    const segmentGrpIds = resolved.templates.map(() => grpCounter++);
+
     prepared.push({
       index,
       presetKeys: resolved.presetKeys.slice(),
       templates: resolved.templates.slice(),
-      // grpId 按效果在配置里的序号分配（0、1、2…），combo 的几段共用同一个（D3-07 / D3-23）。
-      grpId: index,
+      grpId: segmentGrpIds[0],
+      segmentGrpIds,
       // 归一后的触发方式：页内第一个 `meantime` 按 `click` 渲染（D3-12）。
       trigger: node.kind,
       rawTrigger: rawTriggers[index],
@@ -1057,23 +1096,41 @@ export function renderEffectSegments(
     const ownerSegments: string[] = [];
     const comboSegments: string[] = [];
 
+    // 组合体各段**同时**播放 ⇒ 终态隐藏必须落在**整组**的链终点，不能各按
+    // 自己那段算：退场组合体（backOut* = 位移 + 弹跳）的第一段链终点只有
+    // 500ms、第二段到 2334ms —— 各算各的会让第一段在 499ms 就把形状隐藏，
+    // 第二段之后全播在看不见的形状上（症状：「backOut 只剩飞出、没有弹跳」）。
+    // 整组链终点 = 各段（最晚起点 + duration）的最大值。
+    const comboChainEnd = owner.templates.reduce((maxEnd, template, i) => {
+      const segmentEnd = maxLiteralDelay(template) + owner.duration;
+      return segmentEnd > maxEnd ? segmentEnd : maxEnd;
+    }, 0);
+    const ownerValuesWithEnd: TemplateValues =
+      owner.templates.length > 1 ? { ...ownerValues, endDelay: comboChainEnd } : ownerValues;
+
     for (let i = 0; i < owner.templates.length; i++) {
       const template = owner.templates[i];
       if (i === 0) {
         // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
         ownerSegments.push(
-          rewriteInnerFill(renderTemplate(template, ownerValues, counter), owner.fill)
+          rewriteInnerFill(renderTemplate(template, ownerValuesWithEnd, counter), owner.fill)
         );
       } else {
         // 组合体的后续段与嵌套效果同口径：只保留最内层行为 par（D3-09），
-        // nodeType 固定 `withEffect`（= 与前一段同时播放），共用组拥有者的
-        // grpId 与那一条 `<p:bldP>`（D3-23）。
+        // nodeType 固定 `withEffect`（= 与前一段同时播放）。
+        // grpId **每段一个**（D3-23）：真实 PowerPoint 的 withEffect 是
+        // grpId 1（clickEffect 是 0），`<p:bldLst>` 里也各有一条 `<p:bldP>`。
+        // 共用一个 grpId 会被 PowerPoint 折叠成一个效果（COM 实测：只解析出 1 条）。
         comboSegments.push(
           rewriteInnerFill(
             renderInnerLayer(
               template,
               owner.presetKeys[i],
-              { ...ownerValues, nodeType: 'withEffect' },
+              {
+                ...ownerValuesWithEnd,
+                nodeType: 'withEffect',
+                grpId: owner.segmentGrpIds[i],
+              },
               counter
             ),
             owner.fill
@@ -1095,10 +1152,14 @@ export function renderEffectSegments(
       // id 也不给它们留（D3-06）—— 只有内层那几个 id 被消耗掉。
       for (const child of children) {
         for (let i = 0; i < child.templates.length; i++) {
-          // 嵌套效果各自覆写自己那一段的 fill（D3-13），但仍与组拥有者共用 grpId 与一条 bldP。
+          // 嵌套效果各自覆写自己那一段的 fill（D3-13），并各用各段的 grpId
+          // （D3-23：每段一个 grpId + 一条 bldP）。
           innerSiblings.push(
             rewriteInnerFill(
-              renderInnerLayer(child.templates[i], child.presetKeys[i], valuesFor(child), counter),
+              renderInnerLayer(child.templates[i], child.presetKeys[i], {
+                ...valuesFor(child),
+                grpId: child.segmentGrpIds[i],
+              }, counter),
               child.fill
             )
           );
@@ -1136,20 +1197,26 @@ export function renderTimingEnvelope(segments: string[], bldPs: string[]): strin
 }
 
 /**
- * 拼一条 `<p:bldP>`（D3-07）。
+ * 拼一条或多条 `<p:bldP>`（D3-07）。
  *
- * **按效果计数，不按 par 段计数**：combo 展开成多段 par 时，
- * 那几段共用同一个 grpId，因此只对应一条 `<p:bldP>`（D3-23）。
+ * **按效果段计数**：一个效果对应多张模板（combo）时，每段各一条
+ * `<p:bldP spid grpId animBg="1"/>` —— 真实 PowerPoint 的 clickEffect 与
+ * withEffect 各有一个 grpId、各有一条 `<p:bldP>`（D3-23）。
+ * 共用一条 `<p:bldP>` 会让 PowerPoint 把组合体折叠成一个效果（COM 实测）。
  *
  * @param {PreparedEffect} effect 一个准备好的效果
- * @returns {string} `<p:bldP …/>` 片段
+ * @returns {string} 该效果的 `<p:bldP …/>` 片段（每段一条，顺序 = 段顺序）
  */
 function renderBuildParagraph(effect: PreparedEffect): string {
-  return (
-    `<p:bldP spid="${escapeTemplateValue(String(effect.spid))}" grpId="${escapeTemplateValue(
-      String(effect.grpId)
-    )}" animBg="1"/>`
-  );
+  return effect.segmentGrpIds
+    .map((grpId) => {
+      return (
+        `<p:bldP spid="${escapeTemplateValue(String(effect.spid))}" grpId="${escapeTemplateValue(
+          String(grpId)
+        )}" animBg="1"/>`
+      );
+    })
+    .join('');
 }
 
 /**

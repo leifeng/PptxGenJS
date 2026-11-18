@@ -769,10 +769,12 @@ if (slide && engine) {
     ['clickEffect', 'withEffect']
   );
 
-  // 两段内层 cTn 共用同一个 grpId；外层 / 中层 cTn 不带 grpId。
-  check('SC5（combo）：两段内层 cTn 的 grpId 都是 0（共用同一个 grpId）', comboInner.map((one) => one.grpId), [
+  // 两段内层 cTn **各拿一个** grpId；外层 / 中层 cTn 不带 grpId。
+  // 真实 PowerPoint（COM 参照文件实测）：clickEffect=0 / withEffect=1；
+  // 共用一个 grpId 会被 PowerPoint 折叠成**一条**效果，第二段永远不播。
+  check('SC5（combo）：两段内层 cTn 各拿一个 grpId（0 与 1）', comboInner.map((one) => one.grpId), [
     '0',
-    '0',
+    '1',
   ]);
   const comboAllCtns = attrsOf(comboXml, /<p:cTn\b[^>]*>/);
   check(
@@ -786,11 +788,12 @@ if (slide && engine) {
   check('SC5（combo）：combo 的 cTn id 两两不同', new Set(comboIds).size, comboIds.length);
   check('SC5（combo）：combo 的 id 是 1..N 连续', comboIds, comboIds.map((_, index) => index + 1));
 
-  // bldP 按效果计数：两段 par 只对应一条 bldP（D3-23）。
-  check('SC5（combo）：bldLst 里只有一条 bldP', countMatches(comboXml, /<p:bldP\b/g), 1);
+  // bldP 按**效果段**计数：两段 par 对应两条 bldP（D3-23）。
+  check('SC5（combo）：bldLst 里每段一条 bldP（2 条）', countMatches(comboXml, /<p:bldP\b/g), 2);
   checkTrue(
-    'SC5（combo）：那条 bldP 是 spid=2 grpId=0 animBg=1',
-    comboXml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1
+    'SC5（combo）：两条 bldP 是 spid=2 grpId=0|1 animBg=1',
+    comboXml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1 &&
+      comboXml.indexOf('<p:bldP spid="2" grpId="1" animBg="1"/>') !== -1
   );
 
   // 降级提示必须能被 slide 取到（D3-21 / D3-22，不得静默丢弃）。
