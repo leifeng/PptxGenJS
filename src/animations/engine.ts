@@ -31,8 +31,11 @@
  *   - D3-16：`duration` 必填，缺失即报错并给出该模板的 `defaultDuration` 作建议值。
  *   - D3-17：模板的三层 par 骨架原样保留，引擎只做 **token 级**替换 ——
  *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DUR__` /
- *     `__DELAY__`；**不重建任何 `<p:cTn>`**，否则会丢掉模板自带的
+ *     `__DELAY__` / `__ENDDELAY__`；**不重建任何 `<p:cTn>`**，否则会丢掉模板自带的
  *     accel / decel / nodePh 等属性。
+ *   - `__ENDDELAY__` = `duration - 1`（动画结束前一毫秒）。真实 PowerPoint 的
+ *     退场模板把终态隐藏 `<p:set>` 放在这个时刻（dur=500 → delay 499），
+ *     而不是开头 —— 放在开头会让形状在动画开始前就消失，肉眼看就是「没效果」。
  *   - D3-19 / D3-23：combo 效果按 `presetKeys` 顺序展开成多段平级的 par，
  *     几段共用同一个 grpId、只对应一条 `<p:bldP>`。
  *
@@ -746,6 +749,12 @@ function renderTemplate(
 ): string {
   let xml = template;
 
+  // `__ENDDELAY__` = 动画结束前一毫秒（真实 PowerPoint 的退场模板把终态
+  // 隐藏 `<p:set>` 放在 dur-1 处）。先于 `__DELAY__` 替换更稳。
+  xml = xml.replace(/__ENDDELAY__/g, () =>
+    escapeTemplateValue(String(Math.max(0, values.duration - 1)))
+  );
+
   // `__DELAY__` 按位置替换：以 `presetID=` 出现位置为界，
   // 之前的（中层 par）固定 0，之后的（最内层行为 par）才是配置值（D3-14）。
   const presetPos = xml.indexOf('presetID=');
@@ -794,8 +803,13 @@ function renderInnerLayer(
 ): string {
   const layers = splitParLayers(template, presetKey);
 
+  // `__ENDDELAY__` = 动画结束前一毫秒（与 `renderTemplate` 同义）。
+  let xml = layers.inner.replace(/__ENDDELAY__/g, () =>
+    escapeTemplateValue(String(Math.max(0, values.duration - 1)))
+  );
+
   // 最内层行为 par 自己的 cond delay 就是配置值（D3-14）。
-  let xml = layers.inner.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
+  xml = xml.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
 
   // `__ID__` 按出现先后顺序取号（D3-06）：嵌套效果只消耗**内层**那几个 id，
   // 它被丢掉的外层 / 中层不留号。

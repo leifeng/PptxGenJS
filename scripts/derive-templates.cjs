@@ -11,8 +11,11 @@
  *   2. `<p:animEffect transition="in">` → `transition="out"`。
  *   3. 运动反向：`<p:anim>` 的 from/to 互换、`<p:tavLst>` 的取值序列逆序、
  *      `<p:animScale>` 的 from/to 互换、`<p:animRot>` / `<p:anim by>` 取反。
- *   4. 行为树末尾追加终态隐藏 `<p:set>`：目标 `style.visibility`，终值
- *      `hidden`，`dur` 保持字面 `1`（OQ-08）。
+ *   4. 摘掉从入场模板继承来的「开头就置 visible」`<p:set>` —— 真实退场
+ *      样本（9/9）只在**结尾**有一个 visibility 节点。
+ *   5. 行为树末尾追加终态隐藏 `<p:set>`：目标 `style.visibility`，终值
+ *      `hidden`，`dur` 保持字面 `1`（OQ-08），延时用 `__ENDDELAY__`
+ *      占位符（引擎回填 `duration - 1`，真实样本 dur=500 → delay 499）。
  *
  * 三条硬规矩：
  *
@@ -58,7 +61,7 @@ const TERMINAL_HIDE_FRAGMENT = [
   '<p:set>',
   '<p:cBhvr>',
   '<p:cTn id="0" dur="1" fill="hold">',
-  '<p:stCondLst><p:cond delay="0"/></p:stCondLst>',
+  '<p:stCondLst><p:cond delay="__ENDDELAY__"/></p:stCondLst>',
   '</p:cTn>',
   '<p:tgtEl><p:spTgt spid="0"/></p:tgtEl>',
   '<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst>',
@@ -155,7 +158,8 @@ const FILTER_DIRECTIONS = {
  * 给终态隐藏片段单独做占位符化。
  *
  * 只换 `<p:cTn>` 的 `id` 与 `<p:spTgt>` 的 `spid`：
- * `<p:set>` 的 `dur` 按 OQ-08 保持字面值，`<p:cond delay="0"/>` 也不动。
+ * `<p:set>` 的 `dur` 按 OQ-08 保持字面值，`<p:cond delay="__ENDDELAY__"/>`
+ * 是引擎回填的占位符，也不动。
  *
  * @param {string} fragment 原始片段
  * @returns {string} 占位符化后的片段
@@ -556,6 +560,27 @@ function overrideFilter(xml, filter) {
 }
 
 /**
+ * 摘掉从入场模板继承来的「开头就置 visible」节点。
+ *
+ * 真实 PowerPoint 的退场效果（9 个真实样本，无一例外）**只有**结尾那一个
+ * `style.visibility=hidden` 的 `<p:set>`，而且它的 `<p:cond delay>` 是
+ * `dur - 1`（dur=500 → 499，dur=700 → 699）。开头那个 `visible` 是入场
+ * 模板带来的 —— 留在退场模板里会在动画开始前就把形状摆成可见态，
+ * 与真实产物不一致；更重要的是，如果把 hidden 放在开头，动画就会播在
+ * 一个不可见的形状上，肉眼看就是「没效果」。
+ *
+ * @param {string} xml 模板文本
+ * @returns {string} 改写后的文本
+ */
+function stripEntranceVisibilitySet(xml) {
+  return xml.replace(/<p:set>[\s\S]*?<\/p:set>/g, (block) => {
+    const isVisibility = /<p:attrName>style\.visibility<\/p:attrName>/.test(block);
+    const isVisible = /<p:strVal val="visible"\/>/.test(block);
+    return isVisibility && isVisible ? '' : block;
+  });
+}
+
+/**
  * 在行为树末尾追加终态隐藏节点。
  *
  * @param {string} xml 模板文本
@@ -587,6 +612,7 @@ function deriveExitXml(sourceXml, options) {
   if (options.filter) {
     xml = overrideFilter(xml, options.filter);
   }
+  xml = stripEntranceVisibilitySet(xml);
   xml = appendTerminalHide(xml);
   return xml;
 }
