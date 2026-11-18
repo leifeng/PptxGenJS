@@ -424,5 +424,136 @@ expectThrow(
   ['不合法', '可用方向']
 );
 
+// ── 8. 04-03 写法 B：fx 家族的方向参数真的落到 OOXML 预设 ────────────
+console.log('\n[04-03 T3] 写法 B：fx 方向参数 ⇒ 换 presetKey');
+
+const wipeIn = (params) => renderPage({ effect: 'fxWipeIn', duration: 500, params });
+const wipeOut = (params) => renderPage({ effect: 'fxWipeOut', duration: 500, params });
+
+// 入场擦除：--ppt-wipe-left:100% ⇒ 方向 right ⇒ entr:29:0（wipe(right)）
+const wipeInRight = wipeIn({ '--ppt-wipe-left': '100%' });
+checkTrue(
+  '写法 B：fxWipeIn --ppt-wipe-left:100% ⇒ 换到 wipe(right) 模板',
+  wipeInRight.xml.indexOf('filter="wipe(right)"') !== -1,
+  wipeInRight.xml
+);
+checkTrue(
+  '写法 B：fxWipeIn --ppt-wipe-left:100% ⇒ 不再是默认的 wipe(down)',
+  wipeInRight.xml.indexOf('filter="wipe(down)"') === -1
+);
+check('写法 B：fxWipeIn 命中方向模板时不产生 warning', wipeInRight.warnings, []);
+
+// 入场擦除：--ppt-wipe-bottom:100% ⇒ 方向 up ⇒ entr:12:4（wipe(up)）
+const wipeInUp = wipeIn({ '--ppt-wipe-bottom': '100%' });
+checkTrue(
+  '写法 B：fxWipeIn --ppt-wipe-bottom:100% ⇒ 换到 wipe(up) 模板',
+  wipeInUp.xml.indexOf('filter="wipe(up)"') !== -1,
+  wipeInUp.xml
+);
+check('写法 B：fxWipeIn --ppt-wipe-bottom:100% 无 warning', wipeInUp.warnings, []);
+
+// 入场擦除：--ppt-wipe-top:100% ⇒ 方向 down ⇒ entr:22:4（就是默认预设，不换）
+const wipeInDown = wipeIn({ '--ppt-wipe-top': '100%' });
+checkTrue(
+  '写法 B：fxWipeIn --ppt-wipe-top:100% ⇒ 仍是默认的 wipe(down)',
+  wipeInDown.xml.indexOf('filter="wipe(down)"') !== -1,
+  wipeInDown.xml
+);
+check('写法 B：fxWipeIn --ppt-wipe-top:100% 无 warning', wipeInDown.warnings, []);
+
+// 入场擦除：--ppt-wipe-right:100% ⇒ 方向 left ⇒ 没有入场模板 ⇒ warning + 按默认预设渲染
+const wipeInLeft = wipeIn({ '--ppt-wipe-right': '100%' });
+check(
+  '写法 B：fxWipeIn --ppt-wipe-right:100% ⇒ 方向 left 没有对应模板的 warning',
+  wipeInLeft.warnings,
+  ['方向 "left" 在 OOXML 预设里没有对应模板（fxWipeIn 可用方向：down、up、right），已按默认预设 entr:22:4 渲染。']
+);
+checkTrue(
+  '写法 B：fxWipeIn --ppt-wipe-right:100% ⇒ 按默认预设 wipe(down) 渲染',
+  wipeInLeft.xml.indexOf('filter="wipe(down)"') !== -1,
+  wipeInLeft.xml
+);
+
+// 退场擦除：--ppt-wipe-right:100% ⇒ 方向 left ⇒ exit:29:0；--ppt-wipe-left:100% ⇒ 方向 right ⇒ exit:29:1
+const wipeOutLeft = wipeOut({ '--ppt-wipe-right': '100%' });
+checkTrue(
+  '写法 B：fxWipeOut --ppt-wipe-right:100% ⇒ 换到 exit:29:0（x 轴向左移）',
+  wipeOutLeft.xml.indexOf('presetSubtype="0"') !== -1 && wipeOutLeft.xml.indexOf('#ppt_x-1') !== -1,
+  wipeOutLeft.xml
+);
+check('写法 B：fxWipeOut --ppt-wipe-right:100% 无 warning', wipeOutLeft.warnings, []);
+
+const wipeOutRight = wipeOut({ '--ppt-wipe-left': '100%' });
+checkTrue(
+  '写法 B：fxWipeOut --ppt-wipe-left:100% ⇒ 换到 exit:29:1（x 轴向右移）',
+  wipeOutRight.xml.indexOf('presetSubtype="1"') !== -1 && wipeOutRight.xml.indexOf('#ppt_x+1') !== -1,
+  wipeOutRight.xml
+);
+check('写法 B：fxWipeOut --ppt-wipe-left:100% 无 warning', wipeOutRight.warnings, []);
+
+// 退场擦除：--ppt-wipe-bottom:100% ⇒ 方向 up ⇒ exit:22:0（wipe(up)）
+const wipeOutUp = wipeOut({ '--ppt-wipe-bottom': '100%' });
+checkTrue(
+  '写法 B：fxWipeOut --ppt-wipe-bottom:100% ⇒ 换到 wipe(up) 模板',
+  wipeOutUp.xml.indexOf('filter="wipe(up)"') !== -1,
+  wipeOutUp.xml
+);
+check('写法 B：fxWipeOut --ppt-wipe-bottom:100% 无 warning', wipeOutUp.warnings, []);
+
+// 退场擦除：--ppt-wipe-top:100% ⇒ 方向 down ⇒ 没有退场模板 ⇒ warning + 按默认预设渲染
+const wipeOutDown = wipeOut({ '--ppt-wipe-top': '100%' });
+check(
+  '写法 B：fxWipeOut --ppt-wipe-top:100% ⇒ 方向 down 没有对应模板的 warning',
+  wipeOutDown.warnings,
+  ['方向 "down" 在 OOXML 预设里没有对应模板（fxWipeOut 可用方向：up、left、right），已按默认预设 exit:22:0 渲染。']
+);
+checkTrue(
+  '写法 B：fxWipeOut --ppt-wipe-top:100% ⇒ 按默认预设渲染',
+  wipeOutDown.xml.indexOf('filter="wipe(up)"') !== -1,
+  wipeOutDown.xml
+);
+
+// 推不出方向：参数全 0% ⇒ 不换模板、不告警
+const wipeInZero = wipeIn({
+  '--ppt-wipe-top': '0%',
+  '--ppt-wipe-right': '0%',
+  '--ppt-wipe-bottom': '0%',
+  '--ppt-wipe-left': '0%',
+});
+check('写法 B：fxWipeIn 参数推不出方向 ⇒ 无 warning', wipeInZero.warnings, []);
+checkTrue(
+  '写法 B：fxWipeIn 参数推不出方向 ⇒ 不换模板',
+  wipeInZero.xml.indexOf('filter="wipe(down)"') !== -1,
+  wipeInZero.xml
+);
+
+// 其余 fx 家族没有方向变体 ⇒ warning 说明原因
+const peekRight = renderPage({
+  effect: 'fxPeek',
+  duration: 500,
+  params: { '--ppt-peek-left': '100%' },
+});
+checkTrue(
+  '写法 B：fxPeek 没有方向变体 ⇒ warning 写明「没有方向变体」',
+  peekRight.warnings.some((w) => w.indexOf('没有方向变体') !== -1 && w.indexOf('fxPeek') !== -1),
+  JSON.stringify(peekRight.warnings)
+);
+checkTrue(
+  '写法 B：fxPeek 的 warning 写明默认预设 entr:60:0',
+  peekRight.warnings.some((w) => w.indexOf('entr:60:0') !== -1),
+  JSON.stringify(peekRight.warnings)
+);
+
+const blindsUp = renderPage({
+  effect: 'fxBlindsH',
+  duration: 500,
+  params: { '--ppt-reveal-pos': '0% 100%' },
+});
+check(
+  '写法 B：fxBlindsH 的揭示位置不可表达 ⇒ warning',
+  blindsUp.warnings,
+  ['参数 "--ppt-reveal-pos" 表达的揭示位置在 OOXML 预设里不可表达（该预设只区分轴向），已按 entr:3:10 渲染。']
+);
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

@@ -94,6 +94,8 @@ import { emphasisTemplates } from './emphasis';
 import { exitTemplates } from './exit';
 import { pathTemplates } from './path';
 import {
+  DIRECTION_PRESET_MAP,
+  deriveDirectionFromParams,
   escapeTemplateValue,
   getRegistryEntry,
   getTemplateByPresetKey,
@@ -579,6 +581,89 @@ function resolveDirectionKey(config: AnimationConfig): string | undefined {
 }
 
 /**
+ * 方向落在**模板正文**里的效果（唯一例外：动作路径，D-11 ②）。
+ *
+ * 这些效果没有「方向变体模板」：方向直接写进模板正文的 `path` 属性，
+ * 因此这里既不换模板、也不报「没有方向变体」的 warning。
+ */
+const DIRECTION_IN_BODY_EFFECTS = ['fxMotionPathLine'];
+
+/** 写法 B 需要改写的解析结果（注册表的 `ResolveResult` 与引擎的 `ResolvedEffect` 的公共部分）。 */
+interface DirectionPresetTarget {
+  presetKeys: string[];
+  templates: string[];
+  warnings: string[];
+  params?: Record<string, string>;
+}
+
+/**
+ * 写法 B（04-03 PRM-02）：fx 家族的方向参数 ⇒ 换 presetKey。
+ *
+ * 注册表只负责「方向参数 ⇒ 方向」，落地到 OOXML 是引擎的事：
+ * 方向能从参数里反推出来时，按 `DIRECTION_PRESET_MAP` 换成对应的预设模板；
+ * 换不到模板时**按默认预设渲染并给出 warning**（不抛错、不静默丢弃）。
+ *
+ * 反推不出方向（参数缺失 / 取值不在已知形状里）⇒ 什么都不做：
+ * 既不换模板，也不告警（04-03 PLAN「方向反推规则」）。
+ *
+ * @param {string} effect 效果名
+ * @param {DirectionPresetTarget} resolved 解析结果（就地改写 presetKeys / templates / warnings）
+ */
+function applyDirectionPreset(effect: string, resolved: DirectionPresetTarget): void {
+  const params = resolved.params || {};
+  const direction = deriveDirectionFromParams(effect, params);
+  if (!direction) {
+    return;
+  }
+
+  const defaultKey = resolved.presetKeys[0];
+  const map = DIRECTION_PRESET_MAP[effect];
+  if (!map) {
+    // 这个 fx 家族在 OOXML 预设里没有方向变体。
+    if (DIRECTION_IN_BODY_EFFECTS.indexOf(effect) !== -1) {
+      // 方向落在模板正文里（动作路径），由模板正文改写处理，不告警。
+      return;
+    }
+    const revealPos = (params['--ppt-reveal-pos'] || '').trim();
+    if (revealPos) {
+      resolved.warnings.push(
+        `参数 "--ppt-reveal-pos" 表达的揭示位置在 OOXML 预设里不可表达（该预设只区分轴向），已按 ${defaultKey} 渲染。`
+      );
+    } else {
+      resolved.warnings.push(
+        `方向 "${direction}" 在 OOXML 预设里没有方向变体（${effect}），已按默认预设 ${defaultKey} 渲染。`
+      );
+    }
+    return;
+  }
+
+  const target = map[direction];
+  if (!target) {
+    const available = Object.keys(map).join('、');
+    resolved.warnings.push(
+      `方向 "${direction}" 在 OOXML 预设里没有对应模板（${effect} 可用方向：${available}），已按默认预设 ${defaultKey} 渲染。`
+    );
+    return;
+  }
+  if (target === defaultKey) {
+    return;
+  }
+
+  let template: string;
+  try {
+    template = getTemplateByPresetKey(target);
+  } catch (error) {
+    // 模板库里没有这个预设：按默认预设渲染并告警，不抛错。
+    resolved.warnings.push(
+      `方向 "${direction}" 对应的预设 "${target}" 不在模板库里（${effect}），已按默认预设 ${defaultKey} 渲染。`
+    );
+    return;
+  }
+  resolved.presetKeys[0] = target;
+  resolved.templates[0] = template;
+}
+
+/**
  * 解析一条配置的效果。
  *
  * D3-20：效果名与 presetKey 是同一个行为的两条入口，二选一。
@@ -619,6 +704,8 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
     params: config.params,
     direction: direction as AnimationDirection | undefined,
   });
+  // 写法 B：方向参数 ⇒ 换 presetKey（换不到就按默认预设渲染 + warning）。
+  applyDirectionPreset(effect as string, resolved);
   return {
     templates: resolved.templates,
     presetKeys: resolved.presetKeys,
