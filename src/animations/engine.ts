@@ -109,7 +109,7 @@ import {
 } from './trigger';
 import type { AnimationTrigger, TriggerNode } from './trigger';
 import { PRESET_CLASS, SLIDE_OBJECT_TYPES } from '../core-enums';
-import type { AnimationConfig, AnimationEntry, ISlideObject } from '../core-interfaces';
+import type { AnimationConfig, AnimationDirection, AnimationEntry, ISlideObject } from '../core-interfaces';
 
 /** 引擎读目标所需的最小宿主形状（不依赖 Slide 类，避免循环引用）。 */
 export interface AnimationHost {
@@ -540,6 +540,45 @@ export interface PreparedEffect {
 }
 
 /**
+ * 取配置里的方向（D-10，04-03 PRM-02 写法 A）。
+ *
+ * **顶层 `config.direction` 优先**，其次 `config.extensions.effectOptions.direction`
+ * （上游 JSON 契约把方向放在 effectOptions 里）；两者都没有 ⇒ `undefined`。
+ *
+ * 引擎**不做取值合法性判断**：取值合法性、`directionEncoding === 'none'` 的拒绝、
+ * `DIRECTION_KEY_FORBIDDEN`（`fxWipeIn` / `fxWipeOut` 不接受方向 key，文档 §5.2 / §8 第⑧项）
+ * 全部由注册表的 `assertDirection` / `resolveEffect` 负责，错误原样上抛（D3-04 / D3-08）。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @returns {string|undefined} 方向取值；没给方向返回 undefined
+ */
+function resolveDirectionKey(config: AnimationConfig): string | undefined {
+  const top = config.direction;
+  if (typeof top === 'string') {
+    return top.length > 0 ? top : undefined;
+  }
+  if (top !== undefined && top !== null) {
+    // 非字符串的方向值也照样交给注册表报错（不静默忽略）。
+    return top as unknown as string;
+  }
+
+  const extensions = config.extensions;
+  if (extensions && typeof extensions === 'object') {
+    const effectOptions = (extensions as Record<string, unknown>).effectOptions;
+    if (effectOptions && typeof effectOptions === 'object') {
+      const nested = (effectOptions as Record<string, unknown>).direction;
+      if (typeof nested === 'string') {
+        return nested.length > 0 ? nested : undefined;
+      }
+      if (nested !== undefined && nested !== null) {
+        return nested as unknown as string;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
  * 解析一条配置的效果。
  *
  * D3-20：效果名与 presetKey 是同一个行为的两条入口，二选一。
@@ -570,12 +609,15 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
     const key = presetKey as string;
     const template = getTemplateByPresetKey(key);
     templateMetaFor(key, api);
+    // presetKey 入口没有效果名可查方向落地表 ⇒ 方向静默忽略（D-17）。
     return { templates: [template], presetKeys: [key], warnings: [], params: {} };
   }
 
+  const direction = resolveDirectionKey(config);
   const resolved = resolveEffect(effect as string, {
     type: config.type,
     params: config.params,
+    direction: direction as AnimationDirection | undefined,
   });
   return {
     templates: resolved.templates,

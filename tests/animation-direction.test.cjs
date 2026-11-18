@@ -376,5 +376,53 @@ check(
 check('derive fxMotionPathLine 两个轴都是 0 ⇒ 推不出方向', derive('fxMotionPathLine', { '--ppt-motion-x': '0px', '--ppt-motion-y': '0px' }), undefined);
 check('derive 非参数编码效果（fadeIn）⇒ 推不出方向', derive('fadeIn', { '--ppt-wipe-left': '100%' }), undefined);
 
+// ── 7. 04-03 写法 A：config.direction 真的到达 resolveEffect ─────────
+// 真实渲染：同一个宿主、同一个 elId，比较两段 <p:timing> 是否逐字符相同。
+const engine = loadTsModule('src/animations/engine.ts');
+
+function renderPage(config) {
+  const host = { _slideObjects: [{ _type: 'shape', options: { id: 'card-a' } }] };
+  return engine.buildPageAnimationTiming(host, [{ elId: 'card-a', config }], 'addAnimation');
+}
+
+const fadeInXml = renderPage({ effect: 'fadeIn', duration: 500 }).xml;
+const fadeInLeftXml = renderPage({ effect: 'fadeInLeft', duration: 500 }).xml;
+
+check(
+  '写法 A：effect:"fadeIn" + direction:"right" ⇒ fadeInLeft 的 XML（逐字符相同）',
+  renderPage({ effect: 'fadeIn', direction: 'right', duration: 500 }).xml,
+  fadeInLeftXml
+);
+check(
+  '写法 A：effect:"fadeIn" + direction:"left" ⇒ fadeInRight 的 XML（逐字符相同）',
+  renderPage({ effect: 'fadeIn', direction: 'left', duration: 500 }).xml,
+  renderPage({ effect: 'fadeInRight', duration: 500 }).xml
+);
+check(
+  '写法 A：extensions.effectOptions.direction ⇒ fadeInUp 的 XML（逐字符相同）',
+  renderPage({ effect: 'fadeIn', extensions: { effectOptions: { direction: 'up' } }, duration: 500 }).xml,
+  renderPage({ effect: 'fadeInUp', duration: 500 }).xml
+);
+check(
+  '写法 A：顶层 direction 优先于 extensions.effectOptions.direction',
+  renderPage({ effect: 'fadeIn', direction: 'right', extensions: { effectOptions: { direction: 'up' } }, duration: 500 }).xml,
+  fadeInLeftXml
+);
+checkTrue(
+  '写法 A：方向真的换了模板（与不带方向的 fadeIn 不同）',
+  fadeInLeftXml !== fadeInXml,
+  '两者不应相同'
+);
+expectThrow(
+  '写法 A：fxWipeIn 带 direction 抛错（§5.2：方向只能写一种）',
+  () => renderPage({ effect: 'fxWipeIn', direction: 'right', duration: 500 }),
+  ['方向', '§5.2', '--ppt-wipe-']
+);
+expectThrow(
+  '写法 A：非法方向取值抛错',
+  () => renderPage({ effect: 'fadeIn', direction: 'diagonal', duration: 500 }),
+  ['不合法', '可用方向']
+);
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
