@@ -2204,17 +2204,17 @@ export interface AnimationConfig {
   fill?: 'hold' | 'remove';
   /** Template parameters — keys and values are both strings. */
   params?: Record<string, string>;
-  /** 方向（D-10：顶层写法；顶层优先于 `extensions.effectOptions.direction`）。 */
-  direction?: AnimationDirection;
-  /** 重复播放次数（D-14：落成 `repeatCount`；必须是 ≥ 1 的整数）。 */
+  /** 方向（写法 A：顶层优先于 `extensions.effectOptions.direction`）。取值域由注册表的 assertDirection 校验。 */
+  direction?: string;
+  /** 播放总次数（含首次；落成 `repeatCount`）。≥1 的整数。 */
   repeatCount?: number;
-  /** 是否自动反向播放（D-14：落成 `autoRev`）。 */
+  /** 是否自动反向播放（落成 `autoRev`）。 */
   autoReverse?: boolean;
-  /** 加速比例（D-15：布尔或 0–1 数值；落成 `accel`）。 */
+  /** 加速占比（落成 `accel`）：true → 50%，0–1 数值 → 百分比。 */
   accelerate?: boolean | number;
-  /** 减速比例（D-15：布尔或 0–1 数值；落成 `decel`）。 */
+  /** 减速占比（落成 `decel`）：true → 50%，0–1 数值 → 百分比。 */
   decelerate?: boolean | number;
-  /** 扩展参数（D-13：顶层优先，其次 `extensions.*`；未识别的字段静默忽略，D-17）。 */
+  /** 扩展参数容器（顶层优先，其次 `extensions.*`）；未识别的键被忽略。 */
   extensions?: Record<string, unknown>;
   /** Tolerates the unknown keys a real payload carries (`id` / `groupId`, ...). */
   [key: string]: unknown;
