@@ -4,6 +4,8 @@ verified: 2026-11-18T20:15:00+08:00
 status: passed
 score: 32/32 must-haves verified
 covered_files:
+  - ".planning/REQUIREMENTS.md"
+  - ".planning/ROADMAP.md"
   - ".planning/phases/04-api/04-01-PLAN.md"
   - ".planning/phases/04-api/04-01-SUMMARY.md"
   - ".planning/phases/04-api/04-02-PLAN.md"
@@ -13,26 +15,24 @@ covered_files:
   - ".planning/phases/04-api/04-04-PLAN.md"
   - ".planning/phases/04-api/04-04-SUMMARY.md"
   - ".planning/phases/04-api/04-CONTEXT.md"
-  - ".planning/phases/04-api/04-REVIEW.md"
   - ".planning/phases/04-api/04-REVIEW-DISPOSITION.md"
+  - ".planning/phases/04-api/04-REVIEW.md"
   - ".planning/phases/04-api/04-VALIDATION.md"
-  - ".planning/REQUIREMENTS.md"
-  - ".planning/ROADMAP.md"
   - "src/animations/engine.ts"
+  - "src/animations/index.ts"
   - "src/animations/registry.ts"
   - "src/animations/trigger.ts"
-  - "src/animations/index.ts"
   - "src/core-interfaces.ts"
-  - "src/slide.ts"
   - "src/gen-xml.ts"
   - "src/pptxgen.ts"
-  - "types/index.d.ts"
+  - "src/slide.ts"
   - "tests/animation-api.test.cjs"
   - "tests/animation-direction.test.cjs"
-  - "tests/animation-extended.test.cjs"
   - "tests/animation-engine.test.cjs"
+  - "tests/animation-extended.test.cjs"
   - "tests/animation-templates.test.cjs"
-covered_digest: "v1:sha256:35f5c2a766c9687480b947e5d89a2da9b2278a127eb76c0c444e0a6a4511430a"
+  - "types/index.d.ts"
+covered_digest: "v4:sha256:246f19097e93bb193617745fcc54e7c8185d7194dcf394fd5d7e4f5f0b0ecfe9"
 behavior_unverified: 6
 overrides_applied: 0
 deferred:
