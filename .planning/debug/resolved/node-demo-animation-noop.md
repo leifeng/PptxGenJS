@@ -2,16 +2,16 @@
 status: investigating
 trigger: "demo中node版本生成带动画的示例中动画无效"
 created: 2026-11-18T02:33:11Z
-updated: 2026-11-18T12:10:00Z
+updated: 2026-11-18T14:00:00Z
 ---
 
 ## Current Focus
 <!-- OVERWRITE on each update - reflects NOW -->
 
-hypothesis: "两个阻断缺陷（fill 极性反转、mainSeq 点击推进条件源缺失）都已修复；第 3 轮审计（全包级 + timing 树节点/属性级完整 diff）未发现第三类阻断因子"
-test: "已执行：子代理 dbg-sm 做真实 pptx vs 生成 pptx 的逐文件全包比对 + timing 树节点级/属性级完整 diff（阻断级/疑似/无害三级清单）；编排者独立复核：元素普查（121 页 vs 真实 1 页）、属性普查、presProps 的 useTimings 默认值、点击组划分（每行为一个 clickEffect 组）、iterate 子节点（tmPct 为主）"
-expecting: "已达成：两个阻断缺陷闭合，结构层面与真实 PowerPoint 产物同构；剩余差异全部属于效果级属性与我们未覆盖的效果种类。剩余：人工 UAT 结账"
-next_action: "用户在 PowerPoint 里打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388923 字节，sha256 0ab8418984c81588031dfdc1b8581f05ea5b4d0085c6dd3898c0f81b3825b45a，务必先关闭旧窗口）放映点击确认播放；同时打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Demo_Node.pptx（真实产物）确认其动画能播放以排除环境因素"
+hypothesis: "第 4 轮：退场动画的可见性时序错了 —— 退场模板是从同族入场模板派生的，带着开头那个 style.visibility=visible 的 <p:set>，派生器又在末尾追加了 style.visibility=hidden 的 <p:set>，两个 set 的延时都是 0，于是形状在动画开始前就被隐藏，动画播在一个看不见的形状上（肉眼=没效果）。真实 PowerPoint 的 9 个退场样本只有结尾一个 hidden，延时 = dur-1"
+test: "已执行：扫描仓外 E:/test/ppt/analysis/animations/ 下 46 个真实 PowerPoint 导出样本，统计每个家族的 visibility set 模式（entr 18 个全 visible@0；exit 9 个全 hidden@(dur-1)，dur=500→499、dur=700→699；emph 4 个、path 1 个无 set）；扫描本仓模板库（entrance 75 个 visible@0、emphasis 无 visibility set、exit 42 个 visible@0+hidden@0、path 1 个 visible@0）；修 scripts/derive-templates.cjs（摘掉继承来的 visible set、终态隐藏改用 __ENDDELAY__ 占位符）+ src/animations/engine.ts（回填 __ENDDELAY__ = duration-1）+ 重生成 src/animations/exit.ts；新增守卫测试 tests/animation-exit-visibility.test.cjs 并做回滚重验；把生成的退场行为与真实样本 anim-29_淡出_slide29_preset10_exit.xml 逐段比对"
+expecting: "机器可验证部分已全部达成：42 条退场模板只剩结尾一个 hidden@__ENDDELAY__、42/42 无残留 visible；端到端渲染的延时 == duration-1（500→499、700→699、1000→999）；生成的 slide4 退场行为与真实样本在 animEffect + visibility set 上逐字节一致；npm test 10 个文件 0 失败。剩余：人工 UAT 结账（退场动画肉眼是否真的播出来）"
+next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388497 字节，第 4 轮构建）→ 放映 → 重点看第 4 页（fadeOut 退场）与第 5 页起的退场效果页（bounceOut / zoomOut / rotateOut / fxWheelOut / slideOut 系列），确认形状是否「动完才消失」而不是「一开始就消失 / 什么都不动」。若仍有效果不动，请指出具体页码与效果名"
 
 ## Symptoms
 <!-- Written during gathering, then IMMUTABLE -->
@@ -153,3 +153,14 @@ started: "从来没成功过（用户确认），非回归"
   - 真实独有而我们没有的元素仅 `p:animClr`(31)、`p:clrVal`(9)、`p:hsl`(18)、`p:endCondLst`(9)、`p:tn`(9)，来自真实样本里颜色/强调类效果的载荷与我们 registry 未覆盖的效果种类，不是结构骨架缺失。
   - 属性普查：`nodePh` 0/9、`additive` 24/6、`accel` 49/17、`decel` 113/28、`tmAbs` 1/7 ⇒ 均为效果级属性差异；`presProps.xml` 两边都没有 `<p:showPr>` ⇒ `useTimings` 取默认值，无影响。
   - 结论：两个阻断缺陷（① fill 极性反转 ② mainSeq 点击推进条件源缺失）已闭合，未发现第三类阻断因子。结构层面已与真实 PowerPoint 产物同构，剩余关卡只有用户人工 UAT。
+
+- **第 4 轮（2026-11-18T14:00:00Z）：退场动画的可见性时序。** 第 3 轮的「无第三类阻断因子」结论只覆盖了**结构**层 —— 元素、属性、点击组都对得上，但**行为节点内部载荷的时间轴**从未被比对过。
+  - 用户在该轮修复落地后的 UAT 反馈：「**现在能播放了，但大部分退场动画没效果**」（点名 bounceout / fadeout / backout / fxWheekout / rotaeout），并确认真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx` 能正常播放 ⇒ 环境正常，问题在生成产物；点击链已通（第 2 轮的修复生效），只剩退场家族。
+  - 新 ground truth：仓外 `E:/test/ppt/analysis/animations/` 有 46 个真实 PowerPoint 导出样本（含 9 个 exit）。visibility set 模式全库一致无例外：**entr 18 个 = 只有开头一个 `visible@0`；exit 9 个 = 只有结尾一个 `hidden@(dur-1)`（dur=500→delay 499、dur=700→delay 699）；emph 4 个 / path 1 个 = 无 visibility set**。真实退场样本 `anim-29_淡出_slide29_preset10_exit.xml` = `<p:animEffect transition="out" filter="fade">` + 结尾 `<p:set>`（`dur="1"`、`fill="hold"`、`<p:cond delay="499"/>`、`style.visibility=hidden`），**开头没有 visible set**。
+  - 本仓模板普查：`entrance.ts` 75 个 `entr/hold:visible@0`（与真实一致）、`emphasis.ts` 无 visibility set（与真实一致）、`path.ts` 1 个 `visible@0`（真实无 set，无害）、**`exit.ts` 42 个 `exit/remove:visible@0,hidden@0`** ⇒ 隐藏延时为 0，形状在动画开始前就被隐藏，动画播在不可见的形状上 ⇒ 肉眼「没效果」。根因是退场模板由同族入场模板**派生**（`scripts/derive-templates.cjs`），继承了开头的 `visible@0`，派生器追加的终态 hidden 又用了 `delay="0"`。
+  - 修复：`scripts/derive-templates.cjs` 新增 `stripEntranceVisibilitySet(xml)`（在 `deriveExitXml()` 里于 `appendTerminalHide(xml)` 之前摘掉继承来的 visible set），终态隐藏片段改用 `<p:cond delay="__ENDDELAY__"/>`；`src/animations/engine.ts` 新增占位符 `__ENDDELAY__` = `max(0, duration-1)`，在 `renderTemplate()` 与 `renderInnerLayer()` 两处回填（文件头占位符清单已登记）；`src/animations/exit.ts` 用 `node scripts/gen-animation-templates.cjs` 重生成（42/42 条只剩结尾一个 `hidden@__ENDDELAY__`、0 处残留 `val="visible"`；entrance/emphasis/path 逐字节不变）。
+  - 守卫测试：新增 `tests/animation-exit-visibility.test.cjs`（95 条断言：模板层 42 条形态 + 端到端 7 个单段退场效果 × duration 500/700/1000 的延时 == duration-1 + 入场对照组仍是 `visible@0`）；回滚修复后 RED 28/95、还原后 GREEN 95/95；`npm test` 10 个文件 0 失败。
+  - 产物与比对：重新生成 `demos/node/PptxGenJS_Animation_Demo.pptx`（388497 字节、121 页、121 段 timing、117 效果全部拼出 timing、自检通过）；生成的 slide4 退场行为与真实样本逐段比对：`animEffect`（transition="out" filter="fade" dur=500）与 visibility set（dur=1 / fill=hold / delay=499 / hidden）完全一致，差异只剩我们多出的 `grpId` 与 `iterate`。
+  - 提交：`e93cc8cb fix(animations): hide exiting shapes at the end of the effect, not at the start`（`src/animations/engine.ts`、`src/animations/exit.ts`、`scripts/derive-templates.cjs`、`tests/animation-exit-visibility.test.cjs`）。
+  - 状态仍为 `investigating`：唯一剩余关卡是用户人工 UAT（退场动画肉眼是否「动完才消失」）。本机 COM 自动化不可用（`New-Object -ComObject PowerPoint.Application` → `80080005 CO_E_SERVER_EXEC_FAILURE`）。**尚未删除活动副本** `.planning/debug/node-demo-animation-noop.md`。
+  - 教训：① 「结构差分归零 + 全量回归绿」≠「可播放」（第 1 轮）；② 「结构普查无差异」也不等于「可播放」（第 3 轮）—— 必须比对**载荷的时间轴**；③ 退场这类「与入场语义相反」的效果，必须用**同语义**的真实样本比对，而仓内唯一那份导出样本里根本没有 exit 行为。

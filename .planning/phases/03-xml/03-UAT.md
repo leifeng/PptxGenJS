@@ -3,12 +3,12 @@ status: testing
 phase: 03-xml
 source: [03-VERIFICATION.md]
 started: 2026-11-17T12:28:38Z
-updated: 2026-11-18T11:25:00Z
+updated: 2026-11-18T14:00:00Z
 ---
 
-> ⚠️ **为什么这 4 项必须由人来做**
+> ⚠️ **为什么这 5 项必须由人来做**
 >
-> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 2 条：DBG-01 ✓ / DBG-02 ⚠️），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
+> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 3 条：DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ✓），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
 >
 > 剩下的 5 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
 >
@@ -47,19 +47,24 @@ result: [pending]
 note: 承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行
 
 ### 5. 整体可播放性（调试会话 node-demo-animation-noop 的结账项）
-expected: 新生成的 `demos/node/PptxGenJS_Animation_Demo.pptx`（388923 字节，121 页，117 个效果）在 PowerPoint 里放映点击能播放；真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx` 的动画也能播放（排除环境因素）
+expected: 新生成的 `demos/node/PptxGenJS_Animation_Demo.pptx`（388497 字节，121 页，117 个效果）在 PowerPoint 里放映点击能播放；真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx` 的动画也能播放（排除环境因素）
 result: [pending]
-note: 第 1 轮（只修 `fill` 极性）的人工 UAT 反馈「还是不播放」⇒ 定位到第 2 个根因：mainSeq 的 `<p:seq>` 缺 `<p:prevCondLst>` / `<p:nextCondLst>`（真实 PowerPoint 产物里各恰好 1 个，是「点击 → 推进到 mainSeq」的条件源）。已按真实样本逐字节补齐（src/animations/engine.ts 的 `TIMING_BODY_CLOSE`），新增 tests/animation-seq-conditions.test.cjs（13/13，回滚后 RED 6/13），npm test 9 文件全绿；`<p:seq>` 头尾已与真实样本逐字节一致。待真机复验播放。
+note: 第 1 轮（只修 `fill` 极性）的人工 UAT 反馈「还是不播放」⇒ 定位到第 2 个根因：mainSeq 的 `<p:seq>` 缺 `<p:prevCondLst>` / `<p:nextCondLst>`（真实 PowerPoint 产物里各恰好 1 个，是「点击 → 推进到 mainSeq」的条件源）。已按真实样本逐字节补齐（src/animations/engine.ts 的 `TIMING_BODY_CLOSE`），新增 tests/animation-seq-conditions.test.cjs（13/13，回滚后 RED 6/13），npm test 9 文件全绿；`<p:seq>` 头尾已与真实样本逐字节一致。第 2 轮人工 UAT 反馈「**能播放了，但大部分退场动画没效果**」（bounceout / fadeout / backout / fxWheekout / rotaeout；真实对照组能播 ⇒ 环境正常）⇒ 定位到第 3 个根因：退场模板从同族入场模板继承了开头那个 `style.visibility=visible` 的 `<p:set>`，派生器追加的终态 `hidden` 延时又是 0 ⇒ 形状在动画开始前就被隐藏，动画播在不可见的形状上。已修（scripts/derive-templates.cjs 摘掉继承来的 visible set + 终态隐藏改用新占位符 `__ENDDELAY__`；src/animations/engine.ts 回填 `__ENDDELAY__ = duration-1`；重生成 src/animations/exit.ts 42 条），新增 tests/animation-exit-visibility.test.cjs（95/95，回滚后 RED 28/95），npm test 10 文件全绿；与真实样本 `anim-29_淡出_slide29_preset10_exit.xml` 逐段比对一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden）。待真机复验：退场动画是否「动完才消失」。
+
+### 6. 退场动画的可见性时序（调试会话 node-demo-animation-noop 第 4 轮结账项）
+expected: 退场效果播放期间形状可见、播完后才消失；不得出现「一开始就消失 / 什么都不动」
+result: [machine-verified]（代码与真实样本一致，待人眼确认）仓外 46 个真实 PowerPoint 样本的 visibility 模式普查：entr 18 个全为「只有开头 visible@0」，exit 9 个全为「只有结尾 hidden@(dur-1)」（dur=500→499、dur=700→699），emph/path 无 visibility set；本仓模板修复前 exit 42 条为 `visible@0 + hidden@0`（隐藏在动画开始前）⇒ 已修正为 `hidden@__ENDDELAY__`（42/42 无残留 visible、42 处 `__ENDDELAY__`），端到端渲染延时 == duration-1（500/700/1000 三档验证）
+note: 承接第 5 项的第 3 个根因；真实样本来源 `E:/test/ppt/analysis/animations/anim-29_淡出_slide29_preset10_exit.xml`
 
 ## Summary
 
-total: 5
+total: 6
 passed: 0
 issues: 0
-pending: 5
+pending: 6
 skipped: 0
 blocked: 0
 
 ## Gaps
 
-[none yet —— 03-VERIFICATION.md 的 `## Gaps Summary` 结论为「无 gaps」；上面 4 项是「行为未验证项」，不是缺口]
+[none yet —— 03-VERIFICATION.md 的 `## Gaps Summary` 结论为「无 gaps」；上面 6 项是「行为未验证项」，不是缺口]
