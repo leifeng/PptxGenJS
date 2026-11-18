@@ -340,15 +340,14 @@ export default class Slide {
     const entries = splitAnimationEntries(elId, config);
     const prospective = replaceAnimationEntries(this._animationEntries, elId, entries);
     // 先校验、后产出（GEN-01）：校验用「未拆分」的条目（保留引擎对配置数组的原文错误），
-    // 目标 ID → spid 仍按真实页面解析 —— 这是旧入口的既有行为。
+    // 且**只校验本次调用自己的条目** —— 目标 ID → spid 按真实页面解析（旧入口的既有
+    // 口径：本调用给的目标必须当下就在页面上）。收集区里更早的条目不再重复解析，
+    // 否则一条被 addAnimation 合法延迟解析的目标会牵连到无关的后续调用（REVIEW WR-03）。
     const pending: AnimationEntry = { elId, config: config as AnimationConfig };
-    this.validateAnimationEntries(
-      replaceAnimationEntries(this._animationEntries, elId, [pending]),
-      'genXmlAnimation',
-      false,
-      this
-    );
-    const result = buildPageAnimationTiming(this, prospective, 'genXmlAnimation');
+    this.validateAnimationEntries([pending], 'genXmlAnimation', false, this);
+    // 渲染整页：真实对象 + 仅为「页面上还没有的」收集区条目补占位对象。
+    // 补出来的 spid 只存在于这次返回的预览里 —— 写盘时按真实页面重算（D-05 / D-06）。
+    const result = buildPageAnimationTiming(animationRenderHost(this, prospective), prospective, 'genXmlAnimation');
     // 渲染成功才落到收集区。
     this._animationEntries = prospective;
     // 整页渲染 ⇒ result.warnings 是**整页**的警告集合，不是本次调用的；
@@ -507,4 +506,43 @@ function stubSlideObjects(entries: AnimationEntry[]): ISlideObject[] {
     }
   }
   return ids.map((id) => ({ _type: 'text', options: { id } } as unknown as ISlideObject));
+}
+
+/**
+ * 渲染宿主：真实页面对象 + **仅为页面上还没有的**收集区条目补占位对象。
+ *
+ * `addAnimation()` 允许目标 ID 还没上页面（D-05：elId → spid 推迟到写盘）。
+ * 旧入口 `genXmlAnimation()` 要立即返回整页 timing，若直接拿真实页面去解析，
+ * 一条延迟条目就会让**无关**的后续调用抛错（REVIEW WR-03）。
+ *
+ * 补出来的占位对象排在真实对象之后 ⇒ 真实对象的 spid（索引 + 2）不受影响；
+ * 占位 spid 只存在于这次返回的预览里，写盘时按真实页面重算（D-05 / D-06）。
+ *
+ * @param {AnimationHost} host 真实宿主
+ * @param {AnimationEntry[]} entries 本页收集区条目
+ * @returns {AnimationHost} 可解析全部条目的宿主（无需补时原样返回）
+ */
+function animationRenderHost(host: AnimationHost, entries: AnimationEntry[]): AnimationHost {
+  const real = (host && host._slideObjects) || [];
+  const present: string[] = [];
+  for (const obj of real) {
+    const id = obj && obj.options ? (obj.options as { id?: unknown }).id : undefined;
+    if (typeof id === 'string' && id.length > 0) present.push(id);
+  }
+  const missing: AnimationEntry[] = [];
+  const seen: string[] = [];
+  for (const entry of entries) {
+    const id = entry.elId;
+    if (
+      typeof id === 'string' &&
+      id.length > 0 &&
+      present.indexOf(id) === -1 &&
+      seen.indexOf(id) === -1
+    ) {
+      seen.push(id);
+      missing.push(entry);
+    }
+  }
+  if (missing.length === 0) return host;
+  return { _slideObjects: real.concat(stubSlideObjects(missing)) };
 }

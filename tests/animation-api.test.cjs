@@ -425,6 +425,45 @@ if (SlideClass) {
   );
 }
 
+// ── 组 6c：REVIEW WR-03 回归 ─────────────────────────────────────────────
+
+if (SlideClass) {
+  // addAnimation 允许目标 ID 还没上页面（D-05：elId → spid 推迟到写盘）。
+  // 旧入口 genXmlAnimation 若拿**整页**去解析，就会被这条延迟条目牵连：
+  // 调用方问的是 card-x，报错却说 "later" 找不到。
+  const d3Slide = realSlide([makeObject('text', 'card-x')]);
+  d3Slide.addAnimation('later-not-yet', { effect: 'fadeIn', duration: 500 });
+  let d3Xml = '';
+  let d3Err = null;
+  try {
+    d3Xml = d3Slide.genXmlAnimation('card-x', { effect: 'fadeIn', duration: 500 });
+  } catch (error) {
+    d3Err = error;
+  }
+  checkTrue(
+    'WR-03：延迟解析的目标不会让无关的 genXmlAnimation 调用抛错',
+    d3Err === null && d3Xml.indexOf('<p:timing>') === 0,
+    d3Err ? messageOf(d3Err) : d3Xml.slice(0, 120)
+  );
+  checkTrue(
+    'WR-03：返回的整页 timing 里两条效果都在',
+    (d3Xml.match(/<p:bldP /g) || []).length === 2,
+    `bldP 段数 ${(d3Xml.match(/<p:bldP /g) || []).length}`
+  );
+
+  // Phase 3 的既有契约不能松：**本调用自己的**目标仍要即时解析并报错。
+  const ownMissing = capture(() =>
+    d3Slide.genXmlAnimation('nope', { effect: 'fadeIn', duration: 500 })
+  );
+  checkTrue(
+    'WR-03：本调用自己的目标仍按 Phase 3 口径即时报错',
+    messageOf(ownMissing.error).indexOf(
+      'ERROR: genXmlAnimation() error: 页面上找不到自定义 ID "nope" 对应的对象。'
+    ) === 0,
+    messageOf(ownMissing.error)
+  );
+}
+
 // ── 组 7：@deprecated 标记 ────────────────────────────────────────────────
 
 {
