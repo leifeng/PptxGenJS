@@ -1874,6 +1874,11 @@ check(
   pageCtnIds.length === new Set(pageCtnIds).size,
   true
 );
+check(
+  '04-01：cTn@id 在文档顺序上严格递增（跨条目续号）',
+  pageCtnIds.every((value, index) => index === 0 || value > pageCtnIds[index - 1]),
+  true
+);
 check('04-01：整页有两个 click 组拥有者', countMatches(pageXml, /nodeType="clickEffect"/g), 2);
 check('04-01：整页有一个 meantime 挂在前一个组下', countMatches(pageXml, /nodeType="withEffect"/g), 1);
 
