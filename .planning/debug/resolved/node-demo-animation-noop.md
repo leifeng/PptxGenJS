@@ -2,16 +2,16 @@
 status: investigating
 trigger: "demo中node版本生成带动画的示例中动画无效"
 created: 2026-11-18T02:33:11Z
-updated: 2026-11-18T14:20:00Z
+updated: 2026-11-18T15:10:00Z
 ---
 
 ## Current Focus
 <!-- OVERWRITE on each update - reflects NOW -->
 
-hypothesis: "第 5 轮：组合体（backIn* / backOut* / tada）的两段被拆成了两个各自 cond delay=indefinite 的顶层点击组 —— src/animations/engine.ts 的 renderEffectSegments 对 owner.templates 里的每张模板各渲染一份完整三层骨架，于是第二段要再点一次才播；退场组合体（backOut*）还会在第一段结束时已把形状隐藏，第二段播在看不见的形状上"
-test: "已执行：逐页 dump 121 页产物的「点击组 → 行为」结构，确认只有 9 个组合体页出现两个顶层组，恰好对应注册表里 presetKeys.length>1 的 9 个效果；核对 src/animations/registry.ts:1286/:1381 的注册表 note 与 .planning/phases/03-xml/03-03-PLAN.md:161 口径 5（两段插进同一个 click 组的中层 childTnLst、共用一个 grpId 与一条 bldP）；核对真实样本库 42 个样本（全部单个 clickEffect、无 withEffect ⇒ 组合体无真实样本可比）；修 src/animations/engine.ts + 改 SC5 断言 + 新增 tests/animation-combo-group.test.cjs；回滚重验；重生成 demo 并逐页复查"
-expecting: "机器可验证部分已全部达成：9 个组合体页都变成「1 个点击组 + 2 个行为 par（clickEffect + withEffect）+ 共用 grpId + 1 条 bldP」；组合体 + meantime 仍是 1 个点击组、3 个行为 par；两个独立 click 效果仍是 2 个点击组；121 页里除第 1 页外全部只有 1 个点击组；npm test 11 个测试文件 0 失败。剩余：人工 UAT 结账"
-next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388484 字节，第 5 轮构建）→ 放映 → 重点看第 5–12 页（backIn*/backOut*）与第 110 页（tada），确认两段是否同时播出来；若仍有效果不动，请指出具体页码与效果名"
+hypothesis: "第 6 轮：多段递进退场效果的隐藏时刻早于动画链结束 —— 引擎回填 __ENDDELAY__ 时只按单段 duration 算（duration-1），而这些退场模板（弹跳 / 旋转 / 擦除 / 滑动等）的动画被拆成多段递进（段起点 500 / 600 / 800 / 864 / 1834ms），整条链远比 duration 长 ⇒ 形状在第 1 段结束（499ms）就被隐藏，后半段动画播在不可见的形状上，肉眼仍是「没效果」"
+test: "已执行：逐行为统计生成的 deck（.tmp-exit-timing.cjs）—— exit 行为 51 条里 17 条 hide < 链终点-1（preset 26×5、25×4、30×4、34×2、38×2）；扫真实样本库 E:/test/ppt/analysis/animations/ 的全部 42 个样本（.tmp-real-samples.cjs）—— 9/9 退场样本的隐藏延时恰好 == 链终点-1（dur=500→499、dur=700→699），真实退场样本都是单段，没有多段递进退场的可比样本；读真实解包 E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml 的 42 页退场行为逐一核对（slide6/22-29）；核对本仓模板库（.tmp-probe-exit.cjs / .tmp-probe-chain.cjs）—— 42 条退场模板里 12 条的链上最晚起点 > 0（exit:26:0=1834、exit:38:0=864、exit:30:*=800、exit:34:*=600、exit:25:*=500），其余 30 条是单段；改 src/animations/engine.ts（新增 maxLiteralDelay()，__ENDDELAY__ = 最晚段起点 + duration - 1，renderTemplate 与 renderInnerLayer 两处）+ 改 scripts/derive-templates.cjs 的派生规则文案 + 重写 tests/animation-exit-visibility.test.cjs 的不变式（按「链终点-1」而不是「duration-1」判定）；回滚重验；重生成 demo 并逐页复查"
+expecting: "机器可验证部分已全部达成：① 引擎回填的隐藏延时 = 该行为动画链真正结束时刻 - 1（与 9/9 真实退场样本同口径）；② 守卫测试改为按链终点判定后全部 34 项通过；③ 回滚 engine.ts 后 RED 6 项（EXIT-03 的 17 条多段行为 + EXIT-06 的 5 个效果）、还原后 GREEN 34/34；④ npm test 11 个测试文件 0 失败；⑤ 重生成的 deck（388507 字节）里 51 条 exit 行为全部满足「隐藏延时 == 链终点 - 1」，entrance 67 条仍是 visible@0、emphasis 13 条无 visibility set、path 1 条是已知无害差异。剩余：人工 UAT 结账（退场效果是否「动完才消失」）"
+next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388507 字节，第 6 轮构建）→ 放映 → 重点看第 4 页（fadeOut）与第 5 页起各类退场效果页（bounceOut / rotateOut / slideOutUp / lightSpeedOutRight 等），确认退场动画是否**播完整段动画后才消失**（而不是播一半就没了）；同时确认第 5–12 页与第 110 页的组合体（backIn*/backOut*/tada）是否一次点击同时播出来；若仍有效果不动，请指出具体页码与效果名"
 
 ## Symptoms
 <!-- Written during gathering, then IMMUTABLE -->
@@ -176,3 +176,15 @@ started: "从来没成功过（用户确认），非回归"
   - 提交：`90b64492 fix(animations): play combo effects as one click group instead of two`（`src/animations/engine.ts`、`tests/animation-engine.test.cjs`、`tests/animation-combo-group.test.cjs`）。
   - 状态仍为 `investigating`：唯一剩余关卡是用户人工 UAT（9 个组合体页肉眼是否真的同时播）。**尚未删除活动副本** `.planning/debug/node-demo-animation-noop.md`。
   - 教训：① 「结构普查无差异」要按**页面形态**分维度查 —— 组合体页（一个效果多张模板）与单模板页的结构根本不同，不能只普查「一页一效果」的常态；② 组合体这类「自己拼出来的效果」没有真实样本可比，判定依据必须回到**注册表 note 与计划口径**（本仓里这两处都写着「同时播放」）；③ 用户点名「哪几个效果不行」是最高价值的定位线索 —— 直接反查注册表里同名效果的模板数即可锁定范围。
+
+- **第 6 轮（2026-11-18T15:10:00Z）：多段递进退场的隐藏时刻早于动画链结束。** 第 4 轮的结论同样只覆盖了**单段**退场 —— 它把隐藏延时定成「duration-1」，这对单段成立，对多段递进就不成立。
+  - 触发：在第 5 轮修复落地、等待用户 UAT 的间隙，继续对生成产物做「隐藏时刻 vs 动画链终点」的全量统计（.tmp-exit-timing.cjs），发现 51 条 exit 行为里有 **17 条 hide < 链终点-1**（preset 26×5 链到 2334、25×4 链到 1000、30×4、34×2 链到 1100、38×2 链到 1364；hide 一律是 499）。
+  - 机理：这些退场模板由同族入场模板派生，动画被拆成多段递进（每段 dur=500、段起点 500/600/800/864/1834ms 递增）；而第 4 轮引入的 `__ENDDELAY__` 占位符按「配置 duration - 1」回填 ⇒ 形状在**第 1 段结束（499ms）**就被隐藏，后半段动画播在不可见的形状上 —— 症状与第 3 个缺陷一样（「点了触发、但看不到动画」），但机制是「藏得太早」。
+  - 真实口径：`E:/test/ppt/analysis/animations/` 的 42 个真实样本里 **9/9 退场样本的隐藏延时恰好 == 链终点-1**（dur=500→499、dur=700→699）；`E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml` 的 42 页退场行为逐一核对（slide6 p23、slide22-25 p21、slide26/27 p2、slide28 p22、slide29 p10）无一例外。真实退场样本都是单段（animEffect d0+700 或 anim d0+700 ×2 串行），所以「多段递进退场」没有真实样本可比 —— 只能沿用同一条不变式：**隐藏 == 整条链终点 - 1**。
+  - 修复：`src/animations/engine.ts` 新增 `maxLiteralDelay(xml)`（扫描模板里 `<p:cond delay="N"/>` 的**字面数值**取最大，占位符与 `indefinite` 自动忽略），`__ENDDELAY__` 的回填值从 `duration - 1` 改为「模板内最晚段起点 + duration - 1」，`renderTemplate()` 与 `renderInnerLayer()` 两处同步；文件头 D3-17 注释与 `scripts/derive-templates.cjs` 的派生规则 5 文案一起改成新口径（并写明「放太早会让形状播一半就没了」）。
+  - 为何不动模板库：两种链终点算法（「最晚段起点 + duration」vs「逐段 delay+dur 最大值」）在 duration 500/700/1000 下对 42 条模板**全部一致** ⇒ 引擎侧单点改动即可，不必改 42 条模板、不必给 registry 加字段。
+  - 守卫测试：重写 `tests/animation-exit-visibility.test.cjs`（34 条断言）—— 不变式从「延时 == duration-1」改为「延时 == 该行为动画链终点 - 1」，并新增工具 `behaviorBlocks()` / `animationSegments()` / `chainEnd()`；EXIT-03 覆盖注册表里**全部**退场效果 × duration 500/700/1000，EXIT-06 断言 5 个多段退场的隐藏延时必须 > 499。回滚 `engine.ts` ⇒ **RED 6 项**（EXIT-03 的 17 条多段行为 + EXIT-06 的 5 个效果），还原后 GREEN 34/34 ⇒ 非空跑成立。
+  - 产物与复查：重生成 `demos/node/PptxGenJS_Animation_Demo.pptx`（**388507 字节**、121 页、121 段 timing、117 效果全部拼出 timing、自检通过）；整产物逐行为复查（.tmp-verify-r6.cjs，132 个行为）—— **exit 51/51 全部满足「隐藏延时 == 链终点 - 1」**、entrance 67/67 仍 visible@0、emphasis 13 条无 visibility set、path 1 条（presetID=52）带 visible@0 是已登记的无害差异（真实 path 样本无 set）。
+  - 提交：`b08800ba fix(animations): hide exiting shapes at the end of the whole animation chain`（`src/animations/engine.ts`、`scripts/derive-templates.cjs`、`tests/animation-exit-visibility.test.cjs`）。
+  - 状态仍为 `investigating`：唯一剩余关卡是用户人工 UAT（退场效果是否「动完才消失」、组合体是否一次点击同时播）。**尚未删除活动副本** `.planning/debug/node-demo-animation-noop.md`。
+  - 教训：① 「按单一维度对齐真实样本」要分层 —— 真实样本只给了单段退场，多段退场只能沿用不变式而非样本；② 派生模板的**继承**会把入场族的结构带进退场族（第 4 轮的 visible set、第 6 轮的多段 delay 链都是继承来的），派生规则本身要显式「摘掉」不该继承的部分；③ 隐藏/显示这类**终态副作用**必须锚在「整条动画链的终点」上，而不是「配置时长」。

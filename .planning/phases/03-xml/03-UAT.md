@@ -3,16 +3,16 @@ status: testing
 phase: 03-xml
 source: [03-VERIFICATION.md]
 started: 2026-11-17T12:28:38Z
-updated: 2026-11-18T14:20:00Z
+updated: 2026-11-18T15:10:00Z
 ---
 
-> ⚠️ **为什么这 6 项必须由人来做**
+> ⚠️ **为什么这 7 项必须由人来做**
 >
-> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 4 条：DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
+> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 5 条：DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
 >
-> 剩下的 6 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
+> 剩下的 7 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
 >
-> 这 6 项**都已在 `03-VERIFICATION.md` 的 `deferred:` 里登记为 Phase 5 的 COM 实测项**（依据 ROADMAP.md:110「每一条动画产物在交付前……被真实 PowerPoint 打开验证过」与 ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」）。所以本轮 UAT 的现实选项是：(a) 在有 PowerPoint 的机器上逐条跑一遍；(b) 用 `/gsd-verify-work 03` 的「延后」动作把它们正式推到 Phase 5。两者都不需要改 Phase 3 的代码。
+> 这 7 项**都已在 `03-VERIFICATION.md` 的 `deferred:` 里登记为 Phase 5 的 COM 实测项**（依据 ROADMAP.md:110「每一条动画产物在交付前……被真实 PowerPoint 打开验证过」与 ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」）。所以本轮 UAT 的现实选项是：(a) 在有 PowerPoint 的机器上逐条跑一遍；(b) 用 `/gsd-verify-work 03` 的「延后」动作把它们正式推到 Phase 5。两者都不需要改 Phase 3 的代码。
 >
 > `## Deferred Follow-Ups` 由 `/gsd-verify-work` 在你选择延后时写入，本文件不预填。
 
@@ -47,7 +47,7 @@ result: [pending]
 note: 承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行
 
 ### 5. 整体可播放性（调试会话 node-demo-animation-noop 的结账项）
-expected: 新生成的 `demos/node/PptxGenJS_Animation_Demo.pptx`（388484 字节，121 页，117 个效果）在 PowerPoint 里放映点击能播放；真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx` 的动画也能播放（排除环境因素）
+expected: 新生成的 `demos/node/PptxGenJS_Animation_Demo.pptx`（388507 字节，121 页，117 个效果）在 PowerPoint 里放映点击能播放；真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx` 的动画也能播放（排除环境因素）
 result: [pending]
 note: 第 1 轮（只修 `fill` 极性）的人工 UAT 反馈「还是不播放」⇒ 定位到第 2 个根因：mainSeq 的 `<p:seq>` 缺 `<p:prevCondLst>` / `<p:nextCondLst>`（真实 PowerPoint 产物里各恰好 1 个，是「点击 → 推进到 mainSeq」的条件源）。已按真实样本逐字节补齐（src/animations/engine.ts 的 `TIMING_BODY_CLOSE`），新增 tests/animation-seq-conditions.test.cjs（13/13，回滚后 RED 6/13），npm test 9 文件全绿；`<p:seq>` 头尾已与真实样本逐字节一致。第 2 轮人工 UAT 反馈「**能播放了，但大部分退场动画没效果**」（bounceout / fadeout / backout / fxWheekout / rotaeout；真实对照组能播 ⇒ 环境正常）⇒ 定位到第 3 个根因：退场模板从同族入场模板继承了开头那个 `style.visibility=visible` 的 `<p:set>`，派生器追加的终态 `hidden` 延时又是 0 ⇒ 形状在动画开始前就被隐藏，动画播在不可见的形状上。已修（scripts/derive-templates.cjs 摘掉继承来的 visible set + 终态隐藏改用新占位符 `__ENDDELAY__`；src/animations/engine.ts 回填 `__ENDDELAY__ = duration-1`；重生成 src/animations/exit.ts 42 条），新增 tests/animation-exit-visibility.test.cjs（95/95，回滚后 RED 28/95），npm test 10 文件全绿；与真实样本 `anim-29_淡出_slide29_preset10_exit.xml` 逐段比对一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden）。待真机复验：退场动画是否「动完才消失」。
 
@@ -60,15 +60,20 @@ expected: backInDown/Left/Right/Up、backOutDown/Left/Right/Up、tada 九个组�
 result: [machine-verified]（代码与注册表/计划口径一致，待人眼确认）逐页 dump 121 页产物：只有 9 页（第 5–12 页、第 110 页）出现两个各自 delay=indefinite 的顶层组，恰好是注册表里 presetKeys.length>1 的 9 个组合体；已修 src/animations/engine.ts 的 renderEffectSegments()（首张模板保留完整骨架 clickEffect，其余用 renderInnerLayer() 渲染 withEffect 内层 par 并与嵌套段一起插进同一中层 childTnLst，共用一个 grpId 与一条 <p:bldP>）；新增 tests/animation-combo-group.test.cjs 101 条断言（回滚后 RED 19/101）；npm test 11 文件全绿；重生成示例逐页复查 9 个组合体页均为「1 个点击组 + 2 个行为 par」
 note: 承接第 5 项的第 4 个根因；组合体是本仓自造近似（D-13），真实样本库 42 个样本全是单个 clickEffect、0 个 withEffect ⇒ 无样本可比，判定依据是注册表 note（src/animations/registry.ts:1286 / :1381）与 03-03-PLAN.md:161 口径 5
 
+### 8. 多段递进退场的隐藏时刻（调试会话 node-demo-animation-noop 第 6 轮结账项）
+expected: 退场效果把整条动画链播完才消失（终态隐藏落在链终点前一毫秒），不得出现「播一半就没了」
+result: [machine-verified]（代码与 9/9 真实退场样本一致，待人眼确认）真实样本库 E:/test/ppt/analysis/animations/ 的 42 个样本里 9/9 退场样本的隐藏延时恰好 == 链终点-1（dur=500→499、dur=700→699）；E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml 的 42 页退场行为（slide6 p23、slide22-25 p21、slide26/27 p2、slide28 p22、slide29 p10）逐一核对无例外；生成产物统计：51 条 exit 行为里 17 条 hide < 链终点-1（preset 26×5/25×4/30×4/34×2/38×2）。已修 src/animations/engine.ts（新增 maxLiteralDelay() 扫模板内字面 delay 取最大，__ENDDELAY__ = 最晚段起点 + duration - 1，renderTemplate / renderInnerLayer 两处回填）+ scripts/derive-templates.cjs 派生规则文案；重写 tests/animation-exit-visibility.test.cjs（34 条断言，不变式改为「延时 == 该行为链终点-1」，EXIT-03 覆盖注册表全部退场效果 × 3 档 duration、EXIT-06 断言多段退场隐藏晚于 duration；回滚 engine.ts 后 RED 6/34）；npm test 11 文件全绿；重生成示例（388507 字节）逐行为复查 exit 51/51 满足新不变式
+note: 承接第 5 项的第 5 个根因；真实样本里退场全是单段，多段递进退场无样本可比 ⇒ 沿用同一条不变式「隐藏 == 链终点-1」
+
 ## Summary
 
-total: 7
+total: 8
 passed: 0
 issues: 0
-pending: 7
+pending: 8
 skipped: 0
 blocked: 0
 
 ## Gaps
 
-[none yet —— 03-VERIFICATION.md 的 `## Gaps Summary` 结论为「无 gaps」；上面 7 项是「行为未验证项」，不是缺口]
+[none yet —— 03-VERIFICATION.md 的 `## Gaps Summary` 结论为「无 gaps」；上面 8 项是「行为未验证项」，不是缺口]
