@@ -108,7 +108,8 @@ human_verification:
     why_human: "「播完才消失」是实时表现；结构层已按 46 个真实样本 machine-verified（退场只有一个结尾 hidden@dur-1），但肉眼效果只能由真实播放器确认"
   - test: "在 PowerPoint 里放映 demos/node/PptxGenJS_Animation_Demo.pptx（388507 字节，第 5 轮构建）的第 5–12 页（backIn*/backOut*）与第 110 页（tada），点击一次观察两段是否同时播放"
     expected: "一次点击内两段同时播出来（clickEffect + withEffect），无需第二次点击"
-    why_human: "「是否同时播放」是实时行为；结构层已 machine-verified（组合体 = 1 个点击组 + 2 个行为 par），但肉眼表现只能由真实播放器确认"  - test: "在 PowerPoint 里放映 demos/node/PptxGenJS_Animation_Demo.pptx（388507 字节，第 6 轮构建）的多段递进退场页（bounceOut / rotateOutUpRight / fadeOutTopLeft / lightSpeedOutRight / slideOutUp），观察形状是否播完整段动画后才消失"
+    why_human: "「是否同时播放」是实时行为；结构层已 machine-verified（组合体 = 1 个点击组 + 2 个行为 par），但肉眼表现只能由真实播放器确认"
+  - test: "在 PowerPoint 里放映 demos/node/PptxGenJS_Animation_Demo.pptx（388507 字节，第 6 轮构建）的多段递进退场页（bounceOut / rotateOutUpRight / fadeOutTopLeft / lightSpeedOutRight / slideOutUp），观察形状是否播完整段动画后才消失"
     expected: "每个多段退场效果都把整条链播完（隐藏时刻 == 链终点-1），而不是播一半就没了"
     why_human: "「播完整段才消失」是实时表现；结构层已 machine-verified（隐藏延时 == 链终点-1，51/51 条退场行为满足），但肉眼效果只能由真实播放器确认"
 
