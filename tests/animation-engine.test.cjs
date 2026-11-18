@@ -2003,5 +2003,55 @@ if (animationsBarrel) {
   );
 }
 
+// ── 04-01：扩展参数口径（未识别的 extensions 字段静默忽略，D-17）──────────────
+if (engine) {
+  const plainConfig = { effect: 'fadeIn', duration: 500 };
+  const plainBuilt = engine.buildPageAnimationTiming(pageSlide, [
+    { elId: 'card-a', config: plainConfig },
+  ]);
+  const extensionBuilt = engine.buildPageAnimationTiming(pageSlide, [
+    {
+      elId: 'card-a',
+      config: {
+        effect: 'fadeIn',
+        duration: 500,
+        extensions: { unknownKey: 'x', anotherOne: 42, nested: { deep: true } },
+      },
+    },
+  ]);
+  check(
+    '04-01：未识别的 extensions 字段被忽略（输出逐字节相同）',
+    sha256(extensionBuilt.xml),
+    sha256(plainBuilt.xml)
+  );
+  check(
+    '04-01：未识别的 extensions 字段不产生 warning',
+    extensionBuilt.warnings,
+    []
+  );
+
+  // 新增的 5 个标量字段本阶段只加类型、不落地（04-03 / 04-04 负责）——
+  // 这里只锁定「引擎照常工作、不抛错」。
+  const scalarBuilt = engine.buildPageAnimationTiming(pageSlide, [
+    {
+      elId: 'card-a',
+      config: {
+        effect: 'fadeIn',
+        duration: 500,
+        direction: 'up',
+        repeatCount: 3,
+        autoReverse: true,
+        accelerate: 0.5,
+        decelerate: true,
+      },
+    },
+  ]);
+  checkTrue(
+    '04-01：新增的标量字段不抛错（方向/重复/加减速本阶段不落地）',
+    Boolean(scalarBuilt) && typeof scalarBuilt.xml === 'string' && scalarBuilt.xml.indexOf('<p:timing>') !== -1,
+    scalarBuilt ? 'xml 长度 ' + scalarBuilt.xml.length : 'null'
+  );
+}
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

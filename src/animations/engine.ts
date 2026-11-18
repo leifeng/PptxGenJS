@@ -545,6 +545,10 @@ export interface PreparedEffect {
  * D3-20：效果名与 presetKey 是同一个行为的两条入口，二选一。
  * **注册表抛出的错误原样上抛**，引擎不 catch、不改写前缀（T-03-08）。
  *
+ * 扩展参数口径（D-17）：`config.extensions` 在本阶段只是**类型占位** ——
+ * 引擎**完全不读它**，未识别的扩展字段一律忽略：不抛错、不记 warning、
+ * 不影响输出。已知键（方向、重复次数、加减速…）由 Phase 4 的后续计划读取。
+ *
  * @param {AnimationConfig} config 一条配置
  * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {ResolvedEffect} 解析结果
