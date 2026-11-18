@@ -13,6 +13,10 @@
  *     presetKey 入口的参数面（`listParamsKeysForPresetKey` /
  *     `validateParamsForPresetKey`）。查找逻辑仍然全部留在 `registry.ts`；
  *     这里不加索引、不加缓存 —— 那会让「谁说了算」变成两处。
+ *   - Phase 4（04-01）：再加整页拼装面（`buildPageAnimationTiming` /
+ *     `preparePageEffects`）—— 写盘时把本页收集到的动画条目汇成**一棵**
+ *     `<p:timing>`。它跟 `buildAnimationTiming`（单目标旧入口）并列，
+ *     两者都只是引擎入口，不解析目标、不读页面状态。
  *   - D-16：对外的用户可见动画 API（`slide.addAnimation`）属 Phase 4；
  *     这里不出现任何用户可见的调用入口。
  *   - D-14：存储形态是 TS 模块 + 字符串常量，运行时不得读文件；因此
@@ -34,6 +38,9 @@ export {
 
 export {
   buildAnimationTiming,
+  buildPageAnimationTiming,
+  prepareEffects,
+  preparePageEffects,
   validateAnimationConfig,
   TYPE_TO_PRESET_CLASS,
   PRESET_CLASS_TO_TYPE,

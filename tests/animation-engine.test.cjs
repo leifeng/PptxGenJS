@@ -1973,5 +1973,35 @@ check(
 );
 }
 
+// ── 04-01：动画库 barrel（src/animations/index.ts）再导出整页入口 ──────────────
+let animationsBarrel = null;
+try {
+  animationsBarrel = loadTsModule('src/animations/index.ts');
+} catch (error) {
+  console.log('NOTE  animation barrel 加载失败：', error && error.message);
+}
+checkTrue(
+  '04-01：动画库 barrel 已就位',
+  Boolean(animationsBarrel),
+  animationsBarrel ? '' : 'barrel 加载失败'
+);
+if (animationsBarrel) {
+  checkTrue(
+    '04-01：barrel 再导出 buildPageAnimationTiming',
+    typeof animationsBarrel.buildPageAnimationTiming === 'function',
+    typeof animationsBarrel.buildPageAnimationTiming
+  );
+  checkTrue(
+    '04-01：barrel 再导出 preparePageEffects',
+    typeof animationsBarrel.preparePageEffects === 'function',
+    typeof animationsBarrel.preparePageEffects
+  );
+  checkTrue(
+    '04-01：barrel 仍然再导出旧入口 buildAnimationTiming',
+    typeof animationsBarrel.buildAnimationTiming === 'function',
+    typeof animationsBarrel.buildAnimationTiming
+  );
+}
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
