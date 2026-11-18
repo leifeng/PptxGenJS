@@ -1,8 +1,9 @@
 /**
  * NAME: demo_animation.js
- * AUTH: Claude (AI 辅助生成，用于 Phase-03 动画引擎的人工检查)
+ * AUTH: Claude (AI 辅助生成，用于 Phase-04 动画 API 的人工检查)
  * DATE: 20261117
- * DESC: PptxGenJS Phase-3 动画引擎（<p:timing> 拼接）的人工检查用 demo。
+ * DESC: PptxGenJS Phase-4 动画 API（`slide.addAnimation()` + 写盘自动注入 `<p:timing>`）
+ *       的人工检查用 demo。
  *
  * 产出 `demos/node/PptxGenJS_Animation_Demo.pptx`，用 PowerPoint 打开后按 F5
  * 逐页看动画即可。控制台会同步打印每一页的 `<p:bldP>` / `nodeType` / `fill`，
@@ -13,34 +14,35 @@
  *        传别的路径（例如 `demos/node/PptxGenJS_Animation_Demo.fixed.pptx`）避免 EPERM。
  *
  * ---------------------------------------------------------------------------
- * 为什么 demo 要自己往 slideN.xml 里塞 `<p:timing>`
+ * Phase 4 之后：库自己写 `<p:timing>`，demo 不再手工注入
  * ---------------------------------------------------------------------------
  *
  * Phase 3 只交付「拼装引擎」（`slide.genXmlAnimation()` 返回整段 timing XML），
- * **写盘注入是 Phase 4 的 GEN-03**：`src/gen-xml.ts` 的 `makeXmlSlide()` 现在只写
- * `p:cSld` + `p:clrMapOvr`，没有 `p:timing`。所以本 demo 在 `pptx.write()` 之后
- * 用 jszip 把 timing 插回 `ppt/slides/slideN.xml`，插在 `</p:sld>` 之前 ——
+ * **写盘注入是 Phase 4 的 GEN-03**。现在 `src/gen-xml.ts` 的 `makeXmlSlide()` 会把
+ * 本页收集区里的动画配置渲染成一棵 `<p:timing>`，插在 `<p:clrMapOvr>` 之后 ——
  * 对应 CT_Slide 的合法子元素顺序 `cSld → clrMapOvr → transition → timing`。
  *
- * 库源码不动：这份后处理逻辑在 Phase 4 里会被 `makeXmlSlide()` 正式接管。
+ * 所以本 demo 现在只做三件事：① `slide.addAnimation(elId, config)` 声明动画；
+ * ② `pptx.writeFile()` 写盘；③ 复读写出来的文件自检。**不再**用 jszip 往
+ * slideN.xml 里塞 timing（Phase 3 那段后处理已经删掉）。
  *
  * ---------------------------------------------------------------------------
- * 为什么一页只放一个动画形状
+ * 一页可以挂几个动画
  * ---------------------------------------------------------------------------
  *
- * `genXmlAnimation(elId, config)` 一次调用只产出一整段 `<p:timing>`（含 tmRoot /
- * mainSeq / `<p:bldLst>`），并且只针对一个 elId —— 页内多个形状各自动画属于
- * Phase 4 的合并职责。两段 timing 塞进同一页是非法 XML（一个 slide 只能有一份
- * timing，且 cTn id 会撞车），所以本 demo 严格「一页一段 timing」。
+ * 同页多次 `addAnimation()` 按**调用顺序**累积，写盘时合并成**一棵** `<p:timing>`
+ * （SC1）：一个 slide 只能有一份 timing，多段 timing 塞进同一页是非法 XML。
+ * 本 demo 的第 1、2 页是「一次调用两个效果」，第 5 页是「两次调用两个形状」——
+ * 两种写法出来的页面上都只有一棵 timing。
  *
  * ---------------------------------------------------------------------------
- * 触发语义的坑（D3-11 / D3-12）
+ * 触发语义的坑（D3-11 / D3-12 / D-03）
  * ---------------------------------------------------------------------------
  *
- * 触发树按**单次调用的配置数组**规划（`src/animations/trigger.ts` 的
- * `planTriggerTree`）：数组里第 1 个 `meantime` 会被归一成 `click`，`meantime`
- * 必须和它依附的前一个效果写在**同一次调用**里。所以 UAT-2 的「click + meantime」
- * 是同一次调用传两个 config，而不是分两次调用。
+ * 触发树按**整页**规划（`src/animations/trigger.ts` 的 `planTriggerTree`）：
+ * 数组里第 1 个 `meantime` 会被归一成 `click`，`meantime` 必须依附它前面的效果。
+ * 同一次调用里的两个配置天然挨着；**跨调用**的 `meantime` / `auto` 也会挂到页面上
+ * 前一个效果上（D-03），所以「click + meantime」写成一次调用或两次调用都成立。
  */
 
 import { createRequire } from 'module';
@@ -62,9 +64,10 @@ const JSZip = require(path.join(REPO, 'node_modules', 'jszip'));
 
 const PptxGenJS = loadTsModule('src/pptxgen.ts').default;
 const { listEffects } = loadTsModule('src/animations/registry.ts');
+const { buildPageAnimationTiming } = loadTsModule('src/animations/engine.ts');
 
-/** 每页注入的 `<p:timing>`。slideNo（1 起）→ XML。 */
-const timings = new Map();
+/** 挂了动画的页（页号集合；一页可以挂多次 addAnimation，库会合并成一棵 timing）。 */
+const animatedPages = new Set();
 /** 每页的报告行。 */
 const report = [];
 /** 引擎告警（近似/降级提示），按效果名聚合。 */
@@ -73,24 +76,29 @@ const warnings = [];
 const failures = [];
 
 /**
- * 给一页挂上唯一的动画，并登记它的 timing XML。
+ * 给一页挂上动画（Phase 4 的公开入口）。
+ *
+ * `slide.addAnimation()` **调用即校验**：效果名、type 与家族、参数键与取值、
+ * duration、delay、trigger、easing、fill 不合法就当场抛
+ * `ERROR: addAnimation() error: …`；elId → spid 的解析推迟到写盘时（那时页面上的
+ * 对象已经齐了）。配置进收集区，写盘时合并成一棵 `<p:timing>`。
  *
  * @param {object} slide 幻灯片实例
  * @param {number} slideNo 页号（1 起，与 slideN.xml 对齐）
  * @param {string} elId 目标对象的自定义 ID
  * @param {object|object[]} config 动画配置（一条或多条）
- * @returns {string} 该页的 timing XML
+ * @returns {string} 该页的 timing XML（预览用；写盘那份由库生成）
  */
 function attachAnimation(slide, slideNo, elId, config) {
-	if (timings.has(slideNo)) {
-		throw new Error(`第 ${slideNo} 页已经挂过动画了：一页只能有一段 timing。`);
-	}
-	const xml = slide.genXmlAnimation(elId, config);
-	timings.set(slideNo, xml);
+	slide.addAnimation(elId, config);
+	animatedPages.add(slideNo);
 	for (const w of slide.getAnimationWarnings()) {
 		warnings.push({ slideNo, message: w });
 	}
-	return xml;
+	// 预览一份**整页** timing XML（收集区里的全部条目）——只为了打印报告 / 写回页面，
+	// 真正写盘的那份由库自己生成。
+	const preview = buildPageAnimationTiming(slide, slide._animationEntries, 'addAnimation');
+	return preview.xml;
 }
 
 /**
@@ -132,9 +140,9 @@ function inspect(xml) {
 
 const pptx = new PptxGenJS();
 pptx.layout = 'LAYOUT_16x9'; // 10 x 5.625 in
-pptx.title = 'PptxGenJS Phase-3 动画引擎人工检查';
+pptx.title = 'PptxGenJS Phase-4 动画 API 人工检查';
 
-console.log(`\n=== PptxGenJS Phase-3 动画 demo ===`);
+console.log(`\n=== PptxGenJS Phase-4 动画 demo ===`);
 console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载，未 build）`);
 
 // --- 第 1 页：UAT-1 —— 同一形状 + 两个效果（两条同 spid、不同 grpId 的 <p:bldP>） ---
@@ -154,7 +162,7 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	const slide = pptx.addSlide();
 	annotate(slide, 'UAT-2 ｜ click + meantime 的播放时序', '一次点击内两段动画顺序衔接，不需要第二次点击（nodeType 应为 clickEffect + withEffect）。');
 	slide.addShape('rect', { id: 'seq-a', x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: 'ED7D31' } });
-	// 触发树按「单次调用的配置数组」规划 —— 两个效果必须写在同一次调用里。
+	// 触发树按「整页」规划 —— 同一页上的效果会排成一条序列。
 	const xml = attachAnimation(slide, 2, 'seq-a', [
 		{ effect: 'fadeIn', duration: 500, trigger: 'click' },
 		{ effect: 'zoomIn', duration: 500, trigger: 'meantime' },
@@ -180,13 +188,24 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	report.push({ page: 4, what: 'UAT-3b 退场 fill', ...inspect(xml), xml });
 }
 
-// --- 第 5 页起：UAT-4 —— 注册表里每个效果各一页（F5 连播即可扫一遍） ---
+// --- 第 5 页：SC1 —— 两次 addAnimation（两个形状）合并成一棵 <p:timing> ---
+{
+	const slide = pptx.addSlide();
+	annotate(slide, 'SC-1 ｜ 两次 addAnimation 合并成一棵 timing', '两个形状各挂一个效果：调用顺序累积，写盘时合并成**一棵** <p:timing>（第二个是 meantime，挂在第一个后面）。');
+	slide.addShape('rect', { id: 'merge-a', x: 2.2, y: 2.1, w: 2.2, h: 1.3, fill: { color: '4472C4' } });
+	slide.addShape('rect', { id: 'merge-b', x: 5.6, y: 2.1, w: 2.2, h: 1.3, fill: { color: 'ED7D31' } });
+	attachAnimation(slide, 5, 'merge-a', { effect: 'fadeIn', duration: 500, trigger: 'click' });
+	const xml = attachAnimation(slide, 5, 'merge-b', { effect: 'zoomIn', duration: 500, trigger: 'meantime' });
+	report.push({ page: 5, what: 'SC-1 两次调用合并', ...inspect(xml), xml });
+}
+
+// --- 第 6 页起：UAT-4 —— 注册表里每个效果各一页（F5 连播即可扫一遍） ---
 const effects = listEffects();
 console.log(`效果目录：${effects.length} 个（来自 src/animations/registry.ts 的 listEffects()）`);
 
 effects.forEach((effect, index) => {
 	const slide = pptx.addSlide();
-	const slideNo = index + 5;
+	const slideNo = index + 6;
 	annotate(slide, `${index + 1}. ${effect}`, 'F5 连播：每页一个效果，动画只挂在这个蓝块上。');
 	const elId = `fx-${index}`;
 	slide.addShape('rect', { id: elId, x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: '5B9BD5' } });
@@ -204,38 +223,13 @@ effects.forEach((effect, index) => {
 });
 
 // ---------------------------------------------------------------------------
-// 写盘 + 把 timing 注入回 slideN.xml
+// 写盘 —— 库自己把 <p:timing> 注入到 slideN.xml（GEN-03）
 // ---------------------------------------------------------------------------
 
-/**
- * 把收集到的 timing 注入到写好的 .pptx 里。
- *
- * @param {Buffer} buffer pptx.write() 出来的 buffer
- * @returns {Promise<Buffer>} 注入了 timing 的 pptx
- */
-async function injectTimings(buffer) {
-	const zip = await JSZip.loadAsync(buffer);
-	for (const [slideNo, timing] of timings) {
-		const name = `ppt/slides/slide${slideNo}.xml`;
-		const entry = zip.file(name);
-		if (!entry) {
-			failures.push({ effect: `slide${slideNo}`, message: `找不到 ${name}` });
-			continue;
-		}
-		const xml = await entry.async('string');
-		if (xml.indexOf('<p:timing>') !== -1) {
-			failures.push({ effect: `slide${slideNo}`, message: `${name} 里已经有 <p:timing>，跳过` });
-			continue;
-		}
-		// 用函数形式做替换：timing 里如果出现 `$` 不会被当成替换模式。
-		const patched = xml.replace('</p:sld>', () => timing + '</p:sld>');
-		zip.file(name, patched);
-	}
-	return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-}
+await pptx.writeFile({ fileName: OUT_FILE });
 
 // ---------------------------------------------------------------------------
-// 自检：注入结果是不是合法、spid 是否指向真实存在的形状
+// 自检：写出来的 slideN.xml 是不是合法、spid 是否指向真实存在的形状
 // ---------------------------------------------------------------------------
 
 /**
@@ -261,7 +255,7 @@ function checkTagBalance(fragment) {
 }
 
 /**
- * 检查一页注入后的 slideN.xml。
+ * 检查一页写出来的 slideN.xml。
  *
  * @param {string} xml 完整的 slideN.xml
  * @returns {string[]} 问题列表（空 = 通过）
@@ -307,14 +301,10 @@ function checkSlide(xml) {
 	return problems;
 }
 
-const raw = await pptx.write({ outputType: 'nodebuffer' });
-const patched = await injectTimings(raw);
-fs.writeFileSync(OUT_FILE, patched);
-
 // 复读刚写出来的文件，逐页自检。
-const verifyZip = await JSZip.loadAsync(patched);
+const verifyZip = await JSZip.loadAsync(fs.readFileSync(OUT_FILE));
 const verifyProblems = [];
-for (const slideNo of timings.keys()) {
+for (const slideNo of animatedPages.keys()) {
 	const entry = verifyZip.file(`ppt/slides/slide${slideNo}.xml`);
 	if (!entry) {
 		verifyProblems.push(`slide${slideNo}.xml 缺失`);
@@ -327,8 +317,8 @@ for (const slideNo of timings.keys()) {
 // 报告
 // ---------------------------------------------------------------------------
 
-console.log(`\n--- 定点检查页（第 1-4 页）的完整 timing XML ---\n`);
-for (const item of report.slice(0, 4)) {
+console.log(`\n--- 定点检查页（第 1-5 页）的完整 timing XML ---\n`);
+for (const item of report.slice(0, 5)) {
 	console.log(`【第 ${item.page} 页】${item.what}`);
 	console.log(`  bldP      : ${item.bldPs.join('  ') || '(none)'}`);
 	console.log(`  nodeType  : ${item.nodeTypes.join(', ')}`);
@@ -336,8 +326,8 @@ for (const item of report.slice(0, 4)) {
 	console.log(`  XML       : ${item.xml}\n`);
 }
 
-console.log(`--- 效果目录（第 5 页起，共 ${effects.length} 页）---`);
-for (const item of report.slice(4)) {
+console.log(`--- 效果目录（第 6 页起，共 ${effects.length} 页）---`);
+for (const item of report.slice(5)) {
 	console.log(
 		`  p${String(item.page).padStart(3, ' ')}  ${item.what.padEnd(24, ' ')} ` +
 			`nodeType=${item.nodeTypes.join('+').padEnd(22, ' ')} fill=${item.fills.join(',')} ` +
@@ -363,8 +353,9 @@ if (verifyProblems.length > 0) {
 	console.log(`\n--- 自检未通过 ${verifyProblems.length} 条 ---`);
 	for (const p of verifyProblems) console.log(`  ! ${p}`);
 } else {
-	console.log(`\n自检通过：${timings.size} 页的 slideN.xml 标签配平、前缀已声明、spid 命中真实形状、cTn id 无重复。`);
+	console.log(`\n自检通过：${animatedPages.size} 页的 slideN.xml 标签配平、前缀已声明、spid 命中真实形状、cTn id 无重复。`);
 }
 
-console.log(`\n输出：${OUT_FILE}（${patched.length} 字节，共 ${pptx.slides.length} 页，注入 ${timings.size} 段 timing）`);
+const outBytes = fs.statSync(OUT_FILE).size;
+console.log(`\n输出：${OUT_FILE}（${outBytes} 字节，共 ${pptx.slides.length} 页，${animatedPages.size} 页带动画）`);
 console.log(`用 PowerPoint 打开后按 F5 逐页播放；控制台上的 bldP / nodeType / fill 可与 slideN.xml 对照。\n`);
