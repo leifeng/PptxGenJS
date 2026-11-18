@@ -6,6 +6,7 @@ import type { CHART_NAME, SHAPE_NAME } from './core-enums';
 import type {
   AddSlideProps,
   AnimationConfig,
+  AnimationEntry,
   BackgroundProps,
   HexColor,
   IChartMulti,
@@ -29,7 +30,9 @@ import type {
   TextPropsOptions,
 } from './core-interfaces';
 import * as genObj from './gen-objects';
-import { buildAnimationTiming } from './animations/engine';
+import { buildPageAnimationTiming, preparePageEffects } from './animations/engine';
+import type { AnimationHost } from './animations/engine';
+import { escapeTemplateValue } from './animations/registry';
 
 export default class Slide {
   private readonly _setSlideNum: (value: SlideNumberProps) => void;
@@ -50,7 +53,16 @@ export default class Slide {
   public _newAutoPagedSlides: PresSlide[];
 
   private _id: string;
-  private _animationWarnings: string[];
+  /**
+   * 动画收集区（Phase 4 / GEN-03）：`addAnimation` 按调用顺序把配置攒在这里，
+   * 写盘时由 `makeXmlSlide()` 一次性交给引擎渲染成一棵 `<p:timing>`（D-03 / D-09）。
+   */
+  public _animationEntries: AnimationEntry[];
+  /**
+   * 动画警告（Phase 4 / 口径 4）：写盘期的降级提示回填到这里，
+   * 用户用 `getAnimationWarnings()` 取。
+   */
+  public _animationWarnings: string[];
 
   constructor(params: {
     addSlide: (options?: AddSlideProps) => PresSlide;
@@ -76,6 +88,7 @@ export default class Slide {
     this._slideNum = params.slideNumber;
     this._slideObjects = [];
     this._id = undefined;
+    this._animationEntries = [];
     this._animationWarnings = [];
     /** NOTE: Slide Numbers: In order for Slide Numbers to function they need to be in all 3 files: master/layout/slide
      * `defineSlideMaster` and `addNewSlide.slideNumber` will add {slideNumber} to `this.masterSlide` and `this.slideLayouts`
@@ -275,21 +288,69 @@ export default class Slide {
   }
 
   /**
-   * 把一条（或一组）动画配置拼成整段 `<p:timing>` XML（D3-01 / D3-22）。
+   * 给目标对象添加动画效果（Phase 4 / GEN-03，D-01 / D-02）。
    *
-   * 这是 Slide 上第一个**不返回 `this`** 的方法：返回的就是可以直接写进
-   * slide XML 的那一整段字符串（D3-05）。降级 / 警告信息不藏在返回值里 ——
-   * 它们落到本页实例上，由 `getAnimationWarnings()` 取回（D3-21 / D3-22）。
+   * **调用即校验**（D-05）：效果名、type 与家族是否一致、参数键与取值、
+   * duration、delay、trigger、easing、fill —— 任何一条不合法当场抛错，
+   * 错误前缀是 `ERROR: addAnimation() error: <原因>`。
    *
-   * 目标用对象的自定义 ID 定位（精确匹配、大小写敏感），内部解析成数字
-   * `spid`（与写盘同源：对象索引 + 2）。
+   * **不**在调用时解析 elId → 数字 spid：调用时目标对象可能还没被加进来
+   * （D-05），真正的解析推迟到写盘（D-06）。
    *
+   * 同页多次调用按调用顺序累积进 `_animationEntries`，写盘时合并成**一棵**
+   * `<p:timing>`（D-03 / SC1）。
+   *
+   * @param {string} elId - 目标对象的自定义 ID
+   * @param {AnimationConfig|AnimationConfig[]} config - 一条或一组动画配置
+   * @return {Slide} this Slide
+   */
+  public addAnimation(elId: string, config: AnimationConfig | AnimationConfig[]): this {
+    assertAnimationTargetId(elId, 'addAnimation');
+    // 校验用「未拆分」的条目：引擎对配置数组的错误文案（第 N 项不是对象）要原样保留。
+    // 宿主是**占位**的 —— 真正的 elId → spid 解析推迟到写盘（D-05）。
+    const pending: AnimationEntry = { elId, config: config as AnimationConfig };
+    const prospective = this._animationEntries.concat([pending]);
+    this.validateAnimationEntries(prospective, 'addAnimation', true, {
+      _slideObjects: stubSlideObjects(prospective),
+    });
+    // 落进收集区时按 D-02 拆开：配置里写了自己的 elId 就用它，否则跟组里的 elId。
+    for (const item of splitAnimationEntries(elId, config)) {
+      this._animationEntries.push(item);
+    }
+    return this;
+  }
+
+  /**
+   * 把一条（或一组）动画配置加入收集区，并返回**当前整页**的 `<p:timing>` XML。
+   *
+   * 旧语义是「渲染这一条 elId 的 timing 字符串」，新语义是「加入收集区 +
+   * 返回当前收集区渲染出的整页 timing」（D-04）：单元素单次调用时两者逐字节
+   * 相同（收集区里只有这一条 ⇒ 整页 = 这一条）。
+   *
+   * 同 elId 重复调用时**覆盖**旧条目，不同 elId **追加** —— 旧调用方重复调用
+   * 不会攒出重复效果。
+   *
+   * @deprecated v4.0 - 用 `addAnimation()`：写盘时由库自动注入 `<p:timing>`。
    * @param {string} elId - 目标对象的自定义 ID
    * @param {AnimationConfig|AnimationConfig[]} config - 动画配置
    * @return {string} 整段 `<p:timing>` XML
    */
   public genXmlAnimation(elId: string, config: AnimationConfig | AnimationConfig[]): string {
-    const result = buildAnimationTiming(this, elId, config);
+    // 收集区里同 elId 覆盖、不同 elId 追加（口径决定）。
+    const entries = splitAnimationEntries(elId, config);
+    const prospective = replaceAnimationEntries(this._animationEntries, elId, entries);
+    // 先校验、后产出（GEN-01）：校验用「未拆分」的条目（保留引擎对配置数组的原文错误），
+    // 目标 ID → spid 仍按真实页面解析 —— 这是旧入口的既有行为。
+    const pending: AnimationEntry = { elId, config: config as AnimationConfig };
+    this.validateAnimationEntries(
+      replaceAnimationEntries(this._animationEntries, elId, [pending]),
+      'genXmlAnimation',
+      false,
+      this
+    );
+    const result = buildPageAnimationTiming(this, prospective, 'genXmlAnimation');
+    // 渲染成功才落到收集区。
+    this._animationEntries = prospective;
     for (const warning of result.warnings) {
       this._animationWarnings.push(warning);
     }
@@ -304,4 +365,135 @@ export default class Slide {
   public getAnimationWarnings(): string[] {
     return this._animationWarnings.slice();
   }
+
+  /**
+   * 调用即校验：用引擎跑一遍这批条目（**不产出任何 XML**）。
+   *
+   * 效果名、参数键与取值、duration、delay、trigger、easing 的原因文案与错误
+   * 前缀都由引擎给，入口不另写一套。
+   *
+   * @param {AnimationEntry[]} entries 要校验的条目（配置数组保持原样，好让引擎给出原文错误）
+   * @param {string} api 错误前缀用的 API 名
+   * @param {boolean} checkFill 是否额外校验 `fill`（引擎不管它，写错会被静默忽略）
+   * @param {AnimationHost} host 宿主：真实页面（解析 spid）或占位宿主（不解析）
+   */
+  private validateAnimationEntries(
+    entries: AnimationEntry[],
+    api: string,
+    checkFill: boolean,
+    host: AnimationHost
+  ): void {
+    preparePageEffects(host, entries, api);
+    if (!checkFill) return;
+    for (const entry of entries) {
+      const configs = Array.isArray(entry.config) ? entry.config : [entry.config];
+      for (const config of configs) {
+        assertAnimationFill(config, api);
+      }
+    }
+  }
+}
+
+/**
+ * 校验目标 ID 的形状（**不**解析 spid —— 那是写盘期的事，D-05）。
+ *
+ * 文案与引擎 `resolveTargetSpid` 的两条一致。
+ *
+ * @param {string} elId 目标对象的自定义 ID
+ * @param {string} api 调用方的 API 名（错误前缀）
+ */
+function assertAnimationTargetId(elId: string, api: string): void {
+  if (typeof elId !== 'string') {
+    throw new Error(`ERROR: ${api}() error: 目标 ID 必须是字符串，收到 ${typeof elId}。`);
+  }
+  if (elId.length === 0) {
+    throw new Error(`ERROR: ${api}() error: 目标 ID 不能为空字符串。`);
+  }
+}
+
+/**
+ * 校验 `fill` 的取值（引擎不校验它，写错时会被静默忽略 —— 宁可报错）。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @param {string} api 调用方的 API 名（错误前缀）
+ */
+function assertAnimationFill(config: AnimationConfig, api: string): void {
+  const fill = config.fill as string | undefined;
+  if (fill === undefined || fill === null) return;
+  if (fill !== 'hold' && fill !== 'remove') {
+    throw new Error(`ERROR: ${api}() error: fill 只接受 hold、remove，收到 ${escapeTemplateValue(String(fill))}。`);
+  }
+}
+
+/**
+ * 按 D-02 把配置数组拆成收集区条目。
+ *
+ * 每条配置可以带自己的 `elId`（写了就用它），否则整组共享调用参数里的 `elId`
+ * —— 这样上游 JSON 的 `animations[]` 可以原样传进来。
+ *
+ * @param {string} elId 调用参数里的目标 ID
+ * @param {AnimationConfig|AnimationConfig[]} config 动画配置
+ * @returns {AnimationEntry[]} 收集区条目
+ */
+function splitAnimationEntries(elId: string, config: AnimationConfig | AnimationConfig[]): AnimationEntry[] {
+  const list = Array.isArray(config) ? config : [config];
+  const entries: AnimationEntry[] = [];
+  for (const item of list) {
+    const own = item && typeof item === 'object' ? (item as Record<string, unknown>).elId : undefined;
+    const target = typeof own === 'string' && own.length > 0 ? own : elId;
+    entries.push({ elId: target, config: item as AnimationConfig });
+  }
+  return entries;
+}
+
+/**
+ * 收集区里「同 elId 覆盖、不同 elId 追加」。
+ *
+ * 覆盖时**保持原位置**：同一个目标 ID 反复调用不会把效果挪到页面末尾，
+ * 也不会攒出重复效果。
+ *
+ * @param {AnimationEntry[]} entries 当前收集区
+ * @param {string} elId 被覆盖的目标 ID
+ * @param {AnimationEntry[]} replacement 新的条目
+ * @returns {AnimationEntry[]} 替换后的收集区
+ */
+function replaceAnimationEntries(
+  entries: AnimationEntry[],
+  elId: string,
+  replacement: AnimationEntry[]
+): AnimationEntry[] {
+  const next: AnimationEntry[] = [];
+  let replaced = false;
+  for (const item of entries) {
+    if (item.elId === elId) {
+      if (!replaced) {
+        for (const entry of replacement) next.push(entry);
+        replaced = true;
+      }
+      continue;
+    }
+    next.push(item);
+  }
+  if (!replaced) {
+    for (const entry of replacement) next.push(entry);
+  }
+  return next;
+}
+
+/**
+ * 造一批占位对象：每个目标 ID 一个，让引擎在调用期能解析出 spid。
+ *
+ * 真正的 spid 在写盘时按真实页面对象解析（D-05 / D-06）。
+ *
+ * @param {AnimationEntry[]} entries 条目
+ * @returns {ISlideObject[]} 占位对象
+ */
+function stubSlideObjects(entries: AnimationEntry[]): ISlideObject[] {
+  const ids: string[] = [];
+  for (const entry of entries) {
+    if (typeof entry.elId === 'string' && entry.elId.length > 0 && ids.indexOf(entry.elId) === -1) {
+      ids.push(entry.elId);
+    }
+  }
+  return ids.map((id) => ({ _type: 'text', options: { id } } as unknown as ISlideObject));
 }

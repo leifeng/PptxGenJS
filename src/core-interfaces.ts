@@ -1974,6 +1974,11 @@ export interface PresSlide extends SlideBaseProps {
    * 可选字段：`masterSlide` 等不带动画的构造点没有这个字段（口径 6）。
    */
   _animationEntries?: AnimationEntry[];
+  /**
+   * 动画警告（Phase 4 / 口径 4）：写盘期的降级提示回填到这里，
+   * 用户用 `getAnimationWarnings()` 取。
+   */
+  _animationWarnings?: string[];
 
   addChart: (
     type: CHART_NAME | IChartMulti[],
