@@ -43,6 +43,7 @@ import {
   parseMixedText,
   valToPts,
 } from './gen-utils';
+import { buildPageAnimationTiming } from './animations/engine';
 
 const ImageSizingXml = {
   cover: function (
@@ -1930,18 +1931,50 @@ export function makeXmlPresentationRels(slides: PresSlide[]): string {
 // XML-GEN: Functions that run 1-N times (once for each Slide)
 
 /**
+ * 渲染本页的 `<p:timing>`（Phase 4 / GEN-03，D-07）。
+ *
+ * 本页**没有任何动画配置时返回空串** —— 一个字节都不拼（SC5 / D-08）：
+ * 黄金样本（改动前的 `makeXmlSlide()` 输出）必须逐字节不变。
+ *
+ * 有配置时把收集区里的条目**一次性**交给引擎，渲染成**一棵** `<p:timing>`
+ * （D-03 / SC1）；写盘期的降级提示回填进本页的警告列表（口径 4）。
+ *
+ * @param {PresSlide} slide - the slide object
+ * @return {string} `<p:timing>` XML（没有配置时是空串）
+ */
+function buildSlideTimingXml(slide: PresSlide): string {
+  const entries = slide._animationEntries;
+  if (!entries || entries.length === 0) return '';
+
+  const result = buildPageAnimationTiming(
+    { _slideObjects: slide._slideObjects || [] },
+    entries,
+    'addAnimation'
+  );
+  if (slide._animationWarnings) {
+    for (const warning of result.warnings) {
+      slide._animationWarnings.push(warning);
+    }
+  }
+  return result.xml;
+}
+
+/**
  * Generates XML for the slide file (`ppt/slides/slide1.xml`)
  * @param {PresSlide} slide - the slide object to transform into XML
  * @return {string} XML
  */
 export function makeXmlSlide(slide: PresSlide): string {
+  // `<p:timing>` 排在 `<p:clrMapOvr>` 之后（ECMA-376 的 CT_Slide 子元素顺序：
+  // cSld → clrMapOvr → transition → timing → extLst）；没有动画时是空串。
+  const timingXml = buildSlideTimingXml(slide);
   return (
     `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${CRLF}` +
     `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ` +
     `xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"` +
     `${slide?.hidden ? ' show="0"' : ''}>${slideObjectToXml(
       slide,
-    )}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>`
+    )}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${timingXml}</p:sld>`
   );
 }
 

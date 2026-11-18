@@ -85,6 +85,22 @@ try {
   console.log(`NOTE  src/slide.ts 加载失败：${error && error.message}`);
 }
 
+/** `src/pptxgen.ts` 与 `src/gen-xml.ts` 装载失败时留 null，测试里据此软失败。 */
+let pptxModule = null;
+let genXmlModule = null;
+try {
+  pptxModule = loadTsModule('src/pptxgen.ts');
+  genXmlModule = loadTsModule('src/gen-xml.ts');
+} catch (error) {
+  console.log(`NOTE  写盘期模块装载失败：${error && error.message}`);
+}
+
+/** PptxGenJS 主类（写盘用）。 */
+const PptxGenJS = pptxModule && pptxModule.default;
+
+/** 解包 .pptx 用（devDependency，仓库里已有）。 */
+const JSZip = require('jszip');
+
 /**
  * 造一个真的 `Slide` 实例（走类本身，而不是假对象）。
  *
@@ -365,7 +381,270 @@ if (SlideClass) {
   );
 }
 
-console.log(
-  failures === 0 ? '\nALL ANIMATION API TESTS PASS' : `\n${failures} ANIMATION API TEST(S) FAILED (${checks} checks)`
-);
-process.exit(failures === 0 ? 0 : 1);
+// ── 组 8：SC5 黄金样本 —— 没有动画配置时一个字节都不拼 ──────────────────────
+//
+// 黄金样本是**改动 `src/gen-xml.ts` 之前**抓下来的 `makeXmlSlide()` 输出：
+// 同一份源码、同样的构造顺序（页名带页号，顺序必须一模一样）。
+// 断言是**逐字节**比较 —— 任何一个字节变了都红（口径 5 / D-08）。
+
+/** 改动前抓下来的 `makeXmlSlide()` 输出（逐字节黄金样本）。 */
+const GOLDEN_SAMPLES = {
+  "empty": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><p:cSld name=\"Slide 1\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+  "shapesText": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><p:cSld name=\"Slide 2\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" title=\"box-a\" name=\"Shape 0\"></p:cNvPr><p:cNvSpPr/><p:nvPr></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"1828800\" cy=\"914400\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val=\"FF0000\"/></a:solidFill><a:ln></a:ln></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id=\"3\" title=\"text-a\" name=\"Text 1\"></p:cNvPr><p:cNvSpPr/><p:nvPr></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"914400\" y=\"2743200\"/><a:ext cx=\"2743200\" cy=\"457200\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst></a:avLst></a:prstGeom><a:noFill/><a:ln></a:ln></p:spPr><p:txBody><a:bodyPr wrap=\"square\" rtlCol=\"0\" anchor=\"ctr\"></a:bodyPr><a:lstStyle/><a:p><a:pPr indent=\"0\" marL=\"0\"><a:buNone/></a:pPr><a:r><a:rPr lang=\"zh-CN\" altLang=\"en-US\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:rPr><a:t>hello</a:t></a:r><a:endParaRPr lang=\"zh-CN\" altLang=\"en-US\" dirty=\"0\"/></a:p></p:txBody></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+  "image": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><p:cSld name=\"Slide 3\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:pic>  <p:nvPicPr><p:cNvPr id=\"2\" name=\"Image 0\" descr=\"sample.png\">    </p:cNvPr>    <p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr>    <p:nvPr></p:nvPr>  </p:nvPicPr><p:blipFill><a:blip r:embed=\"rId1\"></a:blip>  <a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr> <a:xfrm>  <a:off x=\"914400\" y=\"914400\"/>  <a:ext cx=\"1828800\" cy=\"1828800\"/> </a:xfrm> <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+  "chart": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><p:cSld name=\"Slide 4\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:graphicFrame> <p:nvGraphicFramePr>   <p:cNvPr id=\"2\" name=\"Chart 0\" descr=\"\"/>   <p:cNvGraphicFramePr/>   <p:nvPr></p:nvPr> </p:nvGraphicFramePr> <p:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"3657600\" cy=\"2743200\"/></p:xfrm> <a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">  <a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">   <c:chart r:id=\"rId1\" xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"/>  </a:graphicData> </a:graphic></p:graphicFrame></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+  "table": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><p:cSld name=\"Slide 5\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"6\" name=\"Table 0\"/><p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr>  <p:nvPr><p:extLst><p:ext uri=\"{D42A27DB-BD31-4B8C-83A1-F6EECF244321}\"><p14:modId xmlns:p14=\"http://schemas.microsoft.com/office/powerpoint/2010/main\" val=\"1579011935\"/></p:ext></p:extLst></p:nvPr></p:nvGraphicFramePr><p:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"3657600\" cy=\"914400\"/></p:xfrm><a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"1828800\"/><a:gridCol w=\"1828800\"/></a:tblGrid><a:tr h=\"457200\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr indent=\"0\" marL=\"0\"><a:buNone/></a:pPr><a:r><a:rPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:rPr><a:t>h1</a:t></a:r><a:endParaRPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"/></a:p></a:txBody><a:tcPr marL=\"91440\" marR=\"91440\" marT=\"45720\" marB=\"45720\"><a:lnL w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnL><a:lnR w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnR><a:lnT w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnT><a:lnB w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnB>  </a:tcPr> </a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr indent=\"0\" marL=\"0\"><a:buNone/></a:pPr><a:r><a:rPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:rPr><a:t>h2</a:t></a:r><a:endParaRPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"/></a:p></a:txBody><a:tcPr marL=\"91440\" marR=\"91440\" marT=\"45720\" marB=\"45720\"><a:lnL w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnL><a:lnR w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnR><a:lnT w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnT><a:lnB w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnB>  </a:tcPr> </a:tc></a:tr><a:tr h=\"457200\"><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr indent=\"0\" marL=\"0\"><a:buNone/></a:pPr><a:r><a:rPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:rPr><a:t>v1</a:t></a:r><a:endParaRPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"/></a:p></a:txBody><a:tcPr marL=\"91440\" marR=\"91440\" marT=\"45720\" marB=\"45720\"><a:lnL w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnL><a:lnR w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnR><a:lnT w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnT><a:lnB w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnB>  </a:tcPr> </a:tc><a:tc><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr indent=\"0\" marL=\"0\"><a:buNone/></a:pPr><a:r><a:rPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"><a:solidFill><a:srgbClr val=\"000000\"/></a:solidFill></a:rPr><a:t>v2</a:t></a:r><a:endParaRPr lang=\"zh-CN\" altLang=\"en-US\" sz=\"1200\" dirty=\"0\"/></a:p></a:txBody><a:tcPr marL=\"91440\" marR=\"91440\" marT=\"45720\" marB=\"45720\"><a:lnL w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnL><a:lnR w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnR><a:lnT w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnT><a:lnB w=\"0\" cap=\"flat\" cmpd=\"sng\" algn=\"ctr\"><a:noFill/></a:lnB>  </a:tcPr> </a:tc></a:tr>      </a:tbl>    </a:graphicData>  </a:graphic></p:graphicFrame></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>",
+  "legacyAnimation": "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"><p:cSld name=\"Slide 6\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/><a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id=\"2\" title=\"card-a\" name=\"Shape 0\"></p:cNvPr><p:cNvSpPr/><p:nvPr></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x=\"914400\" y=\"914400\"/><a:ext cx=\"1828800\" cy=\"914400\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst></a:avLst></a:prstGeom><a:noFill/><a:ln></a:ln></p:spPr></p:sp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>"
+};
+
+/**
+ * 造出与抓黄金样本时**完全一样**的几页。
+ *
+ * @returns {Object} 页名 → slide 实例
+ */
+function buildGoldenSlides() {
+  const pptx = new PptxGenJS();
+  const slides = {};
+
+  slides.empty = pptx.addSlide();
+
+  {
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'box-a', x: 1, y: 1, w: 2, h: 1, fill: { color: 'FF0000' } });
+    slide.addText('hello', { id: 'text-a', x: 1, y: 3, w: 3, h: 0.5 });
+    slides.shapesText = slide;
+  }
+
+  {
+    const slide = pptx.addSlide();
+    slide.addImage({ path: 'sample.png', x: 1, y: 1, w: 2, h: 2 });
+    slides.image = slide;
+  }
+
+  {
+    const slide = pptx.addSlide();
+    slide.addChart('bar', [{ name: 'S1', labels: ['a', 'b'], values: [1, 2] }], {
+      x: 1,
+      y: 1,
+      w: 4,
+      h: 3,
+    });
+    slides.chart = slide;
+  }
+
+  {
+    const slide = pptx.addSlide();
+    slide.addTable(
+      [
+        ['h1', 'h2'],
+        ['v1', 'v2'],
+      ],
+      { x: 1, y: 1, w: 4, h: 1 }
+    );
+    slides.table = slide;
+  }
+
+  {
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    slide.genXmlAnimation('card-a', { effect: 'fadeIn', duration: 500 });
+    slides.legacyAnimation = slide;
+  }
+
+  return slides;
+}
+
+if (genXmlModule && PptxGenJS) {
+  const goldenSlides = buildGoldenSlides();
+  for (const name of ['empty', 'shapesText', 'image', 'chart', 'table']) {
+    const actual = genXmlModule.makeXmlSlide(goldenSlides[name]);
+    checkTrue(
+      `SC5：${name} 页与改动前的黄金样本逐字节相同`,
+      actual === GOLDEN_SAMPLES[name],
+      `实际 ${actual.length} 字符 / 黄金 ${GOLDEN_SAMPLES[name].length} 字符`
+    );
+  }
+
+  // 旧入口（genXmlAnimation）的页面：现在会多出一整段 <p:timing>，其余字节不变。
+  const legacyActual = genXmlModule.makeXmlSlide(goldenSlides.legacyAnimation);
+  const legacyGolden = GOLDEN_SAMPLES.legacyAnimation;
+  const head = legacyGolden.slice(0, legacyGolden.length - '</p:sld>'.length);
+  const tail = legacyActual.slice(head.length);
+  checkTrue(
+    'SC5：旧入口页面除了 <p:timing> 之外逐字节不变',
+    legacyActual.slice(0, head.length) === head
+  );
+  checkTrue(
+    'SC5：旧入口页面多出来的正是 <p:timing>',
+    tail.indexOf('<p:timing>') === 0 && tail.slice(-'</p:sld>'.length) === '</p:sld>',
+    `尾巴 ${brief(tail.slice(0, 48))}`
+  );
+} else {
+  checkTrue('SC5：写盘期模块装载成功', false, 'src/pptxgen.ts 或 src/gen-xml.ts 没装上');
+}
+
+// ── 组 9 / 组 10：写盘期断言（要真的写一次 .pptx） ─────────────────────────
+
+/**
+ * 写出 pptx 并取回某一页的 slide XML。
+ *
+ * @param {Object} pptx PptxGenJS 实例
+ * @param {number} [slideNo] 页号（1 起）
+ * @returns {Promise<string>} slide XML
+ */
+async function writeSlideXml(pptx, slideNo = 1) {
+  const buf = await pptx.write({ outputType: 'nodebuffer' });
+  const zip = await JSZip.loadAsync(buf);
+  return zip.file(`ppt/slides/slide${slideNo}.xml`).async('string');
+}
+
+/**
+ * 取一段 XML 里所有 `<p:cTn id="N">` 的 N。
+ *
+ * @param {string} xml XML
+ * @returns {Array<string>} id 列表
+ */
+function ctnIdsOf(xml) {
+  const ids = [];
+  const pattern = /<p:cTn id="(\d+)"/g;
+  let match = pattern.exec(xml);
+  while (match) {
+    ids.push(match[1]);
+    match = pattern.exec(xml);
+  }
+  return ids;
+}
+
+/**
+ * 取一段 XML 里所有 `<p:spTgt spid="N"/>` 的 N。
+ *
+ * @param {string} xml XML
+ * @returns {Array<string>} spid 列表
+ */
+function spTgtIdsOf(xml) {
+  const ids = [];
+  const pattern = /<p:spTgt spid="(\d+)"\/>/g;
+  let match = pattern.exec(xml);
+  while (match) {
+    ids.push(match[1]);
+    match = pattern.exec(xml);
+  }
+  return ids;
+}
+
+/**
+ * 写盘期的断言：SC1（合并成一棵 timing）、D-06（写盘期报错）、口径 4（警告回填）。
+ *
+ * @returns {Promise<void>} 结束
+ */
+async function writeTimeChecks() {
+  if (!PptxGenJS) {
+    checkTrue('写盘期模块装载成功', false, 'src/pptxgen.ts 没装上');
+    return;
+  }
+
+  // ── SC1：同页多次 addAnimation 合并成**一棵** <p:timing> ──────────────
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    slide.addShape('rect', { id: 'card-b', x: 1, y: 3, w: 2, h: 1 });
+    slide.addAnimation('card-a', { effect: 'fadeIn', duration: 500 });
+    slide.addAnimation('card-b', { effect: 'fxWipeIn', duration: 600, trigger: 'meantime' });
+
+    const xml = await writeSlideXml(pptx, 1);
+    checkTrue('SC1：整页只有一棵 <p:timing>', (xml.match(/<p:timing>/g) || []).length === 1);
+    checkTrue(
+      'SC1：两个效果都在同一棵 timing 里',
+      (xml.match(/<p:bldP /g) || []).length === 2,
+      `bldP 段数 ${(xml.match(/<p:bldP /g) || []).length}`
+    );
+    checkTrue(
+      'SC1：<p:timing> 排在 <p:clrMapOvr> 之后（CT_Slide 的子元素顺序）',
+      xml.indexOf('<p:timing>') > xml.indexOf('<p:clrMapOvr>') &&
+        xml.indexOf('<p:timing>') < xml.indexOf('</p:sld>')
+    );
+    const spids = spTgtIdsOf(xml);
+    const cNvPrIds = [];
+    const cNvPrPattern = /<p:cNvPr id="(\d+)"/g;
+    let cNvPrMatch = cNvPrPattern.exec(xml);
+    while (cNvPrMatch) {
+      cNvPrIds.push(cNvPrMatch[1]);
+      cNvPrMatch = cNvPrPattern.exec(xml);
+    }
+    checkTrue(
+      'SC1：每个 spid 都能在页面上找到对应的对象',
+      spids.length >= 2 &&
+        spids.every((id) => cNvPrIds.indexOf(id) !== -1) &&
+        new Set(spids).size === 2,
+      `spid ${spids.join(',')} / 页面对象 ${cNvPrIds.join(',')}`
+    );
+    const ctnIds = ctnIdsOf(xml);
+    checkTrue('SC1：cTn id 不重复', new Set(ctnIds).size === ctnIds.length, ctnIds.join(','));
+    checkTrue(
+      'SC1：timing 段落标签自闭合（<p:timing> 与 </p:timing> 各一个）',
+      (xml.match(/<p:timing>/g) || []).length === (xml.match(/<\/p:timing>/g) || []).length
+    );
+  }
+
+  // ── SC5：没有动画的页写出来也不含 <p:timing> ──────────────────────────
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'box-a', x: 1, y: 1, w: 2, h: 1 });
+    const xml = await writeSlideXml(pptx, 1);
+    checkTrue('SC5：没调 addAnimation 的页写出来不含 <p:timing>', xml.indexOf('<p:timing>') === -1);
+  }
+
+  // ── D-06：写盘时 elId 找不到 → 抛错（不静默丢动画） ────────────────────
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('not-here', { effect: 'fadeIn', duration: 500 });
+    let writeError = null;
+    try {
+      await pptx.write({ outputType: 'nodebuffer' });
+    } catch (error) {
+      writeError = error;
+    }
+    checkTrue('D-06：写盘时目标 ID 找不到会抛错', writeError !== null);
+    checkTrue(
+      'D-06：错误前缀是 addAnimation()，原因文案与 Phase 3 一致',
+      messageOf(writeError).indexOf(
+        'ERROR: addAnimation() error: 页面上找不到自定义 ID "not-here" 对应的对象。'
+      ) === 0,
+      messageOf(writeError)
+    );
+  }
+
+  // ── 口径 4：写盘期的警告回填进 slide.getAnimationWarnings() ───────────
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('card-a', { effect: 'flipInX', duration: 1000 });
+    await pptx.write({ outputType: 'nodebuffer' });
+    checkTrue(
+      '写盘期的降级警告回填进 getAnimationWarnings()',
+      slide.getAnimationWarnings().length > 0,
+      brief(slide.getAnimationWarnings())
+    );
+  }
+}
+
+writeTimeChecks()
+  .then(() => {
+    console.log(
+      failures === 0
+        ? '\nALL ANIMATION API TESTS PASS'
+        : `\n${failures} ANIMATION API TEST(S) FAILED (${checks} checks)`
+    );
+    process.exit(failures === 0 ? 0 : 1);
+  })
+  .catch((error) => {
+    failures++;
+    console.log(`FAIL  写盘期断言崩了：${error && error.stack}`);
+    console.log(`\n${failures} ANIMATION API TEST(S) FAILED (${checks} checks)`);
+    process.exit(1);
+  });
