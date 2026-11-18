@@ -256,11 +256,38 @@ const unknownExt = build({
   },
 });
 check('SC4：未识别 extensions 不改变一个字节的渲染结果', unknownExt.xml === plainXml.xml, true);
-check('SC4：未识别 extensions 不产生任何 warning', unknownExt.warnings.length, 0);
+check('SC4：未识别 extensions 不产生任何 warning', JSON.stringify(unknownExt.warnings), JSON.stringify(plainXml.warnings));
 checkTrue(
   'SC4：未识别 extensions 也不会偷偷写属性',
   plainXml.xml.indexOf('accel="') === -1 && plainXml.xml.indexOf('repeatCount') === -1 && plainXml.xml.indexOf('autoRev=') === -1
 );
+
+// 认识的那四个键，写进 extensions 与写在顶层必须等价（顶层优先）。
+const extKnown = build({
+  presetKey: 'entr:22:4',
+  duration: 500,
+  extensions: { repeatCount: 2, autoReverse: true, accelerate: true, decelerate: 0.25 },
+});
+const topKnown = build({ presetKey: 'entr:22:4', duration: 500, repeatCount: 2, autoReverse: true, accelerate: true, decelerate: 0.25 });
+check('已知键：写在 extensions 与写在顶层逐字符相同', extKnown.xml === topKnown.xml, true);
+checkTrue('已知键：extensions 里的四个键确实生效了', extKnown.xml.indexOf('repeatCount="2000"') !== -1 && extKnown.xml.indexOf('decel="25000"') !== -1 && extKnown.xml.indexOf('autoRev="1"') !== -1);
+checkTrue(
+  '已知键：顶层优先（顶层 repeatCount=3 压过 extensions.repeatCount=2）',
+  build({ presetKey: 'entr:22:4', duration: 500, repeatCount: 3, extensions: { repeatCount: 2 } }).xml.indexOf('repeatCount="3000"') !== -1
+);
+
+// `extensions` 本身不是普通对象 ⇒ 当作没给。
+for (const bad of [null, 'x', [], 42]) {
+  const builtExt = build({ presetKey: 'entr:22:4', duration: 500, extensions: bad });
+  check(`extensions=${JSON.stringify(bad)} 视同未给`, builtExt.xml === plainXml.xml, true);
+}
+
+// 04-03 的写法 A 不回归：`extensions.effectOptions.direction` 仍会被读。
+const dirViaExt = build({ effect: 'fadeIn', duration: 500, extensions: { effectOptions: { direction: 'right' } } });
+const dirViaTop = build({ effect: 'fadeIn', duration: 500, direction: 'right' });
+const dirNone = build({ effect: 'fadeIn', duration: 500 });
+check('effectOptions.direction 兜底：与顶层 direction 逐字符相同', dirViaExt.xml === dirViaTop.xml, true);
+checkTrue('effectOptions.direction 兜底：确实改变了模板（不是被忽略）', dirViaExt.xml !== dirNone.xml);
 
 console.log(`\n${failures === 0 ? 'ALL ANIMATION EXTENDED TESTS PASS' : `${failures} FAILED`}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
