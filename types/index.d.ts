@@ -3016,8 +3016,8 @@ declare namespace PptxGenJS {
     fill?: 'hold' | 'remove';
     /** Template parameters — keys and values are both strings. */
     params?: Record<string, string>;
-    /** 方向（写法 A：顶层优先于 `extensions.effectOptions.direction`）。取值域由注册表的 assertDirection 校验。 */
-    direction?: string;
+    /** 方向（写法 A：顶层优先于 `extensions.effectOptions.direction`）。取值域见 `AnimationDirection`，由注册表的 assertDirection 校验。 */
+    direction?: AnimationDirection;
     /** 播放总次数（含首次；落成 `repeatCount`）。≥1 的整数。 */
     repeatCount?: number;
     /** 是否自动反向播放（落成 `autoRev`）。 */
