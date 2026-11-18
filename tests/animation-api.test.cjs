@@ -368,6 +368,63 @@ if (SlideClass) {
   check('抛错时收集区保持原样', gSlide._animationEntries.length, 2);
 }
 
+// ── 组 6b：REVIEW WR-01 / WR-02 回归 ─────────────────────────────────────
+
+if (SlideClass) {
+  // WR-01：genXmlAnimation 每次都渲染**整页**，警告是整页集合；不加去重
+  // 则第 n 次调用会把前 n-1 次的警告再推一遍 —— O(calls²) 增长。
+  const wSlide = realSlide([
+    makeObject('text', 'card-a'),
+    makeObject('text', 'card-b'),
+    makeObject('text', 'card-c'),
+  ]);
+  const stretch = { effect: 'fxStretch', duration: 500, params: { '--ppt-scale': '2' } };
+  wSlide.genXmlAnimation('card-a', stretch);
+  const afterOne = wSlide.getAnimationWarnings().length;
+  wSlide.genXmlAnimation('card-b', stretch);
+  wSlide.genXmlAnimation('card-c', stretch);
+  const afterThree = wSlide.getAnimationWarnings().length;
+  const uniqueWarnings = new Set(wSlide.getAnimationWarnings()).size;
+  checkTrue(
+    'WR-01：重复调用后警告数不再按调用次数平方增长',
+    afterThree === afterOne,
+    `1 次调用后 ${afterOne} 条，3 次调用后 ${afterThree} 条`
+  );
+  check(
+    'WR-01：警告列表里只有去重后的条目',
+    wSlide.getAnimationWarnings().length,
+    uniqueWarnings
+  );
+
+  // WR-02：配置数组里每条都可以带自己的 elId（D-02）。覆盖必须按
+  // **替换集**去匹配，否则只认外层 elId，被覆盖目标的旧条目会活下来，
+  // 每次重复调用都追加一份。
+  const rSlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
+  const argList = [
+    { effect: 'fadeIn', duration: 500 },
+    { effect: 'fadeIn', duration: 500, elId: 'card-b' },
+  ];
+  rSlide.genXmlAnimation('card-a', argList);
+  rSlide.genXmlAnimation('card-a', argList);
+  rSlide.genXmlAnimation('card-a', argList);
+  check(
+    'WR-02：配置自带 elId 时重复调用不追加重复条目',
+    rSlide._animationEntries.length,
+    2
+  );
+  check(
+    'WR-02：替换后目标集合正确',
+    rSlide._animationEntries.map((e) => e.elId),
+    ['card-a', 'card-b']
+  );
+  const rXml = rSlide.genXmlAnimation('card-a', argList);
+  check(
+    'WR-02：写盘 timing 里每个目标只有一条 bldP（效果没被重复堆叠）',
+    (rXml.match(/<p:bldP /g) || []).length,
+    2
+  );
+}
+
 // ── 组 7：@deprecated 标记 ────────────────────────────────────────────────
 
 {

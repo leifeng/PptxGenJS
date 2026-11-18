@@ -351,8 +351,13 @@ export default class Slide {
     const result = buildPageAnimationTiming(this, prospective, 'genXmlAnimation');
     // 渲染成功才落到收集区。
     this._animationEntries = prospective;
+    // 整页渲染 ⇒ result.warnings 是**整页**的警告集合，不是本次调用的；
+    // 不去重的话第 n 次调用会把前 n-1 次的警告再推一遍（O(calls²)）。
+    // 与写盘期的回填（src/gen-xml.ts）用同一条 indexOf 守卫。
     for (const warning of result.warnings) {
-      this._animationWarnings.push(warning);
+      if (this._animationWarnings.indexOf(warning) === -1) {
+        this._animationWarnings.push(warning);
+      }
     }
     return result.xml;
   }
@@ -452,8 +457,12 @@ function splitAnimationEntries(elId: string, config: AnimationConfig | Animation
  * 覆盖时**保持原位置**：同一个目标 ID 反复调用不会把效果挪到页面末尾，
  * 也不会攒出重复效果。
  *
+ * ⚠ 覆盖的键是**替换集**（外层 elId + 每条配置自带的 elId），不是只看外层
+ * elId —— D-02 允许配置数组里每条带自己的 `elId`，只认外层的话被覆盖目标的
+ * 旧条目会活下来，每次重复调用都追加一份（REVIEW WR-02）。
+ *
  * @param {AnimationEntry[]} entries 当前收集区
- * @param {string} elId 被覆盖的目标 ID
+ * @param {string} elId 被覆盖的目标 ID（外层）
  * @param {AnimationEntry[]} replacement 新的条目
  * @returns {AnimationEntry[]} 替换后的收集区
  */
@@ -462,10 +471,12 @@ function replaceAnimationEntries(
   elId: string,
   replacement: AnimationEntry[]
 ): AnimationEntry[] {
+  const targets = new Set<string>([elId]);
+  for (const entry of replacement) targets.add(entry.elId);
   const next: AnimationEntry[] = [];
   let replaced = false;
   for (const item of entries) {
-    if (item.elId === elId) {
+    if (targets.has(item.elId)) {
       if (!replaced) {
         for (const entry of replacement) next.push(entry);
         replaced = true;
