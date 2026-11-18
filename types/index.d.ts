@@ -2674,6 +2674,7 @@ declare namespace PptxGenJS {
     rowH?: number | number[]; // table
   }
   export interface PresSlide {
+    addAnimation: Function;
     addChart: Function;
     addImage: Function;
     addMedia: Function;
@@ -2774,6 +2775,23 @@ declare namespace PptxGenJS {
      */
     newAutoPagedSlides: PresSlide[];
     /**
+     * Add an animation effect to an element of this Slide (Phase 4 / GEN-03).
+     *
+     * The configuration is validated **immediately** (effect name, `type` vs.
+     * effect family, parameter keys and values, `duration`, `delay`,
+     * `trigger`, `easing`, `fill`). The target's custom `id` is resolved to
+     * the numeric `spid` only when the deck is written out, because the
+     * element may not exist yet at call time.
+     *
+     * Every animation declared on a slide is collected in call order and
+     * written out as a single `<p:timing>` tree.
+     *
+     * @param {string} elId - custom ID of the target element
+     * @param {AnimationConfig|AnimationConfig[]} config - animation configuration
+     * @return {Slide} this Slide
+     */
+    addAnimation(elId: string, config: AnimationConfig | AnimationConfig[]): Slide;
+    /**
      * Add chart to Slide
      * @param {CHART_NAME|IChartMulti[]} type - chart type
      * @param {object[]} data - data object
@@ -2860,11 +2878,11 @@ declare namespace PptxGenJS {
    * Animation library (Phase 2) — public type mirror.
    *
    * Field-for-field mirror of the internal types in `src/animations/registry.ts`,
-   * which stays the single source of truth. Types only: Phase 2 publishes the
-   * internal asset layer (D-16), never a user-facing animation entry point, so no
-   * animation call is declared here.
+   * which stays the single source of truth. Phase 2 published the internal asset
+   * layer only (D-16); Phase 4 unfroze that guard and added the user-facing
+   * animation entry point (`addAnimation`, declared on `Slide` above).
    *
-   * The same five names are mirrored in `types/index.d.ts`; the dual-write
+   * The same seven names are mirrored in `src/core-interfaces.ts`; the dual-write
    * assertion in `tests/animation-templates.test.cjs` fails the regression when
    * one side drifts.
    * ------------------------------------------------------------------------- */

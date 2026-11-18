@@ -91,7 +91,7 @@ function dualWriteProblems() {
   const missingInDts = checked.filter((name) => !hasDeclaration(dtsText, name));
   const missingInSrc = KNOWN_NAMES.filter((name) => !hasDeclaration(srcText, name));
 
-  // D-16：本阶段只出类型，不出用户可见的动画调用入口。
+  // D-16（Phase 4 解冻）：两侧类型文件都必须声明用户可见的动画调用入口 `addAnimation`。
   const apiLeaks = [];
   if (/\baddAnimation\b/.test(srcText)) {
     apiLeaks.push('src/core-interfaces.ts');
@@ -1121,7 +1121,7 @@ function main() {
   }
   check('every animation type declared in src/core-interfaces.ts is mirrored in types/index.d.ts', dualWrite.missingInDts, []);
   check('every animation type mirrored in types/index.d.ts exists in src/core-interfaces.ts', dualWrite.missingInSrc, []);
-  check('neither type file declares a user-facing animation call (D-16)', dualWrite.apiLeaks, []);
+  check('both type files declare the animation entry point (D-16 unfrozen in Phase 4)', dualWrite.apiLeaks.sort(), ['src/core-interfaces.ts', 'types/index.d.ts']);
 
   console.log(failures === 0 ? '\nALL ANIMATION TEMPLATE TESTS PASS' : `\n${failures} ANIMATION TEMPLATE TEST(S) FAILED`);
   process.exit(failures === 0 ? 0 : 1);

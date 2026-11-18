@@ -1967,12 +1967,33 @@ export interface PresSlide extends SlideBaseProps {
   _rId: number;
   _slideLayout: SlideLayout;
   _slideId: number;
+  /**
+   * 动画收集区（Phase 4 / GEN-03）：`addAnimation` 按调用顺序把配置攒在这里，
+   * 写盘时由 `makeXmlSlide()` 一次性交给引擎渲染成一棵 `<p:timing>`（D-03 / D-09）。
+   *
+   * 可选字段：`masterSlide` 等不带动画的构造点没有这个字段（口径 6）。
+   */
+  _animationEntries?: AnimationEntry[];
 
   addChart: (
     type: CHART_NAME | IChartMulti[],
     data: IOptsChartData[],
     options?: IChartOpts,
   ) => PresSlide;
+  /**
+   * 给目标对象添加动画效果（Phase 4 / GEN-03）。
+   *
+   * 调用即校验（效果名 / type 与家族 / 参数键与取值 / duration / delay /
+   * trigger / easing / fill），目标 ID → spid 的解析推迟到写盘时（D-05）。
+   *
+   * 可选：`masterSlide` 的构造点（`src/pptxgen.ts`）不带动画入口，
+   * 与收集区一样按「可缺席」处理（口径 6）。
+   *
+   * @param {string} elId 目标对象的自定义 ID
+   * @param {AnimationConfig|AnimationConfig[]} config 一条或一组动画配置
+   * @returns {PresSlide} 自身（可链式调用）
+   */
+  addAnimation?: (elId: string, config: AnimationConfig | AnimationConfig[]) => PresSlide;
   addImage: (options: ImageProps) => PresSlide;
   addMedia: (options: MediaProps) => PresSlide;
   addNotes: (notes: string) => PresSlide;
@@ -2040,11 +2061,11 @@ export interface PresentationProps {
  * Animation library (Phase 2) — public type mirror.
  *
  * Field-for-field mirror of the internal types in `src/animations/registry.ts`,
- * which stays the single source of truth. Types only: Phase 2 publishes the
- * internal asset layer (D-16), never a user-facing animation entry point, so no
- * animation call is declared here.
+ * which stays the single source of truth. Phase 2 published the internal asset
+ * layer only (D-16); Phase 4 unfroze that guard and added the user-facing
+ * animation entry point (`addAnimation`, declared on `PresSlide` above).
  *
- * The same five names are mirrored in `types/index.d.ts`; the dual-write
+ * The same seven names are mirrored in `types/index.d.ts`; the dual-write
  * assertion in `tests/animation-templates.test.cjs` fails the regression when
  * one side drifts.
  * ------------------------------------------------------------------------- */
