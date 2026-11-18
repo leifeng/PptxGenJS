@@ -53,14 +53,15 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 - ✓ 动画模板库（168 条 = 81 条样本入库 + 87 条派生 / 新写，按 presetClass 分文件）—— Phase 2
 - ✓ 传入目录 117 名 → presetKey 映射表，同时支持 presetKey 直通（117/117 逐字节等价）—— Phase 2
 - ✓ 退场动画模板（同族入场模板派生 42 条 + 特征校验，46 个退场效果名可查）—— Phase 2
+- ✓ `genXmlAnimation(elementId, config｜config[])` 拼接方法（返回整棵 `<p:timing>`）—— Phase 3
+- ✓ 三种触发方式的结构拼接（clickEffect / withEffect / afterEffect）—— Phase 3
+- ✓ 扩展参数渲染：duration / delay / type / fill —— Phase 3
+- ✓ `slide.addAnimation(elementId, config)` 与写盘自动注入（`<p:timing>` 写进 `slideX.xml`，同页多次调用合并成一棵）—— Phase 4
+- ✓ 扩展参数渲染：easing（→ `accel` / `decel`）/ direction（§5.2 两种写法）/ repeatCount / autoReverse / accelerate / decelerate —— Phase 4
 
 ### Active
 
-- [ ] `genXmlAnimation(elementId, config｜config[])` 拼接方法
-- [ ] `slide.addAnimation(elementId, config)` 与写盘自动注入
-- [ ] 三种触发方式的结构拼接（clickEffect / withEffect / afterEffect）
-- [ ] 扩展参数渲染（duration / delay / direction / repeatCount / autoReverse / accelerate / decelerate）
-- [ ] 静态校验清单（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect）
+- [ ] 静态校验清单（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect）—— 规则已在引擎与测试里落地，Phase 5 把它变成「每条产物交付前必过」的闸门（VLD-01）
 - [ ] 表格单元格级定位方案 —— 表格整体只有一个 `<p:cNvPr>`，单元格级锚点需另设机制（如 `descr` 或行列索引）
 - [ ] 媒体（音/视频）自定义 ID —— 其 `@id` 锁定在预览图 `rId` 上，需在不破坏该绑定的前提下另寻落点
 
@@ -98,7 +99,14 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | 排除 `entr:24:0` 写成通用产物断言而非跳过名单 | 它的 `<p:anim>` 的 `<p:attrName/>` 为空 ⇒ 行为树不完整；断言 ⑤-b 施加于每一条模板，抽取器与测试里都没有针对具体 presetKey 的例外 | ✓ Good（Phase 2） |
 | 方向语义两套并存，以模板几何为准 | 效果名后缀读文档 §9.2（水平 = 来源侧 / 纵向 = 移动方向 / 角落 = 起点角与支点角），注册表 `direction` 记 §5.1（元素移动方向），测试从模板 `#ppt_x` / `#ppt_y` 反算向量三方互校，不做字符串拼接猜来源侧 | ✓ Good（Phase 2） |
 | 推导件必须显式出声：`degraded` + degrade 文案 + 运行期 warning | 做不到的映射（flipInX/Y 近似、lightSpeed 出射方向、bounceOut 原地收缩等）不静默降级；映射不到直接报错并列出全部 117 个可用名 | ✓ Good（Phase 2） |
-| 对外只交付内部资产层（D-16），公开类型双写只守五个动画名 | `addAnimation` 属 Phase 4；`registry.ts` 是唯一权威，`src/animations/index.ts` 是零逻辑 barrel，双写只断言五个类型名两侧都在且都不含 `addAnimation` | ✓ Good（Phase 2） |
+| 对外只交付内部资产层（D-16），公开类型双写只守五个动画名 | **Phase 4 已反转** —— `addAnimation` 成为公开入口，双写守六个类型名 + `AnimationEntry`；`registry.ts` 仍是唯一权威，`src/animations/index.ts` 仍是零逻辑 barrel | ⚠️ 已反转（Phase 2 → Phase 4） |
+| 公开入口定为 `slide.addAnimation(elId, config): this`，旧 `genXmlAnimation` 保留并标 `@deprecated` | 链式调用贴合 `addText` / `addShape` 的既有风格；旧入口不删（Phase 3 已有 5 份测试逐字节锁它的输出），只降级为「加入收集区 + 返回整页 timing」 | ✓ Good（Phase 4） |
+| `<p:timing>` 在 `makeXmlSlide()` 里、`</p:clrMapOvr>` 之后拼 | ECMA-376 `CT_Slide` 子元素顺序硬约束 `cSld → clrMapOvr → transition → timing → extLst`；`makeXmlSlide()` 是 `write()` / `writeFile()` / `stream()` 三条写盘路径的唯一汇合点，改一处覆盖三条 | ✓ Good（Phase 4） |
+| elId → spid 的解析推迟到写盘，调用期只校验配置本身 | 调用期拿不到最终页面对象（元素可能后续才加入）；把「配置非法」与「元素不存在」两类错误分开在各自时机抛出 | ✓ Good（Phase 4） |
+| 本页所有 `addAnimation` 汇成一条效果序列，写盘时一次交给引擎 | 同页多次调用必须合并成同一棵 timing（cTn@id / grpId 页内唯一）；引擎只保留「一次收全部」一个入口，不提供 append 构建器 | ✓ Good（Phase 4） |
+| 扩展参数落层：`repeatCount` 落效果级 cTn（写 `N*1000`），`accel` / `decel` / `autoRev` 落行为节点的 `<p:cBhvr>` 层 cTn | 行为级 cTn 没有 `dur`，百分比无从取基准；样本里 `autoRev="1"` 22/22 都在 cBhvr 层、效果级 0 次；`repeatCount` 的语义是「子树重复 N 次」，须落效果级 | ✓ Good（Phase 4） |
+| `easing` 映射成 `accel` / `decel`（linear 不写 / easeIn 50000 / easeOut 50000 / easeInOut 25000+25000 / swing 50000+50000） | OOXML 没有 CSS inline style，缓动只能用时间节点的加速减速属性表达；`accel` ≡ CSS ease-in、`decel` ≡ CSS ease-out（ECMA-376 语义 + VBA `Timing.Accelerate` / `Decelerate` 佐证） | ✓ Good（Phase 4） |
+| 方向两法分别落到「换效果名」与「换 presetKey」 | 写法 A（`config.direction`）换方向专属效果名；写法 B（`params` 方向变量）换模板 presetKey（`DIRECTION_PRESET_MAP`）；幅度类变量只校验不落地并逐条 warning，绝不静默丢弃 | ✓ Good（Phase 4） |
 
 ---
 
@@ -134,6 +142,28 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | presetKey 直通 | 117/117 与效果名查询逐字节等价；126 条 presetKey 引用 0 悬空 |
 | 对外资产面 | `src/animations/MANIFEST.json`（168 行清单）+ `src/animations/index.ts`（零逻辑 barrel）+ 公开类型双写（D-16：不含 `addAnimation`） |
 | 尚未实测 | 87 条推导 / 新写件的视觉保真、退场终态隐藏时机、flipInX / flipInY 近似 —— 留待 Phase 5 的 PowerPoint COM 实测（D-08） |
+
+**Phase 3 交付（2026-11-17，4 个计划 / 4 个 wave）：**
+
+| 事实 | 数值 |
+|------|------|
+| 拼接入口 | `slide.genXmlAnimation(elId, config｜config[])` → 整棵 `<p:timing>` 字符串；引擎只有「一次收全部」一个入口，不导出 append 构建器 |
+| 触发树 | `planTriggerTree` 把 `click` / `meantime` / `auto` 规划成「组拥有者 + 嵌套子效果」；`meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par，嵌进触发源中层 par 的 `<p:childTnLst>` |
+| 编号 | `<p:cTn @id>` 由单个计数器分配（页内唯一）；`<p:grpId>` 与 `<p:bldP>` 一一对应；`<p:spid>` = 对象下标 + 2 |
+| 参数面 | `duration` 必填（报错带该模板默认时长）/ `delay` / `type` 与家族一致 / `easing` 校验 / `params` 白名单 / `fill` 定点覆写 |
+| 阶段验证 | 53/57 must-haves verified；9 项须由真实 PowerPoint 确认（本机 COM 自动化不可用）⇒ 状态 `human_needed`，defer 到 Phase 5 |
+
+**Phase 4 交付（2026-11-18，4 个计划 / 4 个 wave，验证 passed 32/32 must-haves）：**
+
+| 事实 | 数值 |
+|------|------|
+| 公开入口 | `slide.addAnimation(elId, config): this`（链式、调用即验）；`genXmlAnimation` 保留并标 `@deprecated` |
+| 写盘注入 | `<p:timing>` 由 `makeXmlSlide()` 写进 `slideX.xml`，位置在 `</p:clrMapOvr>` 之后；同页多次调用合并成同一棵 timing（SC1） |
+| 方向落地 | 写法 A（`config.direction`）换方向专属效果名；写法 B（`params` 方向变量）换 presetKey（`DIRECTION_PRESET_MAP`：wipe in down/up/right ⇒ `entr:22:4` / `entr:12:4` / `entr:29:0`） |
+| 扩展参数 | `repeatCount` → `repeatCount="N*1000"`（效果级 cTn）；`autoReverse` → `autoRev="1"`；`accelerate` / `decelerate` → `accel` / `decel`（行为级 cBhvr 层）；`easing` 映射见 Key Decisions |
+| 未知 `extensions` 字段 | 静默忽略、不抛错、不影响动画（PRM-04） |
+| 代码量 | 13 文件 +3244 / −136（引擎 +1018、`slide.ts` +210、测试 +1840） |
+| 未验证 | `repeatCount` 实际播放次数、`autoRev` 真实倒放、accel/decel 观感、方向变体视觉一致性、旧 `genXmlAnimation` 演示真机可播、WPS / Impress 兼容性 ⇒ 全部交 Phase 5 的 COM 实测 |
 
 **上游 JSON 契约**（`animation-in-generated-json.md` / `a.json`，以及 `E:\test\ppt\analysis\传入参数说明文档`）：`slides[].animations[]`，每项含 `elId`（元素 id）/ `effect`（效果名，取自传入目录的 117 个）/ `type`（`in`｜`out`｜`attention`｜`path`）/ `duration`（毫秒）/ `trigger`（`click`｜`meantime`｜`auto`）/ `params`（方向与幅度变量）/ `extensions`（`repeatCount`、`autoReverse`、`accelerate`、`decelerate` 等）。
 
@@ -196,4 +226,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-11-16 after Phase 2「动画模板库与效果命名映射」（168 条模板 + 117 名映射，验证 passed）*
+*Last updated: 2026-11-18 after Phase 4「幻灯片动画 API、写盘注入与扩展参数」（`addAnimation` 公开入口 + 写盘注入 + 方向与扩展参数落地，验证 passed 32/32 must-haves）*

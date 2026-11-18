@@ -5,22 +5,22 @@ milestone_name: 库内动画支持
 current_phase: 3
 current_phase_name: XML 拼接引擎与触发时序
 status: verifying
-stopped_at: Phase 4 complete, ready to verify Phase 3
-last_updated: "2026-11-18T12:20:24.505Z"
+stopped_at: Phase 4 complete and verified; Phase 5 ready for discussion
+last_updated: "2026-11-18T12:39:41.070Z"
 last_activity: 2026-11-18
-last_activity_desc: Phase 4 complete, transitioned to Phase 3
-state_head: 332b101c8ade98caea29951871120058e47babdb
+last_activity_desc: Phase 4 complete and verified, transitioned to Phase 5
+state_head: 21a69cd16e10c9da05238d268352b6a5f274c8c8
 progress:
   total_phases: 3
-  completed_phases: 1
+  completed_phases: 2
   total_plans: 14
   completed_plans: 14
-  percent: 33
+  percent: 67
 ---
 
 # 项目状态
 
-**最后更新:** 2026-11-17
+**最后更新:** 2026-11-18
 
 ## 当前状态
 
@@ -36,7 +36,8 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
-| v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5） |
+| v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5 —— 9 项人工验证依赖真实 PowerPoint） |
+| v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
 
 ## 阶段进度
 
@@ -45,7 +46,7 @@ progress:
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
 | 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证闸门待 Phase 5） | 100% |
-| 4 | 幻灯片动画 API、写盘注入与扩展参数 | ⏳ 待规划 | 0% |
+| 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
 
 > 注：v1.0 期间曾列过 5 个占位阶段（入场/退场动画、强调动画、触发和计时、测试和文档），因当时范围收缩而取消；上表为 v1.1 的实际阶段结构。
@@ -70,22 +71,31 @@ progress:
 - [x] 2026-11-17 Phase 3 计划 03-02：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-03：触发树规划与嵌套拼装（`planTriggerTree` 把触发词表规划成「组拥有者 + 嵌套子效果」树 · `splitParLayers` 深度感知地切出 outer/middle/inner 三层原文切片 · `meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par 并嵌进触发源 click 效果中层 par 的 `<p:childTnLst>` · 页内首个 `auto` 在产出任何 XML 之前抛错；引擎断言 187/187，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-04：参数面与触发时序（`validateAnimationConfig` 一次校验 duration / delay / type / easing / params · `duration` 必填且报错带该模板默认时长 · `fill` 按 D3-13 推导并只改带 `presetID=` 那个 cTn 开始标签里的取值 · presetKey 入口的 params 白名单由注册表 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接 · 效果名入口与 presetKey 入口产出的 XML 逐字符相同；引擎断言 222/222、注册表 1564/1564，全量 7 文件 / 0 失败）
+- [x] 2026-11-18 Phase 4 计划 04-01：整页条目模型（公开类型 `AnimationEntry { elId, config }` + `AnimationConfig` 六字段 · 引擎新增 `buildPageAnimationTiming` / `preparePageEffects` 整页入口，旧 `buildAnimationTiming` / `prepareEffects` 降级为包装且逐字节不变 · api 名显式传参，不做字符串替换；引擎断言 299/299，全量 11 文件 / 0 失败）
+- [x] 2026-11-18 Phase 4 计划 04-02：公开 API 与写盘注入（`slide.addAnimation(elId, config): this` 链式 + 调用即验（效果名 / type / 参数 / duration / delay / trigger / easing / fill）· 收集区 `_animationEntries` · `makeXmlSlide()` 在 `</p:clrMapOvr>` 之后插 `<p:timing>` · SC5「未调用 addAnimation 的页逐字节不变」用黄金样本比对钉死；全量 12 文件 / 0 失败）
+- [x] 2026-11-18 Phase 4 计划 04-03：方向落地 PRM-02（写法 A `config.direction` → 方向专属效果名 · 写法 B `params` 方向变量 → 换 presetKey（`DIRECTION_PRESET_MAP` + `deriveDirectionFromParams`）· `fxMotionPathLine` 的 motion path 改写成直线 · 幅度类参数只校验不落地并逐条 warning；direction 168/168、registry 1564/1564、engine 299/299）
+- [x] 2026-11-18 Phase 4 计划 04-04：扩展参数 PRM-03/04（`pickExtension` 顶层优先、`config.extensions.*` 其次，未知键静默忽略 · `repeatCount` → 效果级 cTn 的 `repeatCount="N*1000"` · `accel` / `decel` / `autoRev` → 行为级 `<p:cBhvr>` 层 cTn · `easing` → `EASING_CURVES`（swing 取 accel+decel 50000）；extended 76/76）
+- [x] 2026-11-18 Phase 4 完成与阶段验证：code review 8 条处置 7 修 1 延后（`4bd40d8d` / `42da9973` / `66bd80b3` / `42f3c0c7`）· Nyquist validation 5 个 gap 全补齐 · verifier 32/32 must-haves、SC1–SC5 全绿 · 回归闸门 10 个先前阶段测试文件全过；全量 **13 文件 / 0 失败**，`tsc --noEmit` 干净，`gen:animations:check` 一致
 
 ## 下一步行动
 
 ```
-/gsd-plan-phase 4
+/gsd-discuss-phase 5
 ```
 
-Phase 3「XML 拼接引擎与触发时序」的 4 个计划全部完成（03-01 接缝与最小纵切 → 03-02 多效果与编号 → 03-03 触发树与嵌套 → 03-04 参数面与 fill 定点覆写）。下一步规划并执行 Phase 4「幻灯片动画 API、写盘注入与扩展参数」：`slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`（D3-08），并把 `easing` / `repeatCount` / `autoReverse` 等扩展参数渲染进行为树（PRM-03）。Phase 3 的阶段验证闸门与 Phase 5 的 COM 实测（含 fill 推导与真实产物相反那条 ASSUMPTION）仍待办。
+Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并通过阶段验证（32/32 must-haves，SC1–SC5 全绿）：`slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向两法与 repeatCount / autoReverse / accelerate / decelerate 均已落进行为树。
+
+下一步进入 Phase 5「静态校验、PowerPoint 实测与回归测试」（VLD-01 / VLD-02 / VLD-03）：把静态校验清单变成「每条产物交付前必过」的闸门、在真实 PowerPoint 上 COM 实测并回读 `MainSequence` 效果数、把回归套件纳入 `npm test`。Phase 5 同时收口两批人工验证项 —— Phase 3 的 9 项（bldP 唯一性 / 触发衔接 / fill 极性 / 整体可播放性 …）与 Phase 4 的 6 项（repeatCount 实际播放次数 / autoRev 真实倒放 / accel-decel 观感 / 方向变体视觉一致性 / WPS-Impress 兼容性）。
+
+Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status === passed`，而 Phase 3 的报告状态是 `human_needed`（9 项须由真实 PowerPoint 确认），且因 Phase 4 改动了它覆盖的源文件而变 `stale`。手工勾选等于伪造「验证通过」，故留待 `/gsd-execute-phase 03` 刷新报告。
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-16)
+See: .planning/PROJECT.md (updated 2026-11-18)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 03 — XML 拼接引擎与触发时序
+**Current focus:** Phase 05 — 静态校验、PowerPoint 实测与回归测试（Phase 3 的阶段验证闸门待其收口）
 
 ---
 
@@ -105,6 +115,14 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 | 效果命名沿用传入文档 117 个效果名 + presetKey 直通 | 上游 JSON 直接给效果名；presetKey 直通覆盖无对应名的 PowerPoint 专属效果 | ✓ 生效（v1.1） |
 | 元素 id 用字符串自定义 ID，库内查表解析为数字 `spid` | 与上游 JSON 的 `elId` 对齐；v1.0 的锚点成为库自身的查表键 | ✓ 生效（v1.1） |
 | 映射不到的效果名 → 报错并列出可用名 | 不静默降级、不跳过 | ✓ 生效（v1.1） |
+| 公开入口定为 `slide.addAnimation(elId, config): this`，旧 `genXmlAnimation` 保留并标 `@deprecated` | 链式调用贴合 `addText` / `addShape` 风格；旧入口不删（Phase 3 的 5 份测试逐字节锁它的输出），只降级为「加入收集区 + 返回整页 timing」 | ✓ 生效（Phase 4） |
+| `<p:timing>` 在 `makeXmlSlide()` 里、`</p:clrMapOvr>` 之后拼 | ECMA-376 `CT_Slide` 子元素顺序硬约束 `cSld → clrMapOvr → transition → timing → extLst`；`makeXmlSlide()` 是 `write()` / `writeFile()` / `stream()` 三条写盘路径的唯一汇合点 | ✓ 生效（Phase 4） |
+| elId → spid 推迟到写盘，调用期只校验配置本身 | 调用期拿不到最终页面对象（元素可能后续才加入）；「配置非法」与「元素不存在」两类错误在各自时机抛出 | ✓ 生效（Phase 4） |
+| 本页所有 `addAnimation` 汇成一条效果序列，写盘时一次交给引擎 | 同页多次调用必须合并成同一棵 timing（cTn@id / grpId 页内唯一）；引擎只保留「一次收全部」一个入口 | ✓ 生效（Phase 4） |
+| 扩展参数落层：`repeatCount` 落效果级 cTn（写 `N*1000`），`accel` / `decel` / `autoRev` 落行为节点的 `<p:cBhvr>` 层 cTn | 行为级 cTn 没有 `dur`，百分比无从取基准；样本里 `autoRev="1"` 22/22 都在 cBhvr 层、效果级 0 次 | ✓ 生效（Phase 4） |
+| `easing` 映射成 `accel` / `decel`（linear 不写 / easeIn 50000 / easeOut 50000 / easeInOut 25000+25000 / swing 50000+50000） | OOXML 没有 CSS inline style；`accel` ≡ CSS ease-in、`decel` ≡ CSS ease-out（ECMA-376 + VBA `Timing.Accelerate` / `Decelerate` 佐证） | ✓ 生效（Phase 4） |
+| 方向两法分别落到「换效果名」与「换 presetKey」 | 写法 A（`config.direction`）换方向专属效果名；写法 B（`params` 方向变量）换模板 presetKey；幅度类变量只校验不落地并逐条 warning | ✓ 生效（Phase 4） |
+| 未知 `extensions` 字段静默忽略 | 上游 JSON 会带 `originalEffect` / `sound` / `turningMode` 等本库不实现的键，抛错会让整页动画不可用 | ✓ 生效（Phase 4） |
 
 ## 已知限制
 
@@ -124,26 +142,26 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 3 — XML 拼接引擎与触发时序
+Phase: 3 — XML 拼接引擎与触发时序（阶段验证闸门待 Phase 5 收口）
 Plan: 4
 Total Plans in Phase: 4
-Status: Phase complete — ready for verification
-Last activity: 2026-11-18 — Phase 4 complete, transitioned to Phase 3
-Last Activity Description: Phase 4 complete, transitioned to Phase 3
+Status: 4/4 计划完成 —— 报告状态 `human_needed`（9 项人工验证 defer 到 Phase 5）；Phase 4 已完成并验证 passed
+Last activity: 2026-11-18 — Phase 4 完成并验证通过，转入 Phase 5 讨论
+Last Activity Description: Phase 4 complete and verified, transitioned to Phase 5
 
-Progress: [███░░░░░░░] 33%
+Progress: [███████░░░] 67%
 
 ## Operator Next Steps
 
-- `/gsd-plan-phase 4` — 规划 Phase 4「幻灯片动画 API、写盘注入与扩展参数」（`slide.addAnimation` 写盘注入 + `easing` / `repeatCount` / `autoReverse` 渲染，PRM-03）
-- `/gsd-execute-phase 4` — Phase 3 的 4 个计划（Wave 0 → 3）已全部完成；Phase 4 规划完成后执行它的计划
-- `/gsd-verify-work --phase 3`（或 verifier）— Phase 3 的阶段验证闸门尚未签核：4 个计划都带 SUMMARY，但阶段级 VERIFICATION 未出
+- `/gsd-discuss-phase 5` — 规划 Phase 5「静态校验、PowerPoint 实测与回归测试」（VLD-01 静态校验闸门 / VLD-02 PowerPoint COM 实测 / VLD-03 回归纳入 `npm test`）；Phase 5 目录尚无 CONTEXT.md，需先讨论
+- `/gsd-execute-phase 03` — 刷新 Phase 3 的阶段验证报告：它因 Phase 4 改动源文件而变 `stale`；重跑 verifier 会重新签核 53/57 must-haves，剩余 9 项人工验证仍需 Phase 5 的 COM 环境
+- `/gsd-execute-phase 4` — 已完成，无需再跑（4/4 计划、验证 passed 32/32）
 
 ## Session
 
-**Last session:** 2026-11-18T08:03:52.527Z
-**Stopped at:** Phase 4 complete, ready to verify Phase 3
-**Resume file:** .planning/phases/04-api/04-CONTEXT.md
+**Last session:** 2026-11-18T12:39:39.973Z
+**Stopped at:** Phase 4 complete and verified; Phase 5 ready for discussion
+**Resume file:** .planning/phases/04-api/04-VERIFICATION.md
 
 ## Performance Metrics
 
@@ -159,6 +177,10 @@ Progress: [███░░░░░░░] 33%
 | Phase 03 P02 | 15min | 3 tasks | 2 files |
 | Phase 03 P03 | 27min | 3 tasks | 3 files |
 | Phase 03 P04 | 23min | 3 tasks | 5 files |
+| Phase 04 P01 | 46min | 4 tasks | 7 files |
+| Phase 04 P02 | 56min | 5 tasks | 7 files |
+| Phase 04 P03 | 31min | 4 tasks | 3 files |
+| Phase 04 P04 | 18min | 4 tasks | 4 files |
 
 ## Decisions
 
