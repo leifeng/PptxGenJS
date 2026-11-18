@@ -109,6 +109,35 @@ function attrsOf(xml, tagPattern) {
 }
 
 /**
+ * 收集**时间节点层级**里的 `<p:cond>` 的 delay（只取 `<p:stCondLst>` 内的）。
+ *
+ * 为什么不能直接扫全文的 `<p:cond>`：`<p:seq>` 上的
+ * `<p:prevCondLst>` / `<p:nextCondLst>`（mainSeq 的点击推进条件源，见
+ * `src/animations/engine.ts` 的 TIMING_BODY_CLOSE）里也有 `<p:cond>`，
+ * 它们属于**序列级**条件，不是时间节点的起始条件，D3-14 断言不针对它们。
+ *
+ * @param {string} xml XML 文本
+ * @returns {Array<string>} delay 列表（文档顺序）
+ */
+function stCondDelays(xml) {
+  const text = String(xml);
+  const delays = [];
+  const listRe = /<p:stCondLst>([\s\S]*?)<\/p:stCondLst>/g;
+  let list = listRe.exec(text);
+  while (list !== null) {
+    const condRe = /<p:cond\b[^>]*>/g;
+    let cond = condRe.exec(list[1]);
+    while (cond !== null) {
+      const delayMatch = /\bdelay="([^"]*)"/.exec(cond[0]);
+      delays.push(delayMatch ? delayMatch[1] : '');
+      cond = condRe.exec(list[1]);
+    }
+    list = listRe.exec(text);
+  }
+  return delays;
+}
+
+/**
  * 收集全部 `<p:cTn>` 的 id 数字（含 tmRoot / mainSeq）。
  *
  * @param {string} xml XML 文本
@@ -470,14 +499,14 @@ if (slide && engine) {
   checkTrue('D3-14：带 delay 的调用不抛错', delayed.error === null, delayed.error ? delayed.error.message : '');
   check(
     'D3-14：四个 <p:cond> 分别是 indefinite / 0（中层）/ 300（最内层）/ 0',
-    attrsOf(delayed.xml, /<p:cond\b[^>]*>/g).map((a) => a.delay),
+    stCondDelays(delayed.xml),
     ['indefinite', '0', '300', '0']
   );
   const noDelaySlide = realSlide([makeObject('text', 'card-a')]);
   const noDelay = generate(noDelaySlide, 'card-a', { effect: 'fadeIn', duration: 500 });
   check(
     'D3-14：不带 delay 时中层与最内层的 cond 都是 0',
-    attrsOf(noDelay.xml, /<p:cond\b[^>]*>/g).map((a) => a.delay),
+    stCondDelays(noDelay.xml),
     ['indefinite', '0', '0', '0']
   );
 

@@ -172,7 +172,35 @@ const UNSUPPORTED_TARGET_TYPES: SLIDE_OBJECT_TYPES[] = [
   SLIDE_OBJECT_TYPES.notes,
 ];
 
-/** `<p:timing>` 外壳的固定部分（tmRoot=1、mainSeq=2，D3-05 / D3-06）。 */
+/**
+ * `<p:timing>` 外壳的固定部分（tmRoot=1、mainSeq=2，D3-05 / D3-06）。
+ *
+ * **`<p:seq>` 必须带 `prevCondLst` / `nextCondLst`**（debug 会话
+ * node-demo-animation-noop 的第 2 个根因）。
+ *
+ * `mainSeq` 的 `<p:seq>` 除了 `<p:cTn>` 之外还要写这两个条件表：
+ *
+ * ```xml
+ * <p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>
+ * <p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>
+ * ```
+ *
+ * `nextCondLst` 的 `evt="onNext"` + `p:sldTgt` 就是「用户按下鼠标/空格 → 把这一次
+ * 推进动作交给 mainSeq」的挂载点。mainSeq 下挂的点击组 `<p:cTn>` 用的都是
+ * `<p:cond delay="indefinite"/>`，意思就是「等一次点击」；**没有 nextCondLst，序列
+ * 就没有接收点击推进的条件源**，这些点击组永远等不到触发。
+ *
+ * 症状正是「动画窗格里有条目（时间线树被解析出来了），但放映时点击不播放」——
+ * 与 fill 极性反了时的表现一模一样，所以只看动画窗格是分辨不出来的。
+ *
+ * 证据：真实 PowerPoint 导出样本 `demos/node/PptxGenJS_Demo_Node/ppt/slides/slide1.xml`
+ * （= `动画示例.xml`，PowerPoint 15.0 导出，82 个效果可正常播放）里，
+ * `<p:prevCondLst>` / `<p:nextCondLst>` **各恰好出现 1 次**，位置就是 `mainSeq` 的
+ * `<p:seq>` 上，字节与上面两行完全一致。
+ *
+ * OOXML schema（ECMA-376 `CT_TLTimeNodeSequence`）把这两个元素定义成 `minOccurs="0"`，
+ * 所以少写不会让文件「非法」，但 PowerPoint 自己的产物从不省 —— 少写就等于没有点击推进源。
+ */
 const TIMING_HEAD =
   '<p:timing><p:tnLst><p:par>' +
   '<p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">' +
@@ -180,7 +208,10 @@ const TIMING_HEAD =
   '<p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst>';
 
 const TIMING_BODY_CLOSE =
-  '</p:childTnLst></p:cTn></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>';
+  '</p:childTnLst></p:cTn>' +
+  '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>' +
+  '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>' +
+  '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>';
 
 const TIMING_TAIL = '</p:bldLst></p:timing>';
 
