@@ -199,11 +199,32 @@ function isMissing(value: unknown): boolean {
   return typeof value === 'undefined' || value === null;
 }
 
+/** 家族 → 默认 fill 的映射（见 deriveFillForEffect 的证据说明）。 */
+const FILL_BY_FAMILY: Record<AnimationFamily, 'hold' | 'remove'> = {
+  in: 'hold',
+  out: 'hold',
+  attention: 'hold',
+  path: 'hold',
+};
+
 /**
  * 推导效果的 `fill`（D3-13）。
  *
- * `fill` 决定行为节点结束后画面留不留：退场与路径动画要留住最后一帧（`hold`），
- * 入场与强调动画要让出画面（`remove`）。
+ * `fill` 决定行为节点结束后画面留不留：`hold` = 保留行为终态（入场停在显形后、
+ * 退场停在隐藏、强调停在强调结束后的状态），`remove` = 行为结束即丢弃终态
+ * （形状回到动画前状态）。OOXML `ST_TLTimeFillState` 的默认值就是 `hold`。
+ *
+ * **四个家族一律推导为 `hold`**，与三处独立证据一致：
+ *   - 真实 PowerPoint 样本（`动画示例.xml`）：入场 52/52 = `hold`，强调 23 = `hold`
+ *     （另有 2 条 `remove`、5 条无 `fill` 属性，均为样本级特例，不在注册表可达集内）；
+ *   - 模板库 × 真实样本逐条交叉制表：119 条可对照的模板 100% 一致，0 条冲突；
+ *   - 注册表 `EffectMapping.defaultFill`：117 条效果全部是 `hold`。
+ *
+ * **极性来源（D3-13 曾判反）**：仓外规范 `animation-format.md` §2.6 的
+ * `in/attention ⇒ remove` 是 CSS animation-fill-mode 的语义（结束后清掉动画类与内联
+ * 样式），曾被 D3-13 原样搬到 OOXML 的 `<p:cTn fill>` 上；两者在入场/强调上恰好相反 ——
+ * 按 CSS 规则写出来的 OOXML 会让 PowerPoint 在行为结束丢弃终态，入场形状不留下终态，
+ * 表现为动画窗格有条目但点击不播放（debug 会话 node-demo-animation-noop）。
  *
  * 调用方显式写了 `config.fill` 就用它（D3-13：显式优先），没写才按家族推导。
  *
@@ -218,7 +239,10 @@ export function deriveFillForEffect(
   if (explicit === 'hold' || explicit === 'remove') {
     return explicit;
   }
-  return family === 'out' || family === 'path' ? 'hold' : 'remove';
+  // 家族 → fill 映射：四个家族都取 hold（证据见上方注释）。
+  // 写成一张表而不是三元表达式，是为了让「哪个家族该用什么极性」一眼可见；
+  // 将来若某个家族实测出别的极性，只改这张表即可。
+  return FILL_BY_FAMILY[family];
 }
 
 /**
@@ -854,7 +878,8 @@ export function prepareEffects(
     });
     const duration = resolveDuration(item);
     const delay = resolveDelay(item);
-    // fill 按 D3-13 推导：显式优先，否则按家族（out/path ⇒ hold，in/attention ⇒ remove）。
+    // fill 按 D3-13 推导：显式 config.fill 优先，否则按家族推导 —— 四个家族都推
+    // `hold`（真实样本 / 模板库 / 注册表三处证据一致，见 deriveFillForEffect 注释）。
     const family = familyOfEffect(item, resolved.presetKeys[0]);
     const fill = deriveFillForEffect(family, item.fill);
 

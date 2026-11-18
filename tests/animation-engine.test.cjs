@@ -293,10 +293,16 @@ if (slide && engine) {
   checkTrue('SC1：模板中层 par 的 cTn 是 id=4', xml.indexOf('<p:cTn id="4" fill="hold">') !== -1);
 
   // ── 最内层行为 par 的 cTn（id=5，带 presetID= 的那一段）──────────────
+  //
+  // fill 极性：D3-13 原先钉死这里是 fill="remove"（把仓外规范 animation-format.md §2.6
+  // 的 CSS fill-mode 规则误搬到 OOXML 的 <p:cTn fill> 上），与真实 PowerPoint 样本
+  // （动画示例.xml：52/52 入场 = fill="hold"）相反 —— PowerPoint 会在行为结束丢弃终态，
+  // 表现为动画窗格有条目但不播放。本断言在 debug 会话 node-demo-animation-noop 中按
+  // 真实样本纠正为 fill="hold"（改的是取值，不是口径）。
   checkTrue(
-    'SC1：带 presetID= 的 cTn 是 id=5 / grpId=0 / nodeType=clickEffect',
+    'SC1：带 presetID= 的 cTn 是 id=5 / grpId=0 / nodeType=clickEffect / fill="hold"',
     xml.indexOf(
-      '<p:cTn id="5" presetID="10" presetClass="entr" presetSubtype="0" fill="remove" grpId="0" nodeType="clickEffect">'
+      '<p:cTn id="5" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">'
     ) !== -1
   );
 
@@ -1357,12 +1363,21 @@ if (slide && engine) {
   // 口径：deriveFillForEffect 的家族映射逐个钉死；rewriteInnerFill 的三条硬约束
   // —— 模板本来没有 fill 属性时不许注入、开始标签之后的内容一个字都不许动、
   // 找不到带 presetID 的 cTn 就抛错（不兜底猜测）。
+  //
+  // 极性纠正（debug 会话 node-demo-animation-noop）：D3-13 原先钉死的是
+  // 「out / path ⇒ hold，in / attention ⇒ remove」。该映射来自仓外规范
+  // animation-format.md §2.6 的 CSS animation-fill-mode 语义（结束后清掉动画类与
+  // 内联样式），与 OOXML 的 <p:cTn fill>（ST_TLTimeFillState：hold = 保留行为终态、
+  // remove = 丢弃终态）在入场/强调上正好相反。三处独立证据都指向 hold：真实样本
+  // 52/52 入场 = hold、模板库 × 样本交叉制表 119/119 一致、注册表 defaultFill
+  // 117/117 = hold。下面 in / attention 两条就是原来的反极性断言 —— 改的是被证伪的
+  // 取值，不是断言口径；专司本项的守卫见 tests/animation-fill-polarity.test.cjs。
 
-  // ── 家族推导：out / path ⇒ hold，in / attention ⇒ remove ────────────────
+  // ── 家族推导：四个家族都 ⇒ hold（原判 in / attention ⇒ remove 已按真实样本纠正）──
   check(
-    'PRM-01：deriveFillForEffect("in") 推导为 remove',
+    'PRM-01：deriveFillForEffect("in") 推导为 hold（原断言 remove，已按真实样本纠正）',
     engine.deriveFillForEffect('in'),
-    'remove'
+    'hold'
   );
   check(
     'PRM-01：deriveFillForEffect("out") 推导为 hold',
@@ -1370,9 +1385,9 @@ if (slide && engine) {
     'hold'
   );
   check(
-    'PRM-01：deriveFillForEffect("attention") 推导为 remove',
+    'PRM-01：deriveFillForEffect("attention") 推导为 hold（原断言 remove，已按真实样本纠正）',
     engine.deriveFillForEffect('attention'),
-    'remove'
+    'hold'
   );
   check(
     'PRM-01：deriveFillForEffect("path") 推导为 hold',
@@ -1412,16 +1427,22 @@ if (slide && engine) {
   const removeCtnAttrs = fillCtnAttrs.filter((one) => one.fill === 'remove');
   const holdCtnAttrs = fillCtnAttrs.filter((one) => one.fill === 'hold');
   check('PRM-01：渲染结果里带 presetID= 的 cTn 只有一个', presetCtnAttrs.length, 1);
-  check('PRM-01：整段 XML 里带 fill="remove" 的 cTn 只有一个', removeCtnAttrs.length, 1);
+  // D3-13 反极性纠正：修复前这里断言「带 fill="remove" 的 cTn 恰有一个（就是行为那个）」，
+  // 与真实样本相反；修复后行为 cTn 保持模板自带的 fill="hold"，整段不再出现 remove。
   check(
-    'PRM-01：带 fill="remove" 的那个 cTn 就是带 presetID="10" 的那一个',
-    removeCtnAttrs[0] ? removeCtnAttrs[0].presetID : undefined,
-    '10'
+    'PRM-01：整段 XML 里不再有 fill="remove" 的 cTn（原断言「恰有一个」已按样本纠正）',
+    removeCtnAttrs.length,
+    0
   );
   check(
-    'PRM-01：整段 XML 里带 fill="hold" 的 cTn 有三个（外层 / 中层 / 子节点）',
+    'PRM-01：带 presetID="10" 的那个 cTn 是 fill="hold"（原断言为 remove，已按样本纠正）',
+    presetCtnAttrs[0] ? presetCtnAttrs[0].fill : undefined,
+    'hold'
+  );
+  check(
+    'PRM-01：整段 XML 里带 fill="hold" 的 cTn 有四个（外层 / 中层 / 行为 / 子节点）',
     holdCtnAttrs.length,
-    3
+    4
   );
   checkTrue(
     'PRM-01：外层 par 的 cTn（id=3）未被覆写，仍是 fill="hold"',
@@ -1443,11 +1464,17 @@ if (slide && engine) {
     fillSegment.indexOf('presetID="10"') !== -1
   );
 
-  // 改写前后：子节点自己的 fill="hold" 一个都没少
+  // 改写前后：子节点自己的 fill="hold" 一个都没少。
+  // 修复后行为 cTn 自己也是 fill="hold"，改写成 remove 会少掉恰好一个 hold ——
+  // 少的那一个只能是行为 cTn，子节点 <p:set> 的 hold 必须原样保留。
   const holdBefore = countOccurrences(fillSegment, 'fill="hold"');
   const rewritten = engine.rewriteInnerFill(fillSegment, 'remove');
   const holdAfter = countOccurrences(rewritten, 'fill="hold"');
-  check('PRM-01：rewriteInnerFill 改写前后 fill="hold" 的出现次数不变', holdAfter, holdBefore);
+  check(
+    'PRM-01：rewriteInnerFill 只换掉行为 cTn 的 fill（hold ⇒ remove），子节点的 hold 一个不少',
+    holdAfter,
+    holdBefore - 1
+  );
   checkTrue(
     'PRM-01：rewriteInnerFill 改写后子节点的 fill="hold" 仍然存在',
     holdAfter >= 1 && rewritten.indexOf('fill="hold"') !== -1
@@ -1472,18 +1499,22 @@ if (slide && engine) {
     setCtnBefore ? brief(setCtnBefore[0]) : ''
   );
 
-  // 把内层 cTn 的 fill 还原成模板里的 "hold"（模板态），再改写回去应当与渲染结果逐字符相同
+  // 渲染结果 vs 模板态（node-demo-animation-noop 修复后）：行为 cTn 保持模板自带的
+  // fill="hold"，所以下面这次 replace 是空操作 —— templateState === fillSegment 正是
+  // 「引擎没有把极性覆写成 remove」的直接证据。原断言编码的是 D3-13 的反极性
+  //（模板态 = 把 remove 改回 hold，再改写回去与渲染结果逐字符比对），已按真实样本翻转。
   const templateState = fillSegment.replace(
     /(<p:cTn\b[^>]*presetID="10"[^>]*?)fill="remove"/,
     '$1fill="hold"'
   );
   checkTrue(
-    'PRM-01：能从渲染结果还原出模板态片段（内层 cTn 的 fill="hold"）',
-    templateState !== fillSegment && templateState.indexOf('fill="hold"') !== -1
+    'PRM-01：渲染结果与模板态一致（行为 cTn 仍是 fill="hold"，引擎未覆写极性）',
+    templateState === fillSegment &&
+      fillSegment.indexOf('presetID="10" presetClass="entr" presetSubtype="0" fill="hold"') !== -1
   );
   check(
-    'PRM-01：从模板态改写回来的片段与引擎渲染结果逐字符相同',
-    engine.rewriteInnerFill(templateState, 'remove'),
+    'PRM-01：rewriteInnerFill 去掉再写回 fill 与渲染结果逐字符相同（往返一致）',
+    engine.rewriteInnerFill(engine.rewriteInnerFill(fillSegment, 'remove'), 'hold'),
     fillSegment
   );
 
