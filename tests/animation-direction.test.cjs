@@ -594,6 +594,31 @@ checkTrue(
   motionNone.changed === false && motionNone.xml === MOTION_NODE
 );
 
+// REVIEW WR-04：一条轴解析不出形状时，另一条轴不能被静默归零（D-11/D-12）。
+const wr04Warnings = [];
+const motionPartial = engine.rewriteMotionPath(
+  MOTION_NODE,
+  { '--ppt-motion-x': 'var(--ppt-motion-distance)', '--ppt-motion-y': '50px' },
+  wr04Warnings
+);
+checkTrue(
+  'WR-04：单轴可解析时仍然改写（该轴按 0 处理）',
+  motionPartial.changed === true && motionPartial.xml.indexOf('path="M 0 0 L 0.25 0"') !== -1,
+  motionPartial.xml
+);
+checkTrue(
+  'WR-04：解析不出形状的那条轴必须留下 warning（不得静默丢弃）',
+  wr04Warnings.length > 0 && wr04Warnings[0].indexOf('--ppt-motion-y') !== -1,
+  JSON.stringify(wr04Warnings)
+);
+checkTrue(
+  'WR-04：warning 说明了原因与处置',
+  wr04Warnings.length > 0 &&
+    wr04Warnings[0].indexOf('无法换算成方向') !== -1 &&
+    wr04Warnings[0].indexOf('按 0 处理') !== -1,
+  JSON.stringify(wr04Warnings)
+);
+
 // 引擎级：fxMotionPathLine 的方向真的落到 path 属性
 const motionPage = renderPage({
   effect: 'fxMotionPathLine',

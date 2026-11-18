@@ -124,7 +124,7 @@ export interface AnimationBuildResult {
   xml: string;
   /** 降级 / 警告信息（不得静默丢弃，D3-21 / D3-22）。 */
   warnings: string[];
-  /** 校验并转义后的模板参数（Phase 3 只透传，Phase 4 写 inline style，D3-15）。 */
+  /** 校验并转义后的模板参数（只透传；方向与幅度按 D-11/D-12 落地或告警）。 */
   params: Record<string, string>;
   /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
   easing?: string;
@@ -775,7 +775,7 @@ export interface PreparedEffect {
   duration: number;
   /** 降级 / 警告信息（不得静默丢弃，D3-21 / D3-22）。 */
   warnings: string[];
-  /** 校验并转义后的模板参数（Phase 3 只透传，Phase 4 写 inline style，D3-15）。 */
+  /** 校验并转义后的模板参数（只透传；方向与幅度按 D-11/D-12 落地或告警）。 */
   params: Record<string, string>;
   /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
   easing?: string;
@@ -1131,22 +1131,39 @@ function hasMotionParams(params: Record<string, string> | undefined): boolean {
  *
  * 除了 `path` 属性，模板正文里的 `origin` / `pathEditMode` / `ptsTypes` 一律原样保留。
  *
+ * REVIEW WR-04：一条轴的取值形状解析不出来时，**不能**把这条轴静默归零 ——
+ * D-11/D-12 要求「不得静默丢弃」。此时该轴按 0 处理，但必须留下 warning。
+ *
  * @param {string} xmlSegment 模板正文
  * @param {Record<string,string>} [params] 已通过校验的参数
+ * @param {string[]} [warnings] 告警数组（就地追加，REVIEW WR-04）
  * @returns {{xml: string, changed: boolean}} 改写结果（没改时 xml 原样返回）
  */
 export function rewriteMotionPath(
   xmlSegment: string,
-  params: Record<string, string> | undefined
+  params: Record<string, string> | undefined,
+  warnings?: string[]
 ): { xml: string; changed: boolean } {
   if (!xmlSegment || typeof xmlSegment !== 'string' || !hasMotionParams(params)) {
     return { xml: xmlSegment, changed: false };
   }
   const source = params as Record<string, string>;
-  const dx = motionAxisValue(source['--ppt-motion-x']);
-  const dy = motionAxisValue(source['--ppt-motion-y']);
+  const dxRaw = source['--ppt-motion-x'];
+  const dyRaw = source['--ppt-motion-y'];
+  const dx = motionAxisValue(dxRaw);
+  const dy = motionAxisValue(dyRaw);
   if (dx === undefined && dy === undefined) {
     return { xml: xmlSegment, changed: false };
+  }
+  // 一条轴可解析、另一条不可解析 ⇒ 可解析的照常生效，不可解析的按 0 处理并告警。
+  const lost: string[] = [];
+  if (dxRaw !== undefined && dx === undefined) lost.push('"--ppt-motion-x"');
+  if (dyRaw !== undefined && dy === undefined) lost.push('"--ppt-motion-y"');
+  if (lost.length > 0 && warnings) {
+    const note =
+      `参数 ${lost.join(' / ')} 的取值形状无法换算成方向` +
+      '（只认 0、0px、var(--ppt-*)、calc(var(--ppt-*) * -1)），该轴已按 0 处理。';
+    if (warnings.indexOf(note) === -1) warnings.push(note);
   }
   const path = `M 0 0 L ${dx === undefined ? 0 : dx} ${dy === undefined ? 0 : dy}`;
   const rewritten = xmlSegment.replace(
@@ -1181,9 +1198,9 @@ function appendAmplitudeWarnings(params: Record<string, string>, warnings: strin
  * D3-20：效果名与 presetKey 是同一个行为的两条入口，二选一。
  * **注册表抛出的错误原样上抛**，引擎不 catch、不改写前缀（T-03-08）。
  *
- * 扩展参数口径（D-17）：`config.extensions` 在本阶段只是**类型占位** ——
- * 引擎**完全不读它**，未识别的扩展字段一律忽略：不抛错、不记 warning、
- * 不影响输出。已知键（方向、重复次数、加减速…）由 Phase 4 的后续计划读取。
+ * 扩展参数口径（D-13 / D-17）：已知键（方向、重复次数、加减速…）由
+ * `pickExtension()` 读取 —— `config` 顶层优先，其次 `config.extensions.*`；
+ * **未识别的扩展字段一律忽略**：不抛错、不记 warning、不影响输出（SC4）。
  *
  * @param {AnimationConfig} config 一条配置
  * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
@@ -1220,13 +1237,27 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
   applyDirectionPreset(effect as string, resolved);
   // 动作路径：方向落在模板正文的 path 属性里（D-11 ②）。
   if (effect === 'fxMotionPathLine') {
-    const rewritten = rewriteMotionPath(resolved.templates[0], resolved.params);
+    const rewritten = rewriteMotionPath(resolved.templates[0], resolved.params, resolved.warnings);
     if (rewritten.changed) {
       resolved.templates[0] = rewritten.xml;
     } else if (hasMotionParams(resolved.params)) {
-      resolved.warnings.push(
-        '参数 "--ppt-motion-x" / "--ppt-motion-y" 无法落到 <p:animMotion> 的 path 属性（模板里找不到该节点），已按模板原样渲染。'
-      );
+      // 没改写有两种成因，文案不能混（REVIEW IN-02）：
+      //   ① 取值形状全都换算不出来 —— 参数本身的问题；
+      //   ② 模板里压根没有 <p:animMotion path> —— 模板的问题。
+      const hasNode = /<p:animMotion\b[^>]*\bpath="/.test(resolved.templates[0]);
+      if (hasNode) {
+        const lost = ['--ppt-motion-x', '--ppt-motion-y'].filter(
+          (key) => Object.prototype.hasOwnProperty.call(resolved.params || {}, key)
+        );
+        const note =
+          `参数 ${lost.map((key) => `"${key}"`).join(' / ')} 的取值形状无法换算成方向` +
+          '（只认 0、0px、var(--ppt-*)、calc(var(--ppt-*) * -1)），已按模板原样渲染。';
+        if (resolved.warnings.indexOf(note) === -1) resolved.warnings.push(note);
+      } else {
+        resolved.warnings.push(
+          '参数 "--ppt-motion-x" / "--ppt-motion-y" 无法落到 <p:animMotion> 的 path 属性（模板里找不到该节点），已按模板原样渲染。'
+        );
+      }
     }
   }
   // 幅度参数：只做取值校验（D-12）⇒ 告警。
@@ -1334,7 +1365,8 @@ export function validateAnimationConfig(
     }
   }
 
-  // 4. easing：只校验，不进 `<p:timing>`（D3-15）。
+  // 4. easing：取值域校验；真正进 `<p:timing>` 是在渲染期按 EASING_CURVES
+  //    映射成 accel / decel（D3-15 → 04-04「修正 2」）。
   if (!isMissing(config.easing)) {
     const easing = config.easing as string;
     if (typeof easing !== 'string' || EASING_VALUES.indexOf(easing) === -1) {
