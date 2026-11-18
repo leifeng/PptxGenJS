@@ -462,6 +462,25 @@ if (SlideClass) {
     ) === 0,
     messageOf(ownMissing.error)
   );
+
+  // IN-01：两个公开入口必须遵守同一条 fill 契约。
+  const fillSlide = realSlide([makeObject('text', 'card-x')]);
+  const fillBad = capture(() =>
+    fillSlide.genXmlAnimation('card-x', { effect: 'fadeIn', duration: 500, fill: 'bogus' })
+  );
+  checkTrue(
+    'IN-01：genXmlAnimation 与 addAnimation 一样拒绝非法 fill',
+    fillBad.error !== null &&
+      messageOf(fillBad.error).indexOf(
+        'ERROR: genXmlAnimation() error: fill 只接受 hold、remove，收到 bogus。'
+      ) === 0,
+    fillBad.error ? messageOf(fillBad.error) : '被静默接受了'
+  );
+  check(
+    'IN-01：拒绝时收集区保持原样',
+    fillSlide._animationEntries.length,
+    0
+  );
 }
 
 // ── 组 7：@deprecated 标记 ────────────────────────────────────────────────

@@ -344,7 +344,9 @@ export default class Slide {
     // 口径：本调用给的目标必须当下就在页面上）。收集区里更早的条目不再重复解析，
     // 否则一条被 addAnimation 合法延迟解析的目标会牵连到无关的后续调用（REVIEW WR-03）。
     const pending: AnimationEntry = { elId, config: config as AnimationConfig };
-    this.validateAnimationEntries([pending], 'genXmlAnimation', false, this);
+    // fill 也校验（IN-01）：两个公开入口必须守同一条契约 —— 引擎不校验 fill，
+    // 写错会被静默忽略，宁可报错（见 assertAnimationFill）。
+    this.validateAnimationEntries([pending], 'genXmlAnimation', true, this);
     // 渲染整页：真实对象 + 仅为「页面上还没有的」收集区条目补占位对象。
     // 补出来的 spid 只存在于这次返回的预览里 —— 写盘时按真实页面重算（D-05 / D-06）。
     const result = buildPageAnimationTiming(animationRenderHost(this, prospective), prospective, 'genXmlAnimation');
