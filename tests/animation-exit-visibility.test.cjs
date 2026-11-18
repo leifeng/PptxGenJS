@@ -5,20 +5,32 @@
  * 背景：退场模板原先是从同族入场模板派生的 —— 入场模板开头有一个
  * `<p:set>` 把 `style.visibility` 置成 `visible`，派生器又在末尾追加了一个
  * 把 `style.visibility` 置成 `hidden` 的 `<p:set>`，**两者的延时都是 0**。
- * 于是退场动画一开始就���形状隐藏，动画播在一个看不见的形状上，肉眼就是
+ * 于是退场动画一开始就把形状隐藏，动画播在一个看不见的形状上，肉眼就是
  * 「退场动画没效果」（动画窗格里有条目，点下去也确实触发了）。
  *
  * 真实 PowerPoint 的 9 个退场样本（无例外）只有**结尾一个** visibility 节点：
  *   `<p:set> … <p:strVal val="hidden"/> … <p:cond delay="dur-1"/> … </p:set>`
  * —— dur=500 → delay 499，dur=700 → delay 699。开头那个 `visible` 节点不存在。
  *
- * 本文件把三条不变式钉死（任何一条被破坏都必须变红）：
+ * 再后来又发现第二层问题（第 4 轮根因）：**多段递进**的退场效果（弹跳、
+ * 旋转、擦除这类由多段 anim/animScale 串起来的模板）整条链远长于 `duration`
+ * —— 链上最晚一段的起点可能是 1834ms，而 `duration` 只有 500ms。若隐藏延时
+ * 只按 `duration - 1` 算，形状会在第 1 段结束时（499ms）就被隐藏，后半段动画
+ * 播在不可见的形状上，肉眼同样是「没效果」。
+ *
+ * 真实样本给出的口径是：**隐藏发生在整条动画链真正结束的前一毫秒**
+ * （9/9 退场样本都是「隐藏延时 == 链终点 - 1」）。
+ *
+ * 本文件把四条不变式钉死（任何一条被破坏都必须变红）：
  *   1. 模板层：42 条退场模板每条恰好一个 visibility set，终值 `hidden`，
  *      延时是 `__ENDDELAY__` 占位符；模板里不再有 `val="visible"`；
- *   2. 端到端：渲染出的 timing 里那个 visibility set 的延时 == duration - 1，
+ *   2. 端到端：**每一个**退场行为里，visibility set 的延时 ==
+ *      该行为动画链真正结束时刻 - 1（链终点 = 各动画段 `delay + dur` 的最大值），
  *      占位符全部回填（输出里不残留 `__ENDDELAY__`）；
  *   3. 对照组：入场效果**仍然**保留开头的 `visible@0` —— 修退场不能把入场
- *      一起改掉（防过度修正）。
+ *      一起改掉（防过度修正）；
+ *   4. 多段退场效果（链上最晚起点 > 0 的那批模板）的隐藏必须晚于 `duration`，
+ *      防止实现回退到「只按单段 duration 算」的老口径。
  *
  * 写法沿用 tests/animation-fill-polarity.test.cjs：`let failures = 0` +
  * `check()` / `checkTrue()` + 末尾 `process.exit(failures === 0 ? 0 : 1)`。
@@ -86,6 +98,14 @@ try {
   exitTemplates = loadTsModule('src/animations/exit.ts').exitTemplates;
 } catch (error) {
   console.log(`NOTE  src/animations/exit.ts 加载失败：${error && error.message}`);
+}
+
+/** 注册表加载失败时留 null（用它枚举全部退场效果）。 */
+let registryModule = null;
+try {
+  registryModule = loadTsModule('src/animations/registry.ts');
+} catch (error) {
+  console.log(`NOTE  src/animations/registry.ts 加载失败：${error && error.message}`);
 }
 
 /** `src/slide.ts` 加载失败时留 null，据此软失败而不是整文件崩掉。 */
@@ -158,16 +178,118 @@ function visibilitySets(xml) {
   return found;
 }
 
+/**
+ * 取出 timing 树里所有「行为 par」—— 也就是**自身**的 `<p:cTn>` 带 presetID 的
+ * 最内层 `<p:par>`（父级 par 只是包装层，不算行为）。
+ *
+ * @param {string} xml XML 文本
+ * @returns {Array<string>} 每个行为 par 的原文
+ */
+function behaviorBlocks(xml) {
+  const text = String(xml);
+  const blocks = [];
+  const stack = [];
+  const re = /<p:par>|<\/p:par>/g;
+  let match = re.exec(text);
+  while (match !== null) {
+    if (match[0] === '<p:par>') {
+      stack.push(match.index);
+    } else {
+      const start = stack.pop();
+      if (start === undefined) {
+        match = re.exec(text);
+        continue;
+      }
+      const block = text.slice(start, match.index + match[0].length);
+      // 行为 par = 自己这一层的 `<p:cTn>` 带 presetID（父包装层的 cTn 没有）
+      const own = /^<p:par><p:cTn\b([^>]*)>/.exec(block);
+      if (own && /presetID="/.test(own[1])) blocks.push(block);
+    }
+    match = re.exec(text);
+  }
+  return blocks;
+}
+
+/** 动画段标签（退场模板里出现的全部行为载荷）。 */
+const SEGMENT_RE = /<p:(anim|animEffect|animScale|animRot|animClr|set)\b[^>]*>([\s\S]*?)<\/p:\1>/g;
+
+/**
+ * 取出一段 XML 里的所有动画段（anim / animEffect / animScale / … / set）。
+ *
+ * @param {string} xml XML 文本
+ * @returns {Array<{tag: string, dur: string|null, delay: string, visibility: boolean}>} 段列表
+ */
+function animationSegments(xml) {
+  const out = [];
+  const re = new RegExp(SEGMENT_RE.source, 'g');
+  let match = re.exec(String(xml));
+  while (match !== null) {
+    const body = match[2];
+    const ctn = /<p:cTn\b([^>]*)>/.exec(body);
+    let dur = null;
+    if (ctn) {
+      const d = /dur="([^"]*)"/.exec(ctn[1]);
+      if (d) dur = d[1];
+    }
+    const dm = /<p:cond delay="([^"]*)"/.exec(body);
+    out.push({
+      tag: match[1],
+      dur,
+      delay: dm ? dm[1] : '0',
+      visibility: /<p:attrName>style\.visibility<\/p:attrName>/.test(body),
+    });
+    match = re.exec(String(xml));
+  }
+  return out;
+}
+
+/**
+ * 计算一段行为 XML 的动画链终点（各动画段 `delay + dur` 的最大值）。
+ *
+ * 终态隐藏 `<p:set>` 自身不参与计算（它就是要被摆到链终点的那一段）。
+ *
+ * @param {string} block 行为 par 原文
+ * @returns {number|null} 链终点（没有可计时段时返回 null）
+ */
+function chainEnd(block) {
+  let end = null;
+  for (const seg of animationSegments(block)) {
+    if (seg.visibility) continue;
+    const dur = Number(seg.dur);
+    const delay = Number(seg.delay);
+    if (!Number.isFinite(dur) || !Number.isFinite(delay)) continue;
+    const segEnd = delay + dur;
+    if (end === null || segEnd > end) end = segEnd;
+  }
+  return end;
+}
+
 /** 单段退场效果（不含 D-13 的 backOut* 组合体）。 */
 const SINGLE_SEGMENT_EXIT_EFFECTS = [
   'fadeOut',
-  'bounceOut',
   'zoomOut',
   'rotateOut',
   'slideOutDown',
   'fxWheelOut1',
-  'lightSpeedOutRight',
 ];
+
+/**
+ * 模板里最晚一段的**字面**起点（占位符与 indefinite 都不算）。
+ *
+ * @param {string} xml XML 文本
+ * @returns {number} 最大字面延时
+ */
+function maxLiteralDelay(xml) {
+  const re = /<p:cond\s+delay="(\d+)"/g;
+  let max = 0;
+  let match = re.exec(String(xml));
+  while (match !== null) {
+    const value = Number(match[1]);
+    if (Number.isFinite(value) && value > max) max = value;
+    match = re.exec(String(xml));
+  }
+  return max;
+}
 
 // ── 断言 ──────────────────────────────────────────────────────────────────
 
@@ -201,36 +323,54 @@ if (exitTemplates) {
 
   const unsubstituted = keys.filter((key) => exitTemplates[key].xml.indexOf('__ENDDELAY__') === -1);
   check('EXIT-02：每条退场模板都带 __ENDDELAY__ 占位符', unsubstituted.length, 0);
+
+  // 多段递进的那批模板（链上最晚起点 > 0）—— 隐藏必须晚于 duration
+  const multi = keys.filter((key) => maxLiteralDelay(exitTemplates[key].xml) > 0);
+  check('EXIT-02：多段递进退场模板条数（链上最晚起点 > 0）', multi.length, 12);
 }
 
-// ── 2. 端到端：渲染出的 visibility set 延时 == duration - 1 ─────────────────
-if (slide) {
-  for (const effect of SINGLE_SEGMENT_EXIT_EFFECTS) {
+// ── 2. 端到端：隐藏延时 == 动画链真正结束前一毫秒 ─────────────────────────
+if (slide && registryModule && typeof registryModule.listEffects === 'function') {
+  const outEffects = registryModule.listEffects('out');
+  checkTrue('EXIT-03：注册表里枚举到退场效果', outEffects.length > 0);
+
+  const offenders = [];
+  for (const effect of outEffects) {
     for (const duration of [500, 700, 1000]) {
       const result = generate(slide, 'card-a', { effect, duration });
-      checkTrue(
-        `EXIT-03：${effect}（duration=${duration}）渲染不抛错`,
-        result.error === null,
-        result.error ? result.error.message : ''
-      );
-      const sets = visibilitySets(result.xml);
-      check(
-        `EXIT-03：${effect}（duration=${duration}）恰好一个 visibility set`,
-        sets.length,
-        1
-      );
-      check(
-        `EXIT-03：${effect}（duration=${duration}）终值是 hidden`,
-        sets.length === 1 ? sets[0].value : null,
-        'hidden'
-      );
-      check(
-        `EXIT-03：${effect}（duration=${duration}）延时是 duration - 1`,
-        sets.length === 1 ? sets[0].delay : null,
-        String(duration - 1)
-      );
+      if (result.error) {
+        offenders.push(`${effect}@${duration}: 渲染抛错 ${result.error.message}`);
+        continue;
+      }
+      const blocks = behaviorBlocks(result.xml);
+      if (blocks.length === 0) {
+        offenders.push(`${effect}@${duration}: 没有行为 par`);
+        continue;
+      }
+      for (const block of blocks) {
+        const sets = visibilitySets(block);
+        if (sets.length !== 1) {
+          offenders.push(`${effect}@${duration}: visibility set ${sets.length} 个`);
+          continue;
+        }
+        if (sets[0].value !== 'hidden') {
+          offenders.push(`${effect}@${duration}: 终值 ${sets[0].value}`);
+          continue;
+        }
+        const end = chainEnd(block);
+        if (end === null) {
+          offenders.push(`${effect}@${duration}: 算不出链终点`);
+          continue;
+        }
+        if (Number(sets[0].delay) !== end - 1) {
+          offenders.push(
+            `${effect}@${duration}: 隐藏延时 ${sets[0].delay} ≠ 链终点 ${end} - 1`
+          );
+        }
+      }
     }
   }
+  check('EXIT-03：每个退场行为的隐藏延时 == 动画链终点 - 1', offenders, []);
 
   // 占位符必须全部回填：输出里不该再出现 `__ENDDELAY__`。
   const one = generate(slide, 'card-a', { effect: 'fadeOut', duration: 500 });
@@ -243,7 +383,41 @@ if (slide) {
     one.xml.indexOf('<p:strVal val="visible"/>') === -1
   );
 
-  // ── 3. 对照组：入场效果仍然保留开头的 visible@0（防过度修正）──────────
+  // 单段退场：链终点就是 duration，隐藏延时必须 == duration - 1
+  // （真实样本 dur=500 → delay 499、dur=700 → delay 699）
+  for (const effect of SINGLE_SEGMENT_EXIT_EFFECTS) {
+    for (const duration of [500, 700, 1000]) {
+      const result = generate(slide, 'card-a', { effect, duration });
+      const sets = visibilitySets(result.xml);
+      check(
+        `EXIT-04：单段退场 ${effect}（duration=${duration}）隐藏延时 == duration - 1`,
+        sets.length === 1 ? sets[0].delay : null,
+        String(duration - 1)
+      );
+    }
+  }
+
+  // ── 3. 多段递进退场：隐藏必须晚于 duration（防回退到「只按单段算」）────
+  // 注意：要挑**具体**的退场效果（链上最晚起点 > 0 的那批模板），
+  // `rotateOut` 这类带方向编码的抽象名在不给 direction 时会落到别的模板上。
+  for (const effect of [
+    'bounceOut', // exit:26:0，最晚起点 1834
+    'fadeOutTopLeft', // exit:25:0，最晚起点 500
+    'rotateOutUpRight', // exit:30:0，最晚起点 800
+    'lightSpeedOutRight', // exit:34:0，最晚起点 600
+    'slideOutUp', // exit:38:0，最晚起点 864
+  ]) {
+    const result = generate(slide, 'card-a', { effect, duration: 500 });
+    const sets = visibilitySets(result.xml);
+    const delay = sets.length === 1 ? Number(sets[0].delay) : null;
+    checkTrue(
+      `EXIT-06：多段退场 ${effect} 的隐藏延时晚于 duration（> 499）`,
+      delay !== null && delay > 499,
+      `delay=${delay}`
+    );
+  }
+
+  // ── 4. 对照组：入场效果仍然保留开头的 visible@0（防过度修正）──────────
   const fadeIn = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500 });
   const inSets = visibilitySets(fadeIn.xml);
   check('EXIT-05：入场效果恰好一个 visibility set', inSets.length, 1);
@@ -260,7 +434,7 @@ if (slide) {
 } else {
   checks += 1;
   failures += 1;
-  console.log('FAIL  EXIT-03：src/slide.ts 不可用，端到端断言无法执行');
+  console.log('FAIL  EXIT-03：src/slide.ts 或注册表不可用，端到端断言无法执行');
 }
 
 console.log(`\n${failures === 0 ? 'PASS' : 'FAIL'}  ${checks - failures}/${checks} 项断言通过`);

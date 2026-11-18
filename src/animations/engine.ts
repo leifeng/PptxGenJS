@@ -33,9 +33,12 @@
  *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DUR__` /
  *     `__DELAY__` / `__ENDDELAY__`；**不重建任何 `<p:cTn>`**，否则会丢掉模板自带的
  *     accel / decel / nodePh 等属性。
- *   - `__ENDDELAY__` = `duration - 1`（动画结束前一毫秒）。真实 PowerPoint 的
- *     退场模板把终态隐藏 `<p:set>` 放在这个时刻（dur=500 → delay 499），
- *     而不是开头 —— 放在开头会让形状在动画开始前就消失，肉眼看就是「没效果」。
+ *   - `__ENDDELAY__` = 动画链**真正结束**前一毫秒 =
+ *     `模板内最晚一段的起点 + duration - 1`。真实 PowerPoint 的退场模板把
+ *     终态隐藏 `<p:set>` 放在这一刻（9/9 退场样本都是「隐藏时刻 == 链终点 - 1」，
+ *     单段样本 dur=500 → delay 499），而不是开头 —— 放在开头会让形状在动画
+ *     开始前就消失，肉眼看就是「没效果」；放得太早（多段递进效果只按单段
+ *     duration 算）会让形状在动画播到一半时就没了，后半段播在不可见的形状上。
  *   - D3-19 / D3-23：combo 效果（一个效果名对应多张模板，如 `backInDown`
  *     → `entr:2:7` + `entr:54:0`）的各段是**同一个点击组**里的兄弟行为 par
  *     —— 第一段 `nodeType="clickEffect"`，其余段 `nodeType="withEffect"`
@@ -739,6 +742,32 @@ function valuesFor(effect: PreparedEffect): TemplateValues {
 }
 
 /**
+ * 模板里**最晚一段**动画的起点（毫秒）。
+ *
+ * 模板的各段动画把「这一段从第几毫秒开始」写成**字面数字**（例如
+ * bounce 模板的 664 / 1324 / 1656 / 1834），而每一段的**时长**都被
+ * 占位符化成 `__DUR__`（= 配置的 `duration`）。所以渲染之后整条动画链
+ * 的结束时刻 = 最大字面延时 + duration。
+ *
+ * 只认**数字**：占位符（`__DELAY__` / `__ENDDELAY__`）与 `indefinite`
+ * 都不是数字，直接被忽略 —— 外层 / 中层的延时对链终点没有影响。
+ *
+ * @param {string} xml 模板正文
+ * @returns {number} 最晚一段的起点（毫秒）；没有字面延时就是 0
+ */
+function maxLiteralDelay(xml: string): number {
+  const re = /<p:cond\s+delay="(\d+)"/g;
+  let max = 0;
+  let match = re.exec(xml);
+  while (match !== null) {
+    const value = Number(match[1]);
+    if (Number.isFinite(value) && value > max) max = value;
+    match = re.exec(xml);
+  }
+  return max;
+}
+
+/**
  * 把一个模板回填成可用的 XML 片段。
  *
  * 只做 **token 级**替换，不重建任何 `<p:cTn>`（D3-17 / T-03-17）：
@@ -756,10 +785,16 @@ function renderTemplate(
 ): string {
   let xml = template;
 
-  // `__ENDDELAY__` = 动画结束前一毫秒（真实 PowerPoint 的退场模板把终态
-  // 隐藏 `<p:set>` 放在 dur-1 处）。先于 `__DELAY__` 替换更稳。
+  // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒 = 最晚一段的起点
+  // + 每段的时长。真实 PowerPoint 的退场模板把终态隐藏 `<p:set>` 放在
+  // 这一刻（9/9 退场样本都是「隐藏时刻 == 链终点 - 1」，单段样本
+  // dur=500 → delay 499），而不是开头 —— 放在开头会让形状在动画开始前
+  // 就消失，肉眼看就是「没效果」；只按单段 duration 算则会让形状在
+  // 动画播到一半时就没了，后半段播在不可见的形状上。先于 `__DELAY__`
+  // 替换更稳。
+  const chainEnd = maxLiteralDelay(template) + values.duration;
   xml = xml.replace(/__ENDDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, values.duration - 1)))
+    escapeTemplateValue(String(Math.max(0, chainEnd - 1)))
   );
 
   // `__DELAY__` 按位置替换：以 `presetID=` 出现位置为界，
@@ -810,9 +845,12 @@ function renderInnerLayer(
 ): string {
   const layers = splitParLayers(template, presetKey);
 
-  // `__ENDDELAY__` = 动画结束前一毫秒（与 `renderTemplate` 同义）。
+  // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒（与 `renderTemplate`
+  // 同义）。链终点要按**渲染后**的口径算：模板里最晚一段的起点
+  // （字面延时）+ 每段的时长（= duration）。
+  const chainEnd = maxLiteralDelay(layers.inner) + values.duration;
   let xml = layers.inner.replace(/__ENDDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, values.duration - 1)))
+    escapeTemplateValue(String(Math.max(0, chainEnd - 1)))
   );
 
   // 最内层行为 par 自己的 cond delay 就是配置值（D3-14）。
