@@ -555,5 +555,108 @@ check(
   ['参数 "--ppt-reveal-pos" 表达的揭示位置在 OOXML 预设里不可表达（该预设只区分轴向），已按 entr:3:10 渲染。']
 );
 
+// ── 9. 04-03 T4：动作路径的方向落到 <p:animMotion>，幅度参数只告警 ─────
+console.log('\n[04-03 T4] 动作路径改写与幅度参数告警');
+
+const MOTION_NODE =
+  '<p:animMotion origin="layout" path="M -0.46736 0.92887 C 0.0 0.0 " pathEditMode="relative" ptsTypes=""/>';
+
+const motionRight = engine.rewriteMotionPath(MOTION_NODE, {
+  '--ppt-motion-x': 'var(--ppt-motion-distance)',
+  '--ppt-motion-y': '0px',
+});
+checkTrue(
+  'T4：rewriteMotionPath 把 path 换成直线（M 0 0 L 0.25 0）',
+  motionRight.changed === true && motionRight.xml.indexOf('path="M 0 0 L 0.25 0"') !== -1,
+  motionRight.xml
+);
+checkTrue(
+  'T4：rewriteMotionPath 保留 origin / pathEditMode / ptsTypes',
+  motionRight.xml.indexOf('origin="layout"') !== -1 &&
+    motionRight.xml.indexOf('pathEditMode="relative"') !== -1 &&
+    motionRight.xml.indexOf('ptsTypes=""') !== -1,
+  motionRight.xml
+);
+
+const motionUp = engine.rewriteMotionPath(MOTION_NODE, {
+  '--ppt-motion-x': '0px',
+  '--ppt-motion-y': 'calc(var(--ppt-motion-distance-y) * -1)',
+});
+checkTrue(
+  'T4：rewriteMotionPath 负方向 ⇒ M 0 0 L 0 -0.25',
+  motionUp.changed === true && motionUp.xml.indexOf('path="M 0 0 L 0 -0.25"') !== -1,
+  motionUp.xml
+);
+
+const motionNone = engine.rewriteMotionPath(MOTION_NODE, undefined);
+checkTrue(
+  'T4：没有运动参数 ⇒ 不改写模板',
+  motionNone.changed === false && motionNone.xml === MOTION_NODE
+);
+
+// 引擎级：fxMotionPathLine 的方向真的落到 path 属性
+const motionPage = renderPage({
+  effect: 'fxMotionPathLine',
+  duration: 500,
+  params: { '--ppt-motion-x': 'var(--ppt-motion-distance)', '--ppt-motion-y': '0px' },
+});
+checkTrue(
+  'T4：fxMotionPathLine 的 path 被改成直线',
+  motionPage.xml.indexOf('path="M 0 0 L 0.25 0"') !== -1,
+  motionPage.xml
+);
+checkTrue(
+  'T4：fxMotionPathLine 的模板原曲线被换掉',
+  motionPage.xml.indexOf('M -0.46736 0.92887') === -1
+);
+
+// 写法 A 的方向（direction key）同样落到 path
+const motionByDirection = renderPage({
+  effect: 'fxMotionPathLine',
+  direction: 'right',
+  duration: 500,
+});
+checkTrue(
+  'T4：fxMotionPathLine + direction:"right" 也落到 path',
+  motionByDirection.xml.indexOf('path="M 0 0 L 0.25 0"') !== -1,
+  motionByDirection.xml
+);
+checkTrue(
+  'T4：fxMotionPathLine 的方向落在正文 ⇒ 不报「没有方向变体」',
+  motionByDirection.warnings.every((w) => w.indexOf('没有方向变体') === -1),
+  JSON.stringify(motionByDirection.warnings)
+);
+
+// 幅度参数：只做取值校验 ⇒ 告警
+const motionDistance = renderPage({
+  effect: 'fxMotionPathLine',
+  duration: 500,
+  params: {
+    '--ppt-motion-x': 'var(--ppt-motion-distance)',
+    '--ppt-motion-y': '0px',
+    '--ppt-motion-distance': '40%',
+  },
+});
+checkTrue(
+  'T4：--ppt-motion-distance 只做取值校验并告警',
+  motionDistance.warnings.indexOf(
+    '参数 "--ppt-motion-distance" 只做了取值校验，尚未落到 OOXML（当前预设不支持该幅度）。'
+  ) !== -1,
+  JSON.stringify(motionDistance.warnings)
+);
+
+const blindsSlat = renderPage({
+  effect: 'fxBlindsH',
+  duration: 500,
+  params: { '--ppt-slat': '16px' },
+});
+checkTrue(
+  'T4：--ppt-slat 只做取值校验并告警',
+  blindsSlat.warnings.indexOf(
+    '参数 "--ppt-slat" 只做了取值校验，尚未落到 OOXML（当前预设不支持该幅度）。'
+  ) !== -1,
+  JSON.stringify(blindsSlat.warnings)
+);
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

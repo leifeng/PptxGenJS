@@ -664,6 +664,119 @@ function applyDirectionPreset(effect: string, resolved: DirectionPresetTarget): 
 }
 
 /**
+ * 幅度参数（D-12）：只做取值校验，尚未落到 OOXML。
+ *
+ * 这些参数表达「幅度 / 尺寸」，OOXML 的预设模板里没有对应的属性可写，
+ * 因此只能校验取值并告警，**不得静默丢弃**（D-12）。
+ *
+ * 注意：`--ppt-motion-x` / `--ppt-motion-y` 不在此列 —— 它们是**方向载体**，
+ * 方向真的落到了 `<p:animMotion>` 的 `path` 属性里（见 `rewriteMotionPath`）。
+ */
+const AMPLITUDE_PARAM_KEYS = [
+  '--ppt-slat',
+  '--ppt-bar-1',
+  '--ppt-bar-2',
+  '--ppt-bar-3',
+  '--ppt-dissolve-levels',
+  '--ppt-inset',
+  '--ppt-scale',
+  '--ppt-peek',
+  '--ppt-strip',
+  '--ppt-motion-distance',
+  '--ppt-motion-distance-y',
+];
+
+/**
+ * 把运动轴的取值换算成路径里的位移量。
+ *
+ * `var(--ppt-motion-distance*)` 是正号、`calc(var(--ppt-motion-distance*) * -1)` 是负号，
+ * `0` / `0px` 表示该轴不动；取值形状不认识时返回 undefined（该轴按 0 处理）。
+ *
+ * @param {string} [raw] 轴参数的取值
+ * @returns {number|undefined} 位移量
+ */
+function motionAxisValue(raw: string | undefined): number | undefined {
+  const value = (raw || '').trim();
+  if (!value) {
+    return undefined;
+  }
+  if (value === '0' || value === '0px') {
+    return 0;
+  }
+  if (value.indexOf('calc(var(--ppt-') === 0) {
+    return -0.25;
+  }
+  if (value.indexOf('var(--ppt-') === 0) {
+    return 0.25;
+  }
+  return undefined;
+}
+
+/** 配置里有没有运动方向参数。 */
+function hasMotionParams(params: Record<string, string> | undefined): boolean {
+  if (!params) {
+    return false;
+  }
+  return (
+    Object.prototype.hasOwnProperty.call(params, '--ppt-motion-x') ||
+    Object.prototype.hasOwnProperty.call(params, '--ppt-motion-y')
+  );
+}
+
+/**
+ * 改写 `<p:animMotion>` 的 `path` 属性（D-11 ②：唯一允许的模板正文改写）。
+ *
+ * 动作路径模板自带一条曲线；方向参数（`--ppt-motion-x` / `--ppt-motion-y`）
+ * 表达的是「往哪个方向走多远」，因此把曲线换成一条直线 `M 0 0 L dx dy`：
+ * 正方向 0.25、负方向 -0.25（模板默认幅度的 25%），没给的轴按 0 处理。
+ *
+ * 除了 `path` 属性，模板正文里的 `origin` / `pathEditMode` / `ptsTypes` 一律原样保留。
+ *
+ * @param {string} xmlSegment 模板正文
+ * @param {Record<string,string>} [params] 已通过校验的参数
+ * @returns {{xml: string, changed: boolean}} 改写结果（没改时 xml 原样返回）
+ */
+export function rewriteMotionPath(
+  xmlSegment: string,
+  params: Record<string, string> | undefined
+): { xml: string; changed: boolean } {
+  if (!xmlSegment || typeof xmlSegment !== 'string' || !hasMotionParams(params)) {
+    return { xml: xmlSegment, changed: false };
+  }
+  const source = params as Record<string, string>;
+  const dx = motionAxisValue(source['--ppt-motion-x']);
+  const dy = motionAxisValue(source['--ppt-motion-y']);
+  if (dx === undefined && dy === undefined) {
+    return { xml: xmlSegment, changed: false };
+  }
+  const path = `M 0 0 L ${dx === undefined ? 0 : dx} ${dy === undefined ? 0 : dy}`;
+  const rewritten = xmlSegment.replace(
+    /(<p:animMotion\b[^>]*?\bpath=")[^"]*(")/,
+    `$1${path}$2`
+  );
+  if (rewritten === xmlSegment) {
+    return { xml: xmlSegment, changed: false };
+  }
+  return { xml: rewritten, changed: true };
+}
+
+/**
+ * 幅度参数只做取值校验 ⇒ 逐条告警（D-12，不得静默丢弃）。
+ *
+ * @param {Record<string,string>} params 已通过校验的参数
+ * @param {string[]} warnings 告警数组（就地追加）
+ */
+function appendAmplitudeWarnings(params: Record<string, string>, warnings: string[]): void {
+  for (const key of AMPLITUDE_PARAM_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(params, key)) {
+      warnings.push(
+        `参数 "${key}" 只做了取值校验，尚未落到 OOXML（当前预设不支持该幅度）。`
+      );
+    }
+  }
+}
+
+/**
  * 解析一条配置的效果。
  *
  * D3-20：效果名与 presetKey 是同一个行为的两条入口，二选一。
@@ -706,6 +819,19 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
   });
   // 写法 B：方向参数 ⇒ 换 presetKey（换不到就按默认预设渲染 + warning）。
   applyDirectionPreset(effect as string, resolved);
+  // 动作路径：方向落在模板正文的 path 属性里（D-11 ②）。
+  if (effect === 'fxMotionPathLine') {
+    const rewritten = rewriteMotionPath(resolved.templates[0], resolved.params);
+    if (rewritten.changed) {
+      resolved.templates[0] = rewritten.xml;
+    } else if (hasMotionParams(resolved.params)) {
+      resolved.warnings.push(
+        '参数 "--ppt-motion-x" / "--ppt-motion-y" 无法落到 <p:animMotion> 的 path 属性（模板里找不到该节点），已按模板原样渲染。'
+      );
+    }
+  }
+  // 幅度参数：只做取值校验（D-12）⇒ 告警。
+  appendAmplitudeWarnings(resolved.params || {}, resolved.warnings);
   return {
     templates: resolved.templates,
     presetKeys: resolved.presetKeys,
