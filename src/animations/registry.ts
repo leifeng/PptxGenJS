@@ -1635,6 +1635,114 @@ const DIRECTION_LANDINGS: Record<string, Partial<Record<AnimationDirection, Dire
   },
 };
 
+/**
+ * 写法 B（04-03 PRM-02）：fx 家族「方向 ⇒ presetKey」的落地表。
+ *
+ * 登记前逐条用 `getTemplateByPresetKey()` 核对过模板库（信任边界：只写真实存在的组合）。
+ * 其余 fx 家族（peek / blinds / randomBars / checkerboard / strips）在 OOXML 预设里
+ * **没有**方向变体，因此不在表里 —— 引擎查不到时按默认预设渲染并给出 warning，绝不在这里抛错。
+ */
+export const DIRECTION_PRESET_MAP: Record<string, Partial<Record<AnimationDirection, string>>> = {
+  // 入场擦除：模板库只有 wipe(down) / wipe(up) / wipe(right)；wipe(left) 没有入场模板。
+  fxWipeIn: { down: 'entr:22:4', up: 'entr:12:4', right: 'entr:29:0' },
+  // 退场擦除：只有 wipe(up) / wipe(left)；wipe(down) 没有退场模板。
+  fxWipeOut: { up: 'exit:22:0', left: 'exit:29:0', right: 'exit:29:1' },
+};
+
+/** wipe / peek 的「边变量 ⇒ 方向」：与 `wipeParams()` / `peekParams()` 的编码互为反函数。 */
+const EDGE_DIRS: Record<string, AnimationDirection> = {
+  '--ppt-wipe-left': 'right',
+  '--ppt-wipe-right': 'left',
+  '--ppt-wipe-bottom': 'up',
+  '--ppt-wipe-top': 'down',
+  '--ppt-peek-left': 'right',
+  '--ppt-peek-right': 'left',
+  '--ppt-peek-bottom': 'up',
+  '--ppt-peek-top': 'down',
+};
+
+/** 阶梯角度 ⇒ 四个角（文档 §5.3）。 */
+const STRIP_ANGLE_DIRS: Record<string, AnimationDirection> = {
+  '135deg': 'bottomLeft',
+  '45deg': 'bottomRight',
+  '225deg': 'topLeft',
+  '315deg': 'topRight',
+};
+
+/**
+ * 从 `--ppt-motion-x` / `--ppt-motion-y` 的**符号**反推方向。
+ *
+ * `var(...)` 是正号、`calc(var(...) * -1)` 是负号、`0`/`0px` 表示该轴不动。
+ * 两个轴都推不出（都是 0 或取值不认识）⇒ 返回 undefined（不换模板、也不告警）。
+ *
+ * @param {Record<string,string>} params 方向参数（已通过校验）
+ * @returns {AnimationDirection|undefined} 方向
+ */
+function deriveMotionDirection(params: Record<string, string>): AnimationDirection | undefined {
+  const signOf = (key: string): number | undefined => {
+    const value = (params[key] || '').trim();
+    if (value === '0' || value === '0px') return 0;
+    if (value.indexOf('var(--ppt-') === 0) return 1;
+    if (value.indexOf('calc(var(--ppt-') === 0) return -1;
+    return undefined;
+  };
+  const x = signOf('--ppt-motion-x');
+  const y = signOf('--ppt-motion-y');
+  if (x === 1) return 'right';
+  if (x === -1) return 'left';
+  if (y === 1) return 'down';
+  if (y === -1) return 'up';
+  return undefined;
+}
+
+/**
+ * 从写法 B 的方向参数反推方向（引擎据此换 presetKey）。
+ *
+ * 反推不出来（参数缺失 / 取值不在已知形状里 / 该效果不是「参数编码方向」）时返回 undefined：
+ * 引擎据此**不换模板、也不告警**（04-03 PLAN「方向反推规则」）。
+ *
+ * @param {string} effect 效果名
+ * @param {Record<string,string>} params 方向参数（写法 B 语义，可为空）
+ * @returns {AnimationDirection|undefined} 方向；推不出返回 undefined
+ */
+export function deriveDirectionFromParams(
+  effect: string,
+  params: Record<string, string>
+): AnimationDirection | undefined {
+  const entry = getRegistryEntry(effect);
+  if (!entry || entry.directionEncoding !== 'params') {
+    return undefined;
+  }
+
+  // 擦除 / 切入：值为 100% 的那条边就是方向（与 wipeParams / peekParams 互为反函数）。
+  for (const key of Object.keys(EDGE_DIRS)) {
+    if ((params[key] || '').trim() === '100%') {
+      return EDGE_DIRS[key];
+    }
+  }
+
+  // 随机条 / 百叶窗 / 棋盘：`X% Y%` 反查落地表里哪个方向写了这组值。
+  const revealPos = (params['--ppt-reveal-pos'] || '').trim();
+  if (revealPos) {
+    const landings = DIRECTION_LANDINGS[effect] || {};
+    for (const direction of Object.keys(landings) as AnimationDirection[]) {
+      const landingParams = landings[direction].params;
+      if (landingParams && landingParams['--ppt-reveal-pos'] === revealPos) {
+        return direction;
+      }
+    }
+  }
+
+  // 阶梯：四个角度值直接映射四个角。
+  const stripAngle = (params['--ppt-strip-angle'] || '').trim();
+  if (stripAngle && STRIP_ANGLE_DIRS[stripAngle]) {
+    return STRIP_ANGLE_DIRS[stripAngle];
+  }
+
+  // 动作路径：位移轴的符号。
+  return deriveMotionDirection(params);
+}
+
 /** 把「方向 ⇒ 效果名」的简写展开成落地表条目。 */
 function keyLandings(
   mapping: Partial<Record<AnimationDirection, string>>

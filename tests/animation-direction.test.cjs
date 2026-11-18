@@ -273,5 +273,108 @@ for (const effect of paramsEncoded) {
   }
 }
 
+// ── 6. 04-03 写法 B 的落地知识：方向 → 预设、参数 → 方向 ─────────────
+// 注册表只提供「知识」：引擎拿这张表把 presetKey 换掉（渲染动作在引擎里）。
+function sortedPairs(object) {
+  const source = object || {};
+  return Object.keys(source)
+    .sort()
+    .map((key) => [key, source[key]]);
+}
+
+check(
+  'DIRECTION_PRESET_MAP.fxWipeIn（没有 left：模板库无 wipe(left) 入场模板）',
+  sortedPairs(registry.DIRECTION_PRESET_MAP && registry.DIRECTION_PRESET_MAP.fxWipeIn),
+  [
+    ['down', 'entr:22:4'],
+    ['right', 'entr:29:0'],
+    ['up', 'entr:12:4'],
+  ]
+);
+check(
+  'DIRECTION_PRESET_MAP.fxWipeOut（没有 down：模板库无 wipe(down) 退场模板）',
+  sortedPairs(registry.DIRECTION_PRESET_MAP && registry.DIRECTION_PRESET_MAP.fxWipeOut),
+  [
+    ['left', 'exit:29:0'],
+    ['right', 'exit:29:1'],
+    ['up', 'exit:22:0'],
+  ]
+);
+// 信任边界：映射表里的 presetKey 必须真实存在（不存在就只能 warning，不能抛错）。
+for (const effect of Object.keys(registry.DIRECTION_PRESET_MAP || {})) {
+  const map = registry.DIRECTION_PRESET_MAP[effect];
+  for (const direction of Object.keys(map)) {
+    const presetKey = map[direction];
+    let exists = true;
+    try {
+      registry.getTemplateByPresetKey(presetKey);
+    } catch (error) {
+      exists = false;
+    }
+    checkTrue(
+      `DIRECTION_PRESET_MAP 的 ${effect}/${direction} ⇒ ${presetKey} 在模板库里`,
+      exists,
+      exists ? presetKey : '取不到模板'
+    );
+  }
+}
+
+const derive = registry.deriveDirectionFromParams;
+check('derive fxWipeIn --ppt-wipe-left:100% ⇒ right', derive('fxWipeIn', { '--ppt-wipe-left': '100%' }), 'right');
+check('derive fxWipeIn --ppt-wipe-right:100% ⇒ left', derive('fxWipeIn', { '--ppt-wipe-right': '100%' }), 'left');
+check('derive fxWipeIn --ppt-wipe-bottom:100% ⇒ up', derive('fxWipeIn', { '--ppt-wipe-bottom': '100%' }), 'up');
+check('derive fxWipeIn --ppt-wipe-top:100% ⇒ down', derive('fxWipeIn', { '--ppt-wipe-top': '100%' }), 'down');
+check(
+  'derive fxWipeIn 四条边全 0% ⇒ 推不出方向',
+  derive('fxWipeIn', {
+    '--ppt-wipe-top': '0%',
+    '--ppt-wipe-right': '0%',
+    '--ppt-wipe-bottom': '0%',
+    '--ppt-wipe-left': '0%',
+  }),
+  undefined
+);
+check('derive fxPeek --ppt-peek-left:100% ⇒ right', derive('fxPeek', { '--ppt-peek-left': '100%' }), 'right');
+check('derive fxPeek --ppt-peek-bottom:100% ⇒ up', derive('fxPeek', { '--ppt-peek-bottom': '100%' }), 'up');
+check('derive fxBlindsH --ppt-reveal-pos "0% 100%" ⇒ up', derive('fxBlindsH', { '--ppt-reveal-pos': '0% 100%' }), 'up');
+check('derive fxBlindsH --ppt-reveal-pos "0% 0%" ⇒ down', derive('fxBlindsH', { '--ppt-reveal-pos': '0% 0%' }), 'down');
+check('derive fxBlindsV --ppt-reveal-pos "100% 0%" ⇒ left', derive('fxBlindsV', { '--ppt-reveal-pos': '100% 0%' }), 'left');
+check(
+  'derive fxBlindsH --ppt-reveal-pos "50% 50%" ⇒ 推不出方向',
+  derive('fxBlindsH', { '--ppt-reveal-pos': '50% 50%' }),
+  undefined
+);
+const STRIP_DERIVE = [
+  ['135deg', 'bottomLeft'],
+  ['45deg', 'bottomRight'],
+  ['225deg', 'topLeft'],
+  ['315deg', 'topRight'],
+];
+for (const [angle, direction] of STRIP_DERIVE) {
+  check(`derive fxStrips --ppt-strip-angle ${angle} ⇒ ${direction}`, derive('fxStrips', { '--ppt-strip-angle': angle }), direction);
+}
+check(
+  'derive fxMotionPathLine x=var(...) ⇒ right',
+  derive('fxMotionPathLine', { '--ppt-motion-x': 'var(--ppt-motion-distance)', '--ppt-motion-y': '0px' }),
+  'right'
+);
+check(
+  'derive fxMotionPathLine x=calc(... * -1) ⇒ left',
+  derive('fxMotionPathLine', { '--ppt-motion-x': 'calc(var(--ppt-motion-distance) * -1)', '--ppt-motion-y': '0px' }),
+  'left'
+);
+check(
+  'derive fxMotionPathLine y=var(--ppt-motion-distance-y) ⇒ down',
+  derive('fxMotionPathLine', { '--ppt-motion-x': '0px', '--ppt-motion-y': 'var(--ppt-motion-distance-y)' }),
+  'down'
+);
+check(
+  'derive fxMotionPathLine y=calc(var(--ppt-motion-distance-y) * -1) ⇒ up',
+  derive('fxMotionPathLine', { '--ppt-motion-x': '0px', '--ppt-motion-y': 'calc(var(--ppt-motion-distance-y) * -1)' }),
+  'up'
+);
+check('derive fxMotionPathLine 两个轴都是 0 ⇒ 推不出方向', derive('fxMotionPathLine', { '--ppt-motion-x': '0px', '--ppt-motion-y': '0px' }), undefined);
+check('derive 非参数编码效果（fadeIn）⇒ 推不出方向', derive('fadeIn', { '--ppt-wipe-left': '100%' }), undefined);
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
