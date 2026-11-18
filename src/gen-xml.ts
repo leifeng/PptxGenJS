@@ -1952,8 +1952,12 @@ function buildSlideTimingXml(slide: PresSlide): string {
     'addAnimation'
   );
   if (slide._animationWarnings) {
+    // 同一条警告只记一次：`write()` / `writeFile()` / `stream()` 各自都会重新
+    // 渲染本页，写盘两次不能让 `getAnimationWarnings()` 翻倍。
     for (const warning of result.warnings) {
-      slide._animationWarnings.push(warning);
+      if (slide._animationWarnings.indexOf(warning) === -1) {
+        slide._animationWarnings.push(warning);
+      }
     }
   }
   return result.xml;

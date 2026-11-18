@@ -625,10 +625,19 @@ async function writeTimeChecks() {
     slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
     slide.addAnimation('card-a', { effect: 'flipInX', duration: 1000 });
     await pptx.write({ outputType: 'nodebuffer' });
+    const firstWrite = slide.getAnimationWarnings().length;
     checkTrue(
       '写盘期的降级警告回填进 getAnimationWarnings()',
-      slide.getAnimationWarnings().length > 0,
+      firstWrite > 0,
       brief(slide.getAnimationWarnings())
+    );
+
+    // 写第二次（write() / writeFile() 各自都会重新渲染本页），警告不能翻倍。
+    await pptx.write({ outputType: 'nodebuffer' });
+    check(
+      '重复写盘不会让 getAnimationWarnings() 翻倍',
+      slide.getAnimationWarnings().length,
+      firstWrite
     );
   }
 }
