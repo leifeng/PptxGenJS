@@ -2,16 +2,16 @@
 status: investigating
 trigger: "demo中node版本生成带动画的示例中动画无效"
 created: 2026-11-18T02:33:11Z
-updated: 2026-11-18T13:50:00Z
+updated: 2026-11-18T14:20:00Z
 ---
 
 ## Current Focus
 <!-- OVERWRITE on each update - reflects NOW -->
 
-hypothesis: "第 4 轮：退场动画的可见性时序错了 —— 退场模板是从同族入场模板派生的，带着开头那个 style.visibility=visible 的 <p:set>，派生器又在末尾追加了 style.visibility=hidden 的 <p:set>，两个 set 的延时都是 0，于是形状在动画开始前就被隐藏，动画播在一个看不见的形状上（肉眼=没效果）。真实 PowerPoint 的 9 个退场样本只有结尾一个 hidden，延时 = dur-1"
-test: "已执行：扫描仓外 E:/test/ppt/analysis/animations/ 下 46 个真实 PowerPoint 导出样本，统计每个家族的 visibility set 模式（entr 18 个全 visible@0；exit 9 个全 hidden@(dur-1)，dur=500→499、dur=700→699；emph 4 个、path 1 个无 set）；扫描本仓模板库（entrance 75 个 visible@0、emphasis 无 visibility set、exit 42 个 visible@0+hidden@0、path 1 个 visible@0）；修 scripts/derive-templates.cjs（摘掉继承来的 visible set、终态隐藏改用 __ENDDELAY__ 占位符）+ src/animations/engine.ts（回填 __ENDDELAY__ = duration-1）+ 重生成 src/animations/exit.ts；新增守卫测试 tests/animation-exit-visibility.test.cjs 并做回滚重验；把生成的退场行为与真实样本 anim-29_淡出_slide29_preset10_exit.xml 逐段比对"
-expecting: "机器可验证部分已全部达成：42 条退场模板只剩结尾一个 hidden@__ENDDELAY__、42/42 无残留 visible；端到端渲染的延时 == duration-1（500→499、700→699、1000→999）；生成的 slide4 退场行为与真实样本在 animEffect + visibility set 上逐字节一致；npm test 10 个文件 0 失败。剩余：人工 UAT 结账（退场动画肉眼是否真的播出来）"
-next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388497 字节，第 4 轮构建）→ 放映 → 重点看第 4 页（fadeOut 退场）与第 5 页起的退场效果页（bounceOut / zoomOut / rotateOut / fxWheelOut / slideOut 系列），确认形状是否「动完才消失」而不是「一开始就消失 / 什么都不动」。若仍有效果不动，请指出具体页码与效果名"
+hypothesis: "第 5 轮：组合体（backIn* / backOut* / tada）的两段被拆成了两个各自 cond delay=indefinite 的顶层点击组 —— src/animations/engine.ts 的 renderEffectSegments 对 owner.templates 里的每张模板各渲染一份完整三层骨架，于是第二段要再点一次才播；退场组合体（backOut*）还会在第一段结束时已把形状隐藏，第二段播在看不见的形状上。注册表 note 与 03-03-PLAN 口径 5 都写明两段必须同时播放"
+test: "已执行：逐页 dump 121 页产物的「点击组 → 行为」结构，确认只有 9 个组合体页出现两个顶层组，且恰好对应注册表里 presetKeys.length>1 的 9 个效果（backInDown/Left/Right/Up、backOutDown/Left/Right/Up、tada），与用户报的「backIn 和 backout 不管用」吻合；核对 src/animations/registry.ts:1286/:1381 的注册表 note（两张模板同时播放是 Phase 3 组装的职责 / 放大模板与钟摆模板同时播放）与 .planning/phases/03-xml/03-03-PLAN.md:161 口径 5（两段内层 par 插进同一个 click 组的中层 childTnLst、共用一个 grpId 与一条 bldP）；核对真实样本库 E:/test/ppt/analysis/animations/ 的 42 个样本（全部是单个 clickEffect 行为、无 withEffect ⇒ 组合体是本仓自造近似，没有真实样本可比）；修 src/animations/engine.ts（第一段撑起点击组骨架，其余段作为同组内的 withEffect 兄弟行为 par）+ 改 tests/animation-engine.test.cjs 的 SC5 断言（原断言把错误结构钉死）+ 新增 tests/animation-combo-group.test.cjs；回滚重验；重生成 demo 并逐页复查"
+expecting: "机器可验证部分已全部达成：9 个组合体页都变成「1 个点击组 + 2 个行为 par（clickEffect + withEffect）+ 共用 grpId + 1 条 bldP」；组合体 + meantime 子效果仍是 1 个点击组、3 个行为 par；两个独立 click 效果仍是 2 个点击组（没被误合并）；121 页里除第 1 页（demo 刻意放两个独立 click 效果）外全部只有 1 个点击组；npm test 11 个测试文件 0 失败。剩余：人工 UAT 结账（9 个组合体页肉眼是否真的同时播）"
+next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388484 字节，第 5 轮构建）→ 放映 → 重点看第 5–12 页（backInDown/Left/Right/Up、backOutDown/Left/Right/Up）与第 110 页（tada），确认两段是否**同时**播出来（而不是要点两次）；若仍有效果不动，请指出具体页码与效果名"
 
 ## Symptoms
 <!-- Written during gathering, then IMMUTABLE -->
@@ -212,6 +212,27 @@ started: "从来没成功过（用户确认），非回归"
   found: "scripts/derive-templates.cjs 新增 stripEntranceVisibilitySet()（摘掉继承来的 visible set）+ 终态隐藏片段改用 __ENDDELAY__ 占位符；src/animations/engine.ts 在 renderTemplate 与 renderInnerLayer 里回填 __ENDDELAY__ = max(0, duration-1)；重生成 src/animations/exit.ts（42/42 条只剩结尾一个 hidden@__ENDDELAY__、0 处残留 val=visible、42 处 __ENDDELAY__；entrance/emphasis/path 重生成后逐字节不变）；新增 tests/animation-exit-visibility.test.cjs（95 条断言：模板层 42 条形态 + 端到端 7 个单段退场效果 × 3 种 duration 的延时 == duration-1 + 入场对照组仍是 visible@0）；回滚重验：stash 掉 engine.ts + exit.ts 后该测试 RED 28/95、还原后 GREEN 95/95；npm test = 10 个测试文件 / 0 失败；重新生成 demos/node/PptxGenJS_Animation_Demo.pptx（388497 字节、121 页、121 段 timing、117 效果全部拼出 timing、自检通过）；生成的 slide4 退场行为与真实样本 anim-29_淡出_slide29_preset10_exit.xml 逐段比对：animEffect 与 visibility set 完全一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden），差异只剩我们多出的 grpId 与 iterate"
   implication: "第 3 个根因已闭合且有非空跑守卫；退场动画在 XML 层面已与真实 PowerPoint 产物对齐，剩下的只有人眼确认"
 
+- timestamp: 2026-11-18T14:20:00Z
+  checked: 第 4 轮修复后的人工 UAT 反馈
+  found: "用户答：大部分都可以了，但 backIn 和 backout 效果不管用（用户自定义回答，原文「大部分都可以了，backIn 和 backout 效果不管用」）"
+  implication: "前 4 轮的修复覆盖了单段效果；剩下的失败集中在**组合体**（注册表里一个效果名映射两张模板的那 9 个：backIn* / backOut* / tada）—— 于是按用户点名的效果名反查注册表"
+- timestamp: 2026-11-18T14:20:00Z
+  checked: 逐页 dump 产物的「顶层点击组 → 行为」结构（121 页）
+  found: "只有 9 页出现**两个**各自带 cond delay=indefinite 的顶层组（第 5–12 页与第 110 页）；这 9 页恰好是注册表里 presetKeys.length>1 的 9 个组合体（第 5–8 页 backInDown/Left/Right/Up，第 9–12 页 backOutDown/Left/Right/Up，第 110 页 tada）。第 5 页旧结构：2/entr/7@clickEffect 与 54/entr/0@clickEffect 分属两个顶层组"
+  implication: "第 4 个根因坐实：组合体的两段被拆成了两个点击组 —— 第二段要再点一次才播（用户看到的就是「点了没反应」），退场组合体还会因为第一段结束时已把形状隐藏而彻底看不见"
+- timestamp: 2026-11-18T14:20:00Z
+  checked: 规范口径核对（注册表 note + 03-03 计划）
+  found: "src/animations/registry.ts:1286 backInDown 的 note 写「两张模板同时播放是 Phase 3 组装的职责」；:1381 tada 的 note 写「放大模板（emph:6:0）与钟摆模板（emph:32:0）同时播放」；.planning/phases/03-xml/03-03-PLAN.md:161 口径 5 写「combo 作为嵌套效果：它的两段内层 par 都插进同一个 click 组的中层 childTnLst（顺序同 presetKeys），仍共用一个 grpId 与一条 bldP」"
+  implication: "规范从一开始就要「同一个点击组」；旧实现（每张模板各渲染一份完整三层骨架）没照做 —— 是实现偏离规范，不是规范缺失"
+- timestamp: 2026-11-18T14:20:00Z
+  checked: 真实样本库能否提供组合体对照
+  found: "E:/test/ppt/analysis/animations/ 的 42 个真实 PowerPoint 导出样本全部是**单个** clickEffect 行为（grep nodeType 计数：42 个 clickEffect、0 个 withEffect）"
+  implication: "真实 PowerPoint 里一个动画条目 = 一个行为 = 一个点击组；组合体是本仓自造的近似（D-13），没有真实样本可比 ⇒ 本轮只能按注册表 note + 计划口径 + OOXML 语义（withEffect = 与前一个同时）来判定正确结构"
+- timestamp: 2026-11-18T14:20:00Z
+  checked: 第 5 轮修复落地、守卫测试与整产物复查
+  found: "src/animations/engine.ts 的 renderEffectSegments 改为：第一张模板撑起三层骨架（clickEffect），其余模板用 renderInnerLayer 只渲染最内层行为 par、nodeType 固定 withEffect，与嵌套效果一起作为同组兄弟插进中层 childTnLst；tests/animation-engine.test.cjs 的 SC5 断言随结构更正（深度 1 的 par 从 2 改为 1 + 新增 nodeType 断言）；新增 tests/animation-combo-group.test.cjs（101 条断言：9 个组合体各 9 项 + 组合体+meantime + 两个独立 click 的对照组）；回滚重验：stash 掉 engine.ts 后 RED 19 项（点击组数 got 2 expected 1、nodeType got clickEffect/clickEffect）、还原后 GREEN 101/101；npm test = 11 个测试文件 / 0 失败；重生成 demos/node/PptxGenJS_Animation_Demo.pptx（388484 字节、121 页、121 段 timing、117 效果全部拼出 timing、自检通过）；逐页复查：第 5–12 页与第 110 页均为 1 个点击组 + clickEffect/withEffect 两个行为 par，其余 120 页全部只有 1 个点击组（仅第 1 页是 demo 刻意放的两个独立 click 效果）"
+  implication: "第 4 个根因已闭合且有非空跑守卫；组合体在 XML 层面已是「同一个点击组里的同时播放两段」，剩下的只有人眼确认"
+
 ## Reasoning Checkpoint
 <!-- MANDATORY before fixing：假设 / 证据 / 反证路径 / 修复理由 / 盲区 / 候选原因 / AND 门 -->
 
@@ -232,10 +253,10 @@ and_gate: "假设成立需 AND 全部满足：样本/模板/注册表/OOXML 语�
 ## Resolution
 <!-- OVERWRITE as understanding evolves -->
 
-root_cause: "三个叠加缺陷。① fill 极性反转（第 1 轮）：D3-13 把仓外规范 animation-format.md §2.6 的 CSS animation-fill-mode 规则（in/attention ⇒ remove）移植到 OOXML 的 <p:cTn fill>（ST_TLTimeFillState：hold=终态保留、remove=终态丢弃）上，两者恰好相反；src/animations/engine.ts 的 deriveFillForEffect 把模板自带的 fill=hold 覆写成 remove。② mainSeq 的点击推进条件源缺失（第 2 轮，用户 UAT 反馈「还是不播放」后定位）：<p:seq> 上没有 <p:prevCondLst> / <p:nextCondLst>，而 mainSeq 下挂的点击组用的是 <p:cond delay=indefinite/>（等一次点击）—— 把「用户点击」推进进 mainSeq 的条件源正是 <p:nextCondLst> 的 evt=onNext + <p:sldTgt/>；缺了它点击组永远等不到触发。③ 退场动画的可见性时序错误（第 4 轮，用户 UAT 反馈「能播放了但退场没效果」后定位）：退场模板由同族入场模板派生，带着开头那个 style.visibility=visible 的 <p:set>（延时 0），派生器追加的 style.visibility=hidden 的 <p:set> 延时也是 0 ⇒ 形状在动画开始前就被隐藏，动画播在看不见的形状上，肉眼就是「没效果」；真实 PowerPoint 的 9 个退场样本只有结尾一个 hidden，延时 = dur-1。① ② 表现为「动画窗格有条目、点击不播放」，③ 表现为「点了触发、但看不到动画」，前者是点击链断了，后者是载荷时序错了 —— 三者都必须逐层比对真实 PowerPoint 产物才能分辨"
+root_cause: "四个叠加缺陷。① fill 极性反转（第 1 轮）：D3-13 把仓外规范 animation-format.md §2.6 的 CSS animation-fill-mode 规则（in/attention ⇒ remove）移植到 OOXML 的 <p:cTn fill>（ST_TLTimeFillState：hold=终态保留、remove=终态丢弃）上，两者恰好相反；src/animations/engine.ts 的 deriveFillForEffect 把模板自带的 fill=hold 覆写成 remove。② mainSeq 的点击推进条件源缺失（第 2 轮，用户 UAT 反馈「还是不播放」后定位）：<p:seq> 上没有 <p:prevCondLst> / <p:nextCondLst>，而 mainSeq 下挂的点击组用的是 <p:cond delay=indefinite/>（等一次点击）—— 把「用户点击」推进进 mainSeq 的条件源正是 <p:nextCondLst> 的 evt=onNext + <p:sldTgt/>；缺了它点击组永远等不到触发。③ 退场动画的可见性时序错误（第 4 轮，用户 UAT 反馈「能播放了但退场没效果」后定位）：退场模板由同族入场模板派生，带着开头那个 style.visibility=visible 的 <p:set>（延时 0），派生器追加的 style.visibility=hidden 的 <p:set> 延时也是 0 ⇒ 形状在动画开始前就被隐藏，动画播在看不见的形状上；真实 PowerPoint 的 9 个退场样本只有结尾一个 hidden，延时 = dur-1。④ 组合体被拆成两个点击组（第 5 轮，用户 UAT 反馈「backIn 和 backout 不管用」后定位）：renderEffectSegments 对 owner.templates 里的每张模板各渲染一份完整三层骨架，于是组合体（backIn*/backOut*/tada）的两段变成两个各自 delay=indefinite 的顶层点击组 —— 第二段要再点一次才播，退场组合体还会因为第一段结束时已把形状隐藏而彻底看不见；注册表 note 与 03-03-PLAN 口径 5 都要求两段是同一个点击组里的兄弟行为 par（第二段 withEffect = 同时播放）。① ② 表现为「动画窗格有条目、点击不播放」，③ 表现为「点了触发、但看不到动画」，④ 表现为「只动一半 / 要点两次」—— 四者都必须逐层比对真实 PowerPoint 产物（或规范口径）才能分辨"
 
-fix: "① src/animations/engine.ts 新增 FILL_BY_FAMILY（in/out/attention/path 全部 hold），deriveFillForEffect 返回该表（显式 config.fill 仍优先、模板无 fill 时不注入保持不变）；② src/animations/engine.ts 的 TIMING_BODY_CLOSE 补上与真实样本逐字节一致的 <p:prevCondLst> / <p:nextCondLst>；③ scripts/derive-templates.cjs 新增 stripEntranceVisibilitySet() 摘掉退场模板继承来的 visible set，终态隐藏片段的延时改用新占位符 __ENDDELAY__；src/animations/engine.ts 在 renderTemplate / renderInnerLayer 里回填 __ENDDELAY__ = max(0, duration-1)；重生成 src/animations/exit.ts（42 条）；④ 新增 tests/animation-fill-polarity.test.cjs、tests/animation-seq-conditions.test.cjs、tests/animation-exit-visibility.test.cjs 三个守卫测试；⑤ 修正 tests/animation-engine.test.cjs 的 D3-14 断言（只统计 <p:stCondLst> 内的 <p:cond>）与 6 处钉死反极性的断言"
+fix: "① src/animations/engine.ts 新增 FILL_BY_FAMILY（in/out/attention/path 全部 hold），deriveFillForEffect 返回该表（显式 config.fill 仍优先、模板无 fill 时不注入保持不变）；② src/animations/engine.ts 的 TIMING_BODY_CLOSE 补上与真实样本逐字节一致的 <p:prevCondLst> / <p:nextCondLst>；③ scripts/derive-templates.cjs 新增 stripEntranceVisibilitySet() 摘掉退场模板继承来的 visible set，终态隐藏片段的延时改用新占位符 __ENDDELAY__；src/animations/engine.ts 在 renderTemplate / renderInnerLayer 里回填 __ENDDELAY__ = max(0, duration-1)；重生成 src/animations/exit.ts（42 条）；④ src/animations/engine.ts 的 renderEffectSegments 改为「一个效果一段」：第一张模板渲染完整三层骨架，其余模板用 renderInnerLayer 只渲染最内层行为 par 且 nodeType 固定 withEffect，与嵌套效果一起作为同组兄弟插进中层 <p:childTnLst>（共用组拥有者的 grpId 与那一条 <p:bldP>）；⑤ 新增 tests/animation-fill-polarity.test.cjs、tests/animation-seq-conditions.test.cjs、tests/animation-exit-visibility.test.cjs、tests/animation-combo-group.test.cjs 四个守卫测试；⑥ 修正 tests/animation-engine.test.cjs 的 D3-14 断言（只统计 <p:stCondLst> 内的 <p:cond>）、6 处钉死反极性的断言，以及 SC5 组把组合体钉成「两个顶层点击组」的错误断言"
 
-verification: "① 守卫测试 RED→GREEN：回滚 fill 修复后 animation-fill-polarity RED 25/30、animation-engine RED 238/247；回滚 seq 修复后 animation-seq-conditions RED 6/13；回滚退场修复（stash engine.ts + exit.ts）后 animation-exit-visibility RED 28/95、还原后 95/95 ⇒ 三处修复各自都有非空跑信号；② npm test 10 个测试文件全部通过（修复后）；③ 重新生成 demos/node/PptxGenJS_Animation_Demo.pptx（388497 字节、121 页、121 段 timing、117 个效果全部拼出 timing、自检标签配平/spid 命中/cTn id 无重复）；④ 与真实 PowerPoint 产物逐字节比对：<p:seq> 头尾一致、两个条件表各恰好 1 个且位置正确、退场行为段（animEffect + visibility set）与 anim-29_淡出_slide29_preset10_exit.xml 一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden）；⑤ 播放表现本机无法自动验证（PowerPoint COM 报 0x80080005 CO_E_SERVER_EXEC_FAILURE），第 1 轮人工 UAT「还是不播放」、第 2 轮「能播放了但退场没效果」，第 3 轮修复后需再次人工 UAT 确认退场动画"
+verification: "① 守卫测试 RED→GREEN：回滚 fill 修复后 animation-fill-polarity RED 25/30、animation-engine RED 238/247；回滚 seq 修复后 animation-seq-conditions RED 6/13；回滚退场修复（stash engine.ts + exit.ts）后 animation-exit-visibility RED 28/95；回滚组合体修复（stash engine.ts）后 animation-combo-group RED 19/101 ⇒ 四处修复各自都有非空跑信号；② npm test 11 个测试文件全部通过（修复后）；③ 重新生成 demos/node/PptxGenJS_Animation_Demo.pptx（388484 字节、121 页、121 段 timing、117 效果全部拼出 timing、自检标签配平/spid 命中/cTn id 无重复）；④ 与真实 PowerPoint 产物逐字节比对：<p:seq> 头尾一致、两个条件表各恰好 1 个且位置正确、退场行为段（animEffect + visibility set）与 anim-29_淡出_slide29_preset10_exit.xml 一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden）；⑤ 整产物结构复查：121 页里只有第 1 页有 2 个顶层点击组（demo 刻意放的两个独立 click 效果），9 个组合体页（5–12、110）均为 1 个点击组 + clickEffect/withEffect 两个行为 par + 1 条 bldP，其余页各 1 个点击组；⑥ 播放表现本机无法自动验证（PowerPoint COM 报 0x80080005 CO_E_SERVER_EXEC_FAILURE）：第 1 轮 UAT「还是不播放」、第 2 轮「能播放了但退场没效果」、第 4 轮「大部分可以了但 backIn/backout 不管用」，本轮修复后需再次人工 UAT 确认 9 个组合体页"
 
-files_changed: ["src/animations/engine.ts", "src/animations/exit.ts", "scripts/derive-templates.cjs", "tests/animation-fill-polarity.test.cjs", "tests/animation-seq-conditions.test.cjs", "tests/animation-exit-visibility.test.cjs", "tests/animation-engine.test.cjs", "demos/node/demo_animation.js", ".planning/phases/03-xml/03-VERIFICATION.md", ".planning/phases/03-xml/03-UAT.md", ".planning/debug/node-demo-animation-noop.md", ".planning/debug/knowledge-base.md"]
+files_changed: ["src/animations/engine.ts", "src/animations/exit.ts", "scripts/derive-templates.cjs", "tests/animation-fill-polarity.test.cjs", "tests/animation-seq-conditions.test.cjs", "tests/animation-exit-visibility.test.cjs", "tests/animation-combo-group.test.cjs", "tests/animation-engine.test.cjs", "demos/node/demo_animation.js", ".planning/phases/03-xml/03-VERIFICATION.md", ".planning/phases/03-xml/03-UAT.md", ".planning/debug/node-demo-animation-noop.md", ".planning/debug/knowledge-base.md"]

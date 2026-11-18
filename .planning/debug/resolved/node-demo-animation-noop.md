@@ -2,16 +2,16 @@
 status: investigating
 trigger: "demo中node版本生成带动画的示例中动画无效"
 created: 2026-11-18T02:33:11Z
-updated: 2026-11-18T14:00:00Z
+updated: 2026-11-18T14:20:00Z
 ---
 
 ## Current Focus
 <!-- OVERWRITE on each update - reflects NOW -->
 
-hypothesis: "第 4 轮：退场动画的可见性时序错了 —— 退场模板是从同族入场模板派生的，带着开头那个 style.visibility=visible 的 <p:set>，派生器又在末尾追加了 style.visibility=hidden 的 <p:set>，两个 set 的延时都是 0，于是形状在动画开始前就被隐藏，动画播在一个看不见的形状上（肉眼=没效果）。真实 PowerPoint 的 9 个退场样本只有结尾一个 hidden，延时 = dur-1"
-test: "已执行：扫描仓外 E:/test/ppt/analysis/animations/ 下 46 个真实 PowerPoint 导出样本，统计每个家族的 visibility set 模式（entr 18 个全 visible@0；exit 9 个全 hidden@(dur-1)，dur=500→499、dur=700→699；emph 4 个、path 1 个无 set）；扫描本仓模板库（entrance 75 个 visible@0、emphasis 无 visibility set、exit 42 个 visible@0+hidden@0、path 1 个 visible@0）；修 scripts/derive-templates.cjs（摘掉继承来的 visible set、终态隐藏改用 __ENDDELAY__ 占位符）+ src/animations/engine.ts（回填 __ENDDELAY__ = duration-1）+ 重生成 src/animations/exit.ts；新增守卫测试 tests/animation-exit-visibility.test.cjs 并做回滚重验；把生成的退场行为与真实样本 anim-29_淡出_slide29_preset10_exit.xml 逐段比对"
-expecting: "机器可验证部分已全部达成：42 条退场模板只剩结尾一个 hidden@__ENDDELAY__、42/42 无残留 visible；端到端渲染的延时 == duration-1（500→499、700→699、1000→999）；生成的 slide4 退场行为与真实样本在 animEffect + visibility set 上逐字节一致；npm test 10 个文件 0 失败。剩余：人工 UAT 结账（退场动画肉眼是否真的播出来）"
-next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388497 字节，第 4 轮构建）→ 放映 → 重点看第 4 页（fadeOut 退场）与第 5 页起的退场效果页（bounceOut / zoomOut / rotateOut / fxWheelOut / slideOut 系列），确认形状是否「动完才消失」而不是「一开始就消失 / 什么都不动」。若仍有效果不动，请指出具体页码与效果名"
+hypothesis: "第 5 轮：组合体（backIn* / backOut* / tada）的两段被拆成了两个各自 cond delay=indefinite 的顶层点击组 —— src/animations/engine.ts 的 renderEffectSegments 对 owner.templates 里的每张模板各渲染一份完整三层骨架，于是第二段要再点一次才播；退场组合体（backOut*）还会在第一段结束时已把形状隐藏，第二段播在看不见的形状上"
+test: "已执行：逐页 dump 121 页产物的「点击组 → 行为」结构，确认只有 9 个组合体页出现两个顶层组，恰好对应注册表里 presetKeys.length>1 的 9 个效果；核对 src/animations/registry.ts:1286/:1381 的注册表 note 与 .planning/phases/03-xml/03-03-PLAN.md:161 口径 5（两段插进同一个 click 组的中层 childTnLst、共用一个 grpId 与一条 bldP）；核对真实样本库 42 个样本（全部单个 clickEffect、无 withEffect ⇒ 组合体无真实样本可比）；修 src/animations/engine.ts + 改 SC5 断言 + 新增 tests/animation-combo-group.test.cjs；回滚重验；重生成 demo 并逐页复查"
+expecting: "机器可验证部分已全部达成：9 个组合体页都变成「1 个点击组 + 2 个行为 par（clickEffect + withEffect）+ 共用 grpId + 1 条 bldP」；组合体 + meantime 仍是 1 个点击组、3 个行为 par；两个独立 click 效果仍是 2 个点击组；121 页里除第 1 页外全部只有 1 个点击组；npm test 11 个测试文件 0 失败。剩余：人工 UAT 结账"
+next_action: "请用户关闭所有 PowerPoint 窗口后重新打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388484 字节，第 5 轮构建）→ 放映 → 重点看第 5–12 页（backIn*/backOut*）与第 110 页（tada），确认两段是否同时播出来；若仍有效果不动，请指出具体页码与效果名"
 
 ## Symptoms
 <!-- Written during gathering, then IMMUTABLE -->
@@ -164,3 +164,15 @@ started: "从来没成功过（用户确认），非回归"
   - 提交：`e93cc8cb fix(animations): hide exiting shapes at the end of the effect, not at the start`（`src/animations/engine.ts`、`src/animations/exit.ts`、`scripts/derive-templates.cjs`、`tests/animation-exit-visibility.test.cjs`）。
   - 状态仍为 `investigating`：唯一剩余关卡是用户人工 UAT（退场动画肉眼是否「动完才消失」）。本机 COM 自动化不可用（`New-Object -ComObject PowerPoint.Application` → `80080005 CO_E_SERVER_EXEC_FAILURE`）。**尚未删除活动副本** `.planning/debug/node-demo-animation-noop.md`。
   - 教训：① 「结构差分归零 + 全量回归绿」≠「可播放」（第 1 轮）；② 「结构普查无差异」也不等于「可播放」（第 3 轮）—— 必须比对**载荷的时间轴**；③ 退场这类「与入场语义相反」的效果，必须用**同语义**的真实样本比对，而仓内唯一那份导出样本里根本没有 exit 行为。
+
+- **第 5 轮（2026-11-18T14:20:00Z）：组合体被拆成两个点击组。** 第 4 轮的结论同样只覆盖了**结构**层，而且只查了「一页一个效果」的常态 —— 组合体（一个效果名映射两张模板）从来没被单独审过。
+  - 用户在该轮修复落地后的 UAT 反馈：「**大部分都可以了，但 backIn 和 backout 效果不管用**」—— 正好指向注册表里的 9 个组合体（backInDown/Left/Right/Up、backOutDown/Left/Right/Up、tada）。
+  - 决定性证据：逐页 dump 121 页产物的「顶层点击组 → 行为」结构，只有 **9 页**出现**两个**各自带 `cond delay="indefinite"` 的顶层组（第 5–12 页与第 110 页），且恰好就是那 9 个组合体。旧结构示例（第 5 页 backInDown）：`2/entr/7@clickEffect` 与 `54/entr/0@clickEffect` 分属两个顶层组。
+  - 规范口径：`src/animations/registry.ts:1286` backInDown 的 note「两张模板**同时播放**是 Phase 3 组装的职责」、`:1381` tada 的 note「放大模板与钟摆模板**同时播放**」；`.planning/phases/03-xml/03-03-PLAN.md:161` 口径 5「combo 作为嵌套效果：它的两段内层 par 都插进同一个 click 组的中层 childTnLst（顺序同 presetKeys），仍共用一个 grpId 与一条 bldP」。⇒ 规范从一开始就要「同一个点击组」，旧实现没照做。
+  - 真实样本对照：`E:/test/ppt/analysis/animations/` 的 42 个真实 PowerPoint 导出样本**全部**是单个 `clickEffect` 行为（0 个 `withEffect`）⇒ 真实 PowerPoint 里一个动画条目 = 一个行为 = 一个点击组；组合体是本仓自造的近似（D-13），**没有真实样本可比**，只能按注册表 note + 计划口径 + OOXML 语义（`withEffect` = 与前一个同时播放）判定正确结构。
+  - 修复：`src/animations/engine.ts` 的 `renderEffectSegments()` 改为「一个效果一段」—— 第一张模板渲染完整三层骨架（`nodeType="clickEffect"`），其余模板用 `renderInnerLayer()` 只渲染最内层行为 par 且 `nodeType` 固定 `withEffect`，与嵌套效果一起作为**同组兄弟**插进中层 `<p:childTnLst>`（共用组拥有者的 grpId 与那一条 `<p:bldP>`）。同步更正 `src/animations/engine.ts` 文件头与函数 JSDoc 里「combo 展开成多段平级 par」的旧口径。
+  - 守卫测试：新增 `tests/animation-combo-group.test.cjs`（101 条断言：9 个组合体各 9 项 + 组合体+meantime 仍 1 个点击组/3 个行为 par + 两个独立 click 效果仍 2 个点击组的对照组）；更正 `tests/animation-engine.test.cjs` SC5 组里把错误结构钉死的断言（「深度 1 的 par 恰有 2 个」→ 1 个，并新增 nodeType clickEffect/withEffect 断言）。回滚修复后 RED 19/101、还原后 GREEN 101/101；`npm test` 11 个文件 0 失败。
+  - 产物与复查：重新生成 `demos/node/PptxGenJS_Animation_Demo.pptx`（**388484 字节**、121 页、121 段 timing、117 效果全部拼出 timing、自检通过）；逐页复查：第 5–12 页与第 110 页均为 **1 个点击组 + clickEffect/withEffect 两个行为 par**，其余 120 页各 1 个点击组（仅第 1 页是 demo 刻意放的两个独立 click 效果）。
+  - 提交：`90b64492 fix(animations): play combo effects as one click group instead of two`（`src/animations/engine.ts`、`tests/animation-engine.test.cjs`、`tests/animation-combo-group.test.cjs`）。
+  - 状态仍为 `investigating`：唯一剩余关卡是用户人工 UAT（9 个组合体页肉眼是否真的同时播）。**尚未删除活动副本** `.planning/debug/node-demo-animation-noop.md`。
+  - 教训：① 「结构普查无差异」要按**页面形态**分维度查 —— 组合体页（一个效果多张模板）与单模板页的结构根本不同，不能只普查「一页一效果」的常态；② 组合体这类「自己拼出来的效果」没有真实样本可比，判定依据必须回到**注册表 note 与计划口径**（本仓里这两处都写着「同时播放」）；③ 用户点名「哪几个效果不行」是最高价值的定位线索 —— 直接反查注册表里同名效果的模板数即可锁定范围。
