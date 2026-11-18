@@ -32,9 +32,9 @@ deferred:
   - truth: "嵌套效果被放进 click 组中层 par 的 childTnLst 时，PowerPoint 是否按预期把该组视为一次点击播放（而非等前一个效果播完再播）——本阶段无法自动验证。"
     addressed_in: Phase 5
     evidence: "ROADMAP.md:110「…被真实 PowerPoint 打开验证过」+ ROADMAP.md:115 SC2（COM 自动化打开并播放验证）"
-  - truth: "D3-13 的 fill 推导与真实 PowerPoint 产物相反——样本 动画示例.xml 的 52/52 入场效果用 fill=\"hold\"，42 条退场模板用 fill=\"remove\"。"
+  - truth: "D3-13 的入场/强调 fill 极性已按真实样本纠正并由代码固定（52/52 入场用 fill=\"hold\"；模板×样本交叉制表 119/119 一致）；仍未实证的只剩退场/路径极性——真实样本 动画示例.xml 不含 exit/path 行为可比，当前按 OOXML 终态语义 + 注册表 defaultFill 取 hold。"
     addressed_in: Phase 5
-    evidence: "ROADMAP.md:110 + ROADMAP.md:115 SC2；03-VALIDATION.md:87-96 Manual-Only 第 2 行（fill=\"remove\" 可接受性，PRM-01/D3-13）"
+    evidence: "调试会话 node-demo-animation-noop（.planning/debug/resolved/node-demo-animation-noop.md）：src/animations/engine.ts 改为 FILL_BY_FAMILY 四家族统一 hold；tests/animation-fill-polarity.test.cjs 30/30（修复前 RED 25/30，证明非空跑）；tests/animation-engine.test.cjs 247/247；npm test 8 文件全绿；重新生成的示例与真实样本共享的 26 个效果 fill 差异归零（26/26 极性一致）。退场/路径极性仍需真机 PowerPoint 复核。"
 behavior_unverified_items:
   - truth: "D3-07：同一元素被多个效果动画时产出多条同 spid 不同 grpId 的 <p:bldP>，MS-OE376 的 bldP 唯一性按 (spid, build) 判定（03-01 ASSUMPTION 第 18 条）"
     test: "用真实 PowerPoint（COM 自动化）打开生成的 .pptx，对同一形状施加两个效果（各一条 <p:bldP>、同 spid 不同 grpId），打开「动画窗格」检查分组构建是否被接受"
@@ -48,10 +48,10 @@ behavior_unverified_items:
     test: "用真实 PowerPoint 打开带 'click + meantime' 组合的 .pptx，触发一次点击，观察第二个效果是否随第一次点击立即开始（而非等待前一个效果播完）"
     expected: "一次点击内两个效果按 click→withEffect 顺序衔接播放，无二次点击等待"
     why_human: "播放时序语义属于实时行为，仓内只有结构断言（顶层组数、内层 par 深度、nodeType 分布），无法观察播放顺序"
-  - truth: "D3-13：fill 推导（in⇒remove / out⇒hold）与真实 PowerPoint 产物的极性相反（03-04 ASSUMPTION 第 10 条）"
-    test: "用真实 PowerPoint 对同一形状分别施加入场与退场效果，导出其 <p:timing>，比对行为节点 <p:cTn> 上的 fill 属性取值"
-    expected: "确认真实产物用的是入场 fill=\"hold\" / 退场 fill=\"remove\"，据此决定是否翻转 deriveFillForEffect 的分支（src/animations/engine.ts:214）"
-    why_human: "只有真实 PowerPoint 的产物才是权威样本；仓内实现与样本 动画示例.xml 已知相反，无法由程序自证"
+  - truth: "D3-13 的入场/强调极性已由代码纠正并与真实样本对齐（四个家族统一推导 hold）；剩余未实证项是退场/路径 fill 极性——真实样本 动画示例.xml 只含 entr/emph，无 exit/path 行为可比（03-04 ASSUMPTION 第 10 条）"
+    test: "用真实 PowerPoint 对同一形状施加退场与路径效果，导出其 <p:timing>，比对行为节点 <p:cTn> 上的 fill 属性取值；同时在动画窗格点击入场效果确认可播放"
+    expected: "退场/路径行为节点的 fill 与 src/animations/engine.ts 的 FILL_BY_FAMILY（out/path ⇒ hold）一致；入场/强调动画可正常播放"
+    why_human: "退场/路径在仓内没有真实样本可比，fill 的终态语义只能由真实播放器裁决；本机 COM 自动化不可用（CO_E_SERVER_EXEC_FAILURE 0x80080005）"
 human_verification:
   - test: "把「同一形状 + 两个效果」的 .pptx 交给真实 PowerPoint（COM 自动化）打开，检查动画窗格里的分组构建是否被接受（同 spid 两条 <p:bldP>）"
     expected: "文件不提示修复；两个效果各自独立成组"
@@ -59,9 +59,9 @@ human_verification:
   - test: "用真实 PowerPoint 打开带 'click + meantime' 的 .pptx，触发一次点击，观察 withEffect 子效果是否随本次点击立即播放"
     expected: "一次点击内两段动画顺序衔接，无需第二次点击"
     why_human: "播放时序是实时行为，仓内无 PowerPoint 实例可观测"
-  - test: "用真实 PowerPoint 施加入场/退场效果并导出 <p:timing>，比对行为节点 fill 取值"
-    expected: "确认入场 fill=\"hold\" / 退场 fill=\"remove\"，决定是否翻转 src/animations/engine.ts:214 deriveFillForEffect 的分支"
-    why_human: "权威样本只能来自真实 PowerPoint 产物"
+  - test: "打开修复后生成的 PptxGenJS_Animation_Demo.fixed.pptx，在动画窗格点击任意入场/强调效果确认可播放；再对同一形状施加退场与路径效果并导出 <p:timing>，比对行为节点 fill 取值"
+    expected: "入场/强调可播放且行为节点 fill=\"hold\"（与真实样本 动画示例.xml 一致）；退场/路径的 fill 取值与 FILL_BY_FAMILY（hold）一致"
+    why_human: "退场/路径在仓内没有真实样本可比；且「是否真的播放」只能由真实播放器裁决（COM 自动化在本机不可用）"
   - test: "打开真实 PowerPoint 里的 87 条派生动画模板，确认每条都能正常播放（03-VALIDATION.md:87-96 Manual-Only 第 4 行，TPL-06 面）"
     expected: "87 条模板全部可播放、无损坏提示"
     why_human: "模板播放表现需真实播放器逐条目视确认，仓内只有 XML 结构断言"
@@ -155,13 +155,13 @@ human_verification:
 | 04-1 | PRM-01：`duration` 必填（毫秒）且必须是有限整数且 ≥ 1；缺失时抛错，错误文案带上该模板的 `defaultDuration` 作建议值（D3-16） | ✓ VERIFIED | engine.ts:526-543（`duration 必填；${label} 默认可用 ${resolved.defaultDuration}ms。`；非有限 → `duration 必须是有限数值（毫秒），收到 …`；非整数或 < 1 → `duration 必须是 ≥ 1 的整数毫秒值，收到 …`）；断言 tests/animation-engine.test.cjs:369-378（消息含 500）、:1220-1250（0 / -1 / 'x' 均抛错）；探针 probe3（500.5 → `duration 必须是 ≥ 1 的整数毫秒值，收到 500.5；fadeIn 默认可用 500ms。`） |
 | 04-2 | PRM-01：`delay` 是可选毫秒数，缺省 0，必须是有限非负整数；回填时**只落最内层行为 par** 的 `<p:cond delay="…">`，中层 par 的 cond 固定 `0`（D3-14） | ✓ VERIFIED | engine.ts:617-628 `resolveDelay`（缺省 0）+ engine.ts:696-700（位置化替换：presetID 之前写 0）；断言 tests/animation-engine.test.cjs:461-476（cond 序列 `['indefinite','0','300','0']`）、:1250-1270（delay 落最内层 cond、中层固定 0）；探针 probe3（delay=-1 / 1.5 均抛 `delay 必须是 ≥ 0 的整数毫秒值，收到 …`） |
 | 04-3 | PRM-01：`type` 必须与解析出的效果家族一致（in⇒entr / out⇒exit / attention⇒emph / path⇒path），不一致抛错；家族判定复用仓内已有的 `TYPE_TO_PRESET_CLASS` 与 `PRESET_CLASS`，**不新建第二份映射表**（D3-18） | ✓ VERIFIED | engine.ts:143 `TYPE_TO_PRESET_CLASS`（仓内唯一定义，经 src/animations/index.ts:38 导出）、engine.ts:151 `PRESET_CLASS_TO_TYPE`、枚举在 src/core-enums.ts:826-831；presetKey 入口校验 engine.ts:562-567 `type 与 presetKey 的家族不符：…`；效果名入口委托 src/animations/registry.ts:2052-2064 `resolveEffect`（`opts.type` 不符即抛）；断言 tests/animation-engine.test.cjs:1200-1220（家族不符抛错）、:1218-1219（消息文案）；探针 P1 / P7（两个入口行为一致） |
-| 04-4 | PRM-01：`fill` 按 §2.6 推导（`out`/`path` ⇒ `hold`，`in`/`attention` ⇒ `remove`），config 显式给 `fill` 时以 config 为准，**模板里的 `fill` 在渲染时被覆写**（D3-13） | ✓ VERIFIED | engine.ts:214-236 `deriveFillForEffect`（显式值优先，否则 `family === 'out' \|\| family === 'path' ? 'hold' : 'remove'`，:221）+ engine.ts:238-271 `rewriteInnerFill`（渲染后定点覆写）；断言 tests/animation-engine.test.cjs:1362-1391（家族映射与显式优先）、:1408-1511（渲染结果里 presetID cTn 的 fill 已被改写、外层 id=3 / 中层 id=4 未被覆写）；探针 P6（显式 `fill:'hold'` 生效） |
+| 04-4 | PRM-01：`fill` 按家族推导（`in`/`out`/`attention`/`path` 四个家族统一 ⇒ `hold`；D3-13 原口径 out/path⇒hold、in/attention⇒remove 已被实测推翻并纠正），config 显式给 `fill` 时以 config 为准，**模板里的 `fill` 在渲染时被覆写**（D3-13） | ✓ VERIFIED | engine.ts:214-236 `deriveFillForEffect`（显式值优先，否则 `FILL_BY_FAMILY[family]`，:221）+ engine.ts:238-271 `rewriteInnerFill`（渲染后定点覆写）；断言 tests/animation-engine.test.cjs:1362-1391（家族映射与显式优先）、:1408-1511（渲染结果里 presetID cTn 的 fill 与模板态一致、外层 id=3 / 中层 id=4 未被覆写）；探针 P6（显式 `fill:'hold'` 生效）；新增 tests/animation-fill-polarity.test.cjs（四家族 ⇒ hold、显式优先、模板无 fill 不注入、端到端行为 cTn 带 fill="hold"）30/30 |
 | 04-5 | PRM-01：`easing` 只校验、不进 `<p:timing>`；`params` 只校验（键 ⊆ §6 白名单、值一律字符串）并原样透传，不进 `<p:timing>`（D3-15） | ✓ VERIFIED | engine.ts:577-581（easing 枚举校验，错误 `easing 只接受 linear、easeIn、easeOut、easeInOut、swing，收到 "…"。`）+ engine.ts:583-589（params 委托注册表校验）；engine.ts:687-732 的写入集合不含 easing/params；断言 tests/animation-engine.test.cjs:1280-1305（非法 easing 抛错并列全五个合法值、合法 easing 不进 XML、params 值非字符串抛错含「必须是字符串」）；探针 P2（easing / params 均不进 `<p:timing>`） |
 | 04-6 | PRM-01（双入口收口）：效果名走 `resolveEffect`、presetKey 走 `getTemplateByPresetKey`，两个入口的 `duration`/`delay`/`fill`/`easing`/`params` 行为完全一致，且 presetKey 入口同样要过家族一致性与参数校验（D3-20） | ✓ VERIFIED | engine.ts:450-489 `resolveEffectConfig`（两分支共用同一套校验路径）+ engine.ts:562-589（presetKey 入口补齐家族与 params 校验）；断言 tests/animation-engine.test.cjs:1309-1313「PRM-01：效果名入口与 presetKey 入口逐字符相同」、:1230-1290（presetKey 入口接受/拒绝自己的参数且错误含「可用」）；探针 P1 / P7（两入口类型校验等价） |
 | 04-7 | PRM-01 边界：`fill` 覆写是**定点属性改写**——只改「带 `presetID=` 的那个 `<p:cTn>` 自己的开始标签里的 `fill` 值」，不重建节点、不动内部子节点的 `fill="hold"`、不丢 `nodePh`/`accel`/`decel`（D3-17） | ✓ VERIFIED | engine.ts:238-271 `rewriteInnerFill`（`lastIndexOf('<p:cTn')` 定位后只改该开始标签的 ` fill=` 值，无 `fill` 属性时原样返回）；断言 tests/animation-engine.test.cjs:1393-1406（无 fill 属性时输出与输入逐字符相同且不注入）、:1408-1511（子节点 `<p:set>` 的 cTn 逐字符不变、从模板态改写回来与渲染结果逐字符相同） |
 | 04-8 | PRM-01 边界：presetKey 入口的 `type` 一致性与 params 校验由 `src/animations/registry.ts` 的 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 补齐并导出，引擎只负责**接线**；效果名入口的同类检查**委托注册表**（`resolveEffect`） | ✓ VERIFIED | src/animations/registry.ts:1949 `listParamsKeysForPresetKey`、:1964 `validateParamsForPresetKey`（复用 :1404 `D20_PARAMS_RULES` / :1772 `PARAM_VALUE_PATTERNS`，未另抄一份）；engine.ts:589（唯一调用点，只接线不实现键清单）；效果名入口 engine.ts:470-473 → registry.ts:2052-2064；src/animations/index.ts:37-39 导出 `validateAnimationConfig` / `TYPE_TO_PRESET_CLASS` / `PRESET_CLASS_TO_TYPE`；tests/animation-registry.test.cjs:56 改为 import 引擎导出的同一张表（不新建第二份映射） |
 | 04-9 | PRM-01 边界：`easing` 与 `params` 校验失败一律抛错，不静默忽略非法取值；但**未知的顶层 config 键**（`id`/`groupId`/`extensions`）**必须被容忍**，不抛错（D3-04 + `AnimationConfig` 索引签名） | ✓ VERIFIED | engine.ts:577-589（非法取值抛错）+ src/core-interfaces.ts:2162 `AnimationConfig` 的 `[key: string]: unknown` 索引签名；断言 tests/animation-engine.test.cjs:1322-1333（未知顶层键不抛错、不进 XML）、:1280-1305（非法 easing / params 抛错）；探针 probe3（`id`/`groupId`/`extensions` 不抛错且不进 XML） |
-| 04-10 | ASSUMPTION：D3-13 的 `fill` 推导与真实 PowerPoint 产物相反（样本 `动画示例.xml` 的 52/52 入场用 `fill="hold"`，42 条退场模板用 `fill="remove"`） | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 实现按锁定决策 D3-13 落地（engine.ts:214-236、:221 的分支），差异已被登记为 Phase 5 COM 实测项（03-VALIDATION.md:87-96 Manual-Only 第 2 行 / 03-SECURITY.md）；只有真实 PowerPoint 产物能裁决极性（见「Human Verification Required」第 4 项） |
+| 04-10 | ASSUMPTION（已部分推翻并修正）：D3-13 原口径 `in`/`attention` ⇒ `remove` 与真实 PowerPoint 产物相反（样本 `动画示例.xml` 的 52/52 入场用 `fill="hold"`）——该部分已由调试会话 node-demo-animation-noop 纠正为四个家族统一 `hold`；剩余未实证项是退场/路径极性（真实样本无 exit/path 行为可比） | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 实现已改（engine.ts 的 FILL_BY_FAMILY 四家族统一 hold，:221），纠正依据：真实样本 52/52 入场 hold、模板×样本交叉制表 119/119 一致、注册表 117/117 defaultFill=hold、OOXML ST_TLTimeFillState 终态语义（hold=终态保留 / remove=终态丢弃，默认 hold）；回归测试 tests/animation-fill-polarity.test.cjs（30/30，修复前 RED 25/30）+ tests/animation-engine.test.cjs（247/247）+ npm test 8 文件全绿；退场/路径极性已登记为 Phase 5 COM 实测项（03-VALIDATION.md:87-96 Manual-Only 第 2 行 / 03-SECURITY.md），只有真实 PowerPoint 产物能裁决（见「Human Verification Required」第 4 项） |
 
 **Score:** 53/57 truths verified（4 条 present + wired、行为未验证；ROADMAP 5 条成功标准全部 ✓ VERIFIED）
 
@@ -173,7 +173,7 @@ human_verification:
 | --- | --- | --- |
 | 同 spid 多条 `<p:bldP>` 的播放器接受性（03-01 / 03-02 的 D3-07 ASSUMPTION） | Phase 5 | ROADMAP.md:110「每一条动画产物在交付前都被自动检查过，并且被真实 PowerPoint 打开验证过」；ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」 |
 | 嵌套效果（meantime/auto）在 click 组中层 par 的播放语义（03-03 的 TRG-02 ASSUMPTION） | Phase 5 | ROADMAP.md:110 + :115 SC2 |
-| `fill` 极性与真实产物的差异（03-04 的 D3-13 ASSUMPTION） | Phase 5 | ROADMAP.md:110 + :115 SC2；03-VALIDATION.md:87-96 Manual-Only 第 2 行 |
+| `fill` 极性（03-04 的 D3-13 ASSUMPTION）：入场/强调已由代码纠正并与真实样本一致，剩余为退场/路径极性 | Phase 5 | ROADMAP.md:110 + :115 SC2；03-VALIDATION.md:87-96 Manual-Only 第 2 行；调试会话 node-demo-animation-noop（.planning/debug/resolved/node-demo-animation-noop.md） |
 
 ### Advisory（承接 03-REVIEW.md 的 14 条既有结论，本次未新增）
 
@@ -308,11 +308,11 @@ human_verification:
 **Expected:** 一次点击内两段动画按 click→withEffect 顺序衔接播放，无需第二次点击。
 **Why human:** 播放时序属于实时行为；仓内只有结构断言（顶层组数、内层 par 深度、nodeType 分布、id 单调），无法观察播放顺序。
 
-### 4. `fill` 极性（03-04 的 D3-13 ASSUMPTION）
+### 4. `fill` 极性的剩余部分（03-04 的 D3-13 ASSUMPTION —— 入场/强调已纠正，退场/路径待验）
 
-**Test:** 用真实 PowerPoint 对同一形状分别施加入场与退场效果，导出其 `<p:timing>`，比对行为节点 `<p:cTn>` 上的 fill 属性取值。
-**Expected:** 确认真实产物用的是入场 `fill="hold"` / 退场 `fill="remove"`；据此决定是否翻转 `deriveFillForEffect`（src/animations/engine.ts:214）的分支。
-**Why human:** 只有真实 PowerPoint 的产物才是权威样本；当前实现（in⇒remove / out⇒hold）与样本 `动画示例.xml` 已知相反，无法由程序自证。
+**Test:** 打开修复后生成的 `PptxGenJS_Animation_Demo.fixed.pptx`，在动画窗格点击任意入场/强调效果确认可播放；再用真实 PowerPoint 对同一形状施加退场与路径效果，导出其 `<p:timing>`，比对行为节点 `<p:cTn>` 上的 fill 属性取值。
+**Expected:** 入场/强调可播放且行为节点 `fill="hold"`（与真实样本 `动画示例.xml` 的 52/52 入场一致，已由代码固定）；退场/路径的 fill 取值与 `FILL_BY_FAMILY`（out/path ⇒ hold）一致。
+**Why human:** 「是否真的播放」与退场/路径的终态语义只能由真实播放器裁决；本机 COM 自动化不可用（CO_E_SERVER_EXEC_FAILURE 0x80080005），仓内只有 XML 结构断言与同真实样本的差分。
 
 ### 5.（承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行）87 条派生模板的播放表现（TPL-06 面）
 

@@ -3,7 +3,7 @@ status: testing
 phase: 03-xml
 source: [03-VERIFICATION.md]
 started: 2026-11-17T12:28:38Z
-updated: 2026-11-17T12:28:38Z
+updated: 2026-11-18T11:25:00Z
 ---
 
 > ⚠️ **为什么这 4 项必须由人来做**
@@ -37,9 +37,9 @@ result: [pending]
 note: TRG-02 ASSUMPTION（03-03 第 16 条）—— 嵌套段写进 click 组中层 par 的 childTnLst 后，是否随本次点击立即播放
 
 ### 3. `fill` 极性
-expected: 确认入场 fill="hold" / 退场 fill="remove"，据此决定是否翻转 src/animations/engine.ts:214 `deriveFillForEffect` 的分支
-result: [pending]
-note: D3-13 ASSUMPTION（03-04 第 10 条）—— 当前实现 in⇒remove / out⇒hold，与样本 `动画示例.xml`（52/52 入场 hold、42 条退场 remove）已知相反
+expected: 入场/强调 fill="hold"（已按真实样本纠正，代码与样本一致）；退场/路径 fill 极性待真机确认
+result: [machine-verified] 入场/强调部分已通过代码修复并验证：src/animations/engine.ts 的 `deriveFillForEffect` 改为四个家族统一推导 hold（显式 `config.fill` 仍优先，模板无 fill 时不注入）；真实样本 `动画示例.xml` 的 52/52 入场 + 23 条强调均为 hold、模板×样本交叉制表 119/119 一致、注册表 117 条效果 defaultFill 全为 hold；新增 tests/animation-fill-polarity.test.cjs（30/30，修复前 RED 25/30 证明非空跑）、tests/animation-engine.test.cjs 247/247、npm test 8 文件全绿；重新生成的示例与样本共享的 26 个效果里 fill 差异归零（26/26 极性一致）。退场/路径极性仍无真实样本可比 ⇒ 保持 [pending]
+note: D3-13 ASSUMPTION（03-04 第 10 条）—— 原实现 in⇒remove / out⇒hold；实测证明仓外规范的 §2.6 是 CSS animation-fill-mode 语义，被误映射到 OOXML `<p:cTn fill>`（ST_TLTimeFillState：hold=终态保留 / remove=终态丢弃，默认 hold）。调试会话 node-demo-animation-noop 已纠正分支（src/animations/engine.ts 的 FILL_BY_FAMILY）；退场/路径仍需真机 PowerPoint 复核
 
 ### 4. 87 条派生动画模板的播放表现（TPL-06 面）
 expected: 87 条模板全部可播放、无损坏提示

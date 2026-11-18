@@ -43,6 +43,7 @@ Phase 3 交付「把动画配置拼成合法 `<p:timing>` 的引擎」：
 ### 参数与填充渲染
 
 - **D3-13:** 内层行为节点的 `fill` **按 §2.6 推导**：`out` / `path` ⇒ `hold`，`in` / `attention` ⇒ `remove`；config 显式给 `fill` 时以 config 为准；**模板里的 `fill` 在渲染时被覆写**。依据 D-21 §8-⑨「退场与路径默认 hold」与 D-23。
+  > ⚠️ **勘误（2026-11-18，debug 会话 `node-demo-animation-noop`）**：D3-13 把**仓外**规范 §2.6 的 **CSS `animation-fill-mode`** 语义（`in` / `attention` ⇒ `remove`，含义是动画结束后清掉动画类与内联样式）错搬到了 **OOXML `<p:cTn fill>`**（`ST_TLTimeFillState`：`hold` = 保留行为终态，`remove` = 丢弃终态，默认 `hold`）。两者在入场/强调上恰好相反 ⇒ 渲染时 `rewriteInnerFill` 把模板里与真实样本一致的 `fill="hold"` 覆写成 `remove`，真实 PowerPoint 里表现为「动画窗格有条目但点击不播放」。**正确映射：四个家族一律 `hold`**（真实 PowerPoint 样本入场 52/52 为 `hold`；模板×样本交叉制表 119/119 一致、0 冲突；注册表 117/117 `defaultFill='hold'`；OOXML 默认值即 `hold`）。不变式保留：config 显式 `fill` 仍优先、模板无 `fill` 属性时仍不注入、`out` / `path` 的既有取值不变。详见 `.planning/debug/resolved/node-demo-animation-noop.md`。
 - **D3-14:** `delay` **只落最内层行为 par** 的 `<p:cond delay="…">`，中层 par 的 cond 固定 0。总延迟 = 配置值（不做 2×）。理由：with / after 只保留内层（见 D3-09），它们没有中层可用，规则统一才不必分叉。
 - **D3-15:** `easing`（§2.5，CSS 取值）与 `params`（§2.7，CSS 变量 → 元素 inline style）**不进 `<p:timing>`**：`<p:timing>` 里没有对应结构（样本 0 处 easing）。Phase 3 只做校验（easing ∈ `linear/easeIn/easeOut/easeInOut/swing`；params 键 ⊆ §6 白名单、值为字符串）并原样透传，Phase 4 写盘时写 inline style。
 - **D3-16:** `duration` **必填**（§2.1），缺失即报错；错误文案带上该模板的 `defaultDuration` 作建议值（如「duration 必填；fadeIn 默认可用 500ms」）。
