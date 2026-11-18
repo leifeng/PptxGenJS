@@ -203,6 +203,10 @@ started: "从来没成功过（用户确认），非回归"
   found: "entrance.ts 75 个 entr/hold:visible@0（与真实一致）；emphasis.ts 无 visibility set（与真实一致）；path.ts 1 个 path/hold:visible@0（真实无 set，无害）；exit.ts 42 个 exit/remove:visible@0,hidden@0 ⇒ **两个 set 的延时都是 0，隐藏发生在动画开始前**"
   implication: "第 3 个根因坐实：退场模板从入场模板继承了开头那个 visible@0，派生器又追加了延时 0 的 hidden ⇒ 形状在动画开始前就被隐藏，动画播在不可见的形状上，肉眼就是「没效果」"
 
+- timestamp: 2026-11-18T13:50:00Z
+  checked: 整份产物的可见性时序普查（生成物本身，不是模板）
+  found: "对 demos/node/PptxGenJS_Animation_Demo.pptx 的全部 121 页做行为级解析（正确处理嵌套 <p:par>）：exit 51 条 —— 51/51 恰好一个 style.visibility=hidden set、无 visible set、其 delay == 该效果时长-1；entr 67 条 —— 67/67 恰好一个 visible@0 且无 hidden；emph 13 条 —— 0 个 visibility set（与真实样本一致）；path 1 条 —— 有 1 个 visible set（真实 path 样本无 set，属已知无害差异）。problems = 0"
+  implication: "产物层面逐条对齐真实样本的 visibility 模式，退场家族的「动完才消失」结构已全面成立"
 - timestamp: 2026-11-18T13:47:00Z
   checked: 第 4 轮修复落地、守卫测试与真实样本比对
   found: "scripts/derive-templates.cjs 新增 stripEntranceVisibilitySet()（摘掉继承来的 visible set）+ 终态隐藏片段改用 __ENDDELAY__ 占位符；src/animations/engine.ts 在 renderTemplate 与 renderInnerLayer 里回填 __ENDDELAY__ = max(0, duration-1)；重生成 src/animations/exit.ts（42/42 条只剩结尾一个 hidden@__ENDDELAY__、0 处残留 val=visible、42 处 __ENDDELAY__；entrance/emphasis/path 重生成后逐字节不变）；新增 tests/animation-exit-visibility.test.cjs（95 条断言：模板层 42 条形态 + 端到端 7 个单段退场效果 × 3 种 duration 的延时 == duration-1 + 入场对照组仍是 visible@0）；回滚重验：stash 掉 engine.ts + exit.ts 后该测试 RED 28/95、还原后 GREEN 95/95；npm test = 10 个测试文件 / 0 失败；重新生成 demos/node/PptxGenJS_Animation_Demo.pptx（388497 字节、121 页、121 段 timing、117 效果全部拼出 timing、自检通过）；生成的 slide4 退场行为与真实样本 anim-29_淡出_slide29_preset10_exit.xml 逐段比对：animEffect 与 visibility set 完全一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden），差异只剩我们多出的 grpId 与 iterate"
