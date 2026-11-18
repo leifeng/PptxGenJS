@@ -385,6 +385,212 @@ export function rewriteInnerFill(xmlSegment: string, fill: 'hold' | 'remove', ap
   return xmlSegment.slice(0, valueStart + 1) + fill + xmlSegment.slice(valueEnd);
 }
 
+/** 一条属性改动：`value === null` 表示**删掉**这个属性（= 交还给模板/不写）。 */
+interface CtnAttrEdit {
+  name: string;
+  value: string | null;
+}
+
+/**
+ * 覆写一个 `<p:cTn …>` 开始标签里的若干属性（04-04 PRM-03）。
+ *
+ * 三条纪律：
+ *
+ * 1. **只动开始标签** —— 标签之前、标签之后的内容一个字符都不碰；
+ * 2. **不重复、幂等** —— 同名属性已存在就换取值，没有才插；同一段连跑两次结果相同；
+ * 3. **自闭合陷阱** —— 开始标签以 `/>` 收尾时属性要插在 `/` **之前**，
+ *    否则会拼出 `… accel="50000"/ >` 这种畸形标签（PowerPoint 直接报文件损坏）。
+ *
+ * 新属性优先插在 ` fill="` 之前：`fill` 在 XSD 里排在 `accel` / `decel` / `autoRev`
+ * 之后，于是按 `repeatCount → accel → decel → autoRev` 的顺序依次调用，
+ * 落下来的就是 XSD 顺序。
+ *
+ * @param {string} xmlSegment 一段效果片段
+ * @param {number} tagStart `<p:cTn` 的起始下标
+ * @param {CtnAttrEdit[]} edits 要落地的改动（按调用顺序插入）
+ * @returns {string} 覆写后的片段
+ */
+function rewriteCtnAttributes(xmlSegment: string, tagStart: number, edits: CtnAttrEdit[]): string {
+  if (tagStart < 0) {
+    return xmlSegment;
+  }
+  // 属性区从 `<p:cTn` 之后开始；每改一次都重算一次结束位置（插入/删除会改长度）。
+  const attrStart = tagStart + '<p:cTn'.length;
+  let segment = xmlSegment;
+
+  for (const edit of edits) {
+    const tagEnd = segment.indexOf('>', tagStart);
+    if (tagEnd === -1) {
+      break;
+    }
+    const selfClosing = segment.charAt(tagEnd - 1) === '/';
+    const attrEnd = selfClosing ? tagEnd - 1 : tagEnd;
+    const attrText = segment.slice(attrStart, attrEnd);
+    const found = new RegExp(`\\s+${edit.name}="[^"]*"`).exec(attrText);
+
+    if (edit.value === null) {
+      // 删掉已有属性（模板自带的 accel/decel 就是这样被 `linear` 清掉的）。
+      if (found) {
+        const at = attrStart + found.index;
+        segment = segment.slice(0, at) + segment.slice(at + found[0].length);
+      }
+      continue;
+    }
+
+    const attribute = `${edit.name}="${edit.value}"`;
+    if (found) {
+      const at = attrStart + found.index;
+      segment = segment.slice(0, at) + ` ${attribute}` + segment.slice(at + found[0].length);
+      continue;
+    }
+    const fillAt = attrText.indexOf(' fill=');
+    const insertAt = fillAt === -1 ? attrEnd : attrStart + fillAt;
+    segment = segment.slice(0, insertAt) + ` ${attribute}` + segment.slice(insertAt);
+  }
+
+  return segment;
+}
+
+/**
+ * 找效果级 cTn 的下标 —— 带 `presetID=` 的那个行为 par 层 `<p:cTn>`。
+ *
+ * 定位法与 `rewriteInnerFill` 完全一致：先找 `presetID=`，再往回找最近的开标签。
+ *
+ * @param {string} xmlSegment 一段效果片段
+ * @returns {number} 起始下标；找不到返回 -1
+ */
+function effectCtnStart(xmlSegment: string): number {
+  const presetAt = xmlSegment.indexOf('presetID=');
+  return presetAt === -1 ? -1 : xmlSegment.lastIndexOf('<p:cTn', presetAt);
+}
+
+/**
+ * 找所有「计时行为」的 cTn 下标 —— `<p:cBhvr>` 之后紧跟的那个 `<p:cTn …>`（落层 D-14 修正）。
+ *
+ * 为什么必须落 `<p:cBhvr>` 层：`accel` / `decel` 是**时长百分比**，而带 `presetID`
+ * 的行为 par 层 cTn 没有 `dur`；`<p:cBhvr>` 层才有 `dur="__DUR__"`。真实样本里
+ * `accel` / `decel` / `autoRev` 100% 出现在这一层，行为 par 层 0 次（168 张模板同结论）。
+ *
+ * **跳过 `dur="1"` 的瞬时行为**：那是 `<p:set>`（切可见性）的写入，没有曲线可言；
+ * 一张模板里往往既有 `<p:set>` 又有真正的 `animEffect`，不跳过就会把 accel
+ * 撒到可见性写入上。这也正好让「整段没有计时行为」（如 `entr:1:0` 只有 `<p:set>`）
+ * 走到回退分支。
+ *
+ * @param {string} xmlSegment 一段效果片段
+ * @returns {number[]} 起始下标数组（升序）
+ */
+function behaviorCtnStarts(xmlSegment: string): number[] {
+  const starts: number[] = [];
+  const pattern = /<p:cBhvr\b/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(xmlSegment)) !== null) {
+    const tagStart = xmlSegment.indexOf('<p:cTn', match.index);
+    if (tagStart === -1) {
+      continue;
+    }
+    const tagEnd = xmlSegment.indexOf('>', tagStart);
+    if (tagEnd === -1) {
+      continue;
+    }
+    const durMatch = /\sdur="([^"]*)"/.exec(xmlSegment.slice(tagStart, tagEnd));
+    if (!durMatch || durMatch[1] === '1') {
+      continue;
+    }
+    starts.push(tagStart);
+  }
+  return starts;
+}
+
+/**
+ * 把扩展参数写进一段已经回填好 token 的效果片段（04-04 PRM-03）。
+ *
+ * 落层（**修正 D-14**，只写一层，写两层会双重复合 / 互相抵消）：
+ *
+ * - `repeatCount` → 效果级 cTn（带 `presetID` 的行为 par 层）：它管「这一段播几遍」；
+ * - `accel` / `decel` / `autoRev` → 每个计时行为的 `<p:cBhvr>` 层 cTn（那层才有 `dur`）；
+ * - `BEHAVIOR_ATTR_TARGET === 'effect'` 时三个属性全部退回效果级（留给调试/对照组），
+ *   正常不会走到；`'behavior'` 下若整段找不到计时行为，则回退效果级并报警告。
+ *
+ * 取值语义（`resolveExtendedBehavior` 已经算好，这里只负责写）：
+ * `accel`/`decel` 为 0 ⇒ **不写**该属性并清掉模板自带的值；`autoRev` 只写 `"1"`。
+ * `hasCurve === false` 且没有 `repeatCount` / `autoReverse` 时**原样返回**，
+ * 保证「不给扩展参数 = 输出逐字节不变」（04-01 的冻结哈希靠这条）。
+ *
+ * @param {string} xmlSegment 一段效果片段（token 已回填）
+ * @param {ExtendedBehaviorSpec} spec 扩展参数
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `addAnimation`）
+ * @param {string[]} [warnings] 收集警告的数组（回退时追加一条，去重）
+ * @returns {string} 覆写后的片段
+ */
+export function applyBehaviorAttributes(
+  xmlSegment: string,
+  spec: ExtendedBehaviorSpec,
+  api: string = 'addAnimation',
+  warnings?: string[]
+): string {
+  const wantsCurve = spec.hasCurve;
+  const wantsRepeat = typeof spec.repeatCount === 'number';
+  const wantsAutoRev = spec.autoReverse === true;
+  if (!wantsCurve && !wantsRepeat && !wantsAutoRev) {
+    return xmlSegment;
+  }
+  if (typeof xmlSegment !== 'string' || xmlSegment.length === 0) {
+    return xmlSegment;
+  }
+
+  let segment = xmlSegment;
+
+  // ① repeatCount：管「播几遍」，永远落在带 presetID 的效果级 cTn 上。
+  //    p:ST_TLTime 以千分之一计（1000 = 播 1 次），API 语义是「含首次的总次数」。
+  if (wantsRepeat) {
+    const repeatStart = effectCtnStart(segment);
+    if (repeatStart !== -1) {
+      segment = rewriteCtnAttributes(segment, repeatStart, [
+        { name: 'repeatCount', value: String(spec.repeatCount! * 1000) },
+      ]);
+    }
+  }
+
+  if (!wantsCurve && !wantsAutoRev) {
+    return segment;
+  }
+
+  // ② accel / decel / autoRev：落在每个计时行为的 <p:cBhvr> 层。
+  const useBehaviorLayer = BEHAVIOR_ATTR_TARGET === 'behavior';
+  const behaviorStarts = useBehaviorLayer ? behaviorCtnStarts(segment) : [];
+  const fellBack = useBehaviorLayer && behaviorStarts.length === 0;
+  const fallbackStart = fellBack || !useBehaviorLayer ? effectCtnStart(segment) : -1;
+  const targetStarts = fellBack || !useBehaviorLayer
+    ? fallbackStart === -1
+      ? []
+      : [fallbackStart]
+    : behaviorStarts;
+
+  if (fellBack && targetStarts.length > 0 && warnings) {
+    const note = '模板片段里没有带 dur 的计时行为，accel/decel/autoRev 已回退写到效果级 cTn。';
+    if (warnings.indexOf(note) === -1) {
+      warnings.push(note);
+    }
+  }
+
+  const edits: CtnAttrEdit[] = [];
+  if (wantsCurve) {
+    // 0 表示「这一端不要曲线」：不写属性，模板自带的值也清掉。
+    edits.push({ name: 'accel', value: !spec.accelerate ? null : String(spec.accelerate) });
+    edits.push({ name: 'decel', value: !spec.decelerate ? null : String(spec.decelerate) });
+  }
+  if (wantsAutoRev) {
+    edits.push({ name: 'autoRev', value: '1' });
+  }
+
+  // 从后往前改：插入只会让**后面**的标签位移，倒序遍历保证前面的下标仍然有效。
+  for (let i = targetStarts.length - 1; i >= 0; i--) {
+    segment = rewriteCtnAttributes(segment, targetStarts[i], edits);
+  }
+
+  return segment;
+}
+
 /**
  * 取效果的家族（效果名入口看注册表，presetKey 入口看模板的 presetClass）。
  *
@@ -1723,6 +1929,17 @@ export function renderEffectSegments(
       }
     }
 
+    // 扩展参数（04-04 PRM-03）：必须在 token 回填**之后**落属性 —— `__DUR__`
+    // 得先变成真数字，「这一段有没有带 dur 的行为节点」这个判断才成立。
+    // 落层与取值见 `applyBehaviorAttributes`。
+    const behavior = behaviorOfEffect(owner);
+    for (let i = 0; i < ownerSegments.length; i++) {
+      ownerSegments[i] = applyBehaviorAttributes(ownerSegments[i], behavior, api, owner.warnings);
+    }
+    for (let i = 0; i < comboSegments.length; i++) {
+      comboSegments[i] = applyBehaviorAttributes(comboSegments[i], behavior, api, owner.warnings);
+    }
+
     // 组拥有者这一个点击组里要插入的「同层兄弟行为 par」：
     //   ① 组合体的后续段（withEffect，与第一段同时播放）；
     //   ② 嵌套效果的最内层行为 par（D3-09 / D3-11）。
@@ -1739,13 +1956,18 @@ export function renderEffectSegments(
           // 嵌套效果各自覆写自己那一段的 fill（D3-13），并各用各段的 grpId
           // （D3-23：每段一个 grpId + 一条 bldP）。
           innerSiblings.push(
-            rewriteInnerFill(
-              renderInnerLayer(child.templates[i], child.presetKeys[i], {
-                ...valuesFor(child),
-                grpId: child.segmentGrpIds[i],
-              }, counter, api),
-              child.fill,
-              api
+            applyBehaviorAttributes(
+              rewriteInnerFill(
+                renderInnerLayer(child.templates[i], child.presetKeys[i], {
+                  ...valuesFor(child),
+                  grpId: child.segmentGrpIds[i],
+                }, counter, api),
+                child.fill,
+                api
+              ),
+              behaviorOfEffect(child),
+              api,
+              child.warnings
             )
           );
         }

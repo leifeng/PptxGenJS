@@ -145,5 +145,122 @@ expectThrow(
   [ERROR_PREFIX, 'repeatCount 必须是大于等于 1 的整数']
 );
 
+// ── 5. 属性落层：repeatCount 在行为 par，accel/decel/autoRev 在 <p:cBhvr> 层 ─────────
+//
+// 只有真模板能证明「落在哪一层」。`entr:22:4`（wipe down）是一张理想的探针：
+// 它同时有 `<p:set>` 的瞬时 cBhvr（`dur="1"`）和 `animEffect` 的计时 cBhvr（`dur="__DUR__"`，
+// 自闭合），还带着带 presetID 的行为 par 层 —— 三种落点互相能区分开。
+const pageHost = { _slideObjects: [{ _type: 'shape', options: { id: 'card-a' } }] };
+function build(config) {
+  return engine.buildPageAnimationTiming(pageHost, [{ elId: 'card-a', config }], 'addAnimation');
+}
+/** 取含 needle 的那个 `<p:cTn …>` 开始标签（含收尾的 `>` 或 `/>`）。 */
+function startTagOf(xml, needle) {
+  const at = xml.indexOf(needle);
+  if (at === -1) return '';
+  const start = xml.lastIndexOf('<p:cTn', at);
+  if (start === -1) return '';
+  const end = xml.indexOf('>', start);
+  return end === -1 ? '' : xml.slice(start, end + 1);
+}
+/** 每个 `<p:cBhvr>` 之后紧跟的那个 `<p:cTn …>` 开始标签。 */
+function cBhvrTags(xml) {
+  const tags = [];
+  const re = /<p:cBhvr\b/g;
+  let match;
+  while ((match = re.exec(xml))) {
+    const start = xml.indexOf('<p:cTn', match.index);
+    if (start === -1) continue;
+    const end = xml.indexOf('>', start);
+    if (end === -1) continue;
+    tags.push(xml.slice(start, end + 1));
+  }
+  return tags;
+}
+function countOf(xml, needle) {
+  return (xml.match(new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
+}
+
+const wipe = build({ presetKey: 'entr:22:4', duration: 500, repeatCount: 3 }).xml;
+const wipePresetTag = startTagOf(wipe, 'presetID=');
+checkTrue('wipe：效果级（带 presetID）的 cTn 带上 repeatCount="3000"', wipePresetTag.indexOf('repeatCount="3000"') !== -1, wipePresetTag);
+checkTrue(
+  'wipe：<p:cBhvr> 层的 cTn 一律没有 repeatCount',
+  cBhvrTags(wipe).every((tag) => tag.indexOf('repeatCount') === -1),
+  cBhvrTags(wipe).join(' | ')
+);
+check('wipe：整段只有 1 个 repeatCount 属性', countOf(wipe, 'repeatCount='), 1);
+check('wipe：repeatCount=1 不省略，落成 1000（p:ST_TLTime 默认值）', startTagOf(build({ presetKey: 'entr:22:4', duration: 500, repeatCount: 1 }).xml, 'presetID=').indexOf('repeatCount="1000"') !== -1, true);
+
+const wipeAccel = build({ presetKey: 'entr:22:4', duration: 500, accelerate: 0.5 }).xml;
+const wipeTimedTags = cBhvrTags(wipeAccel).filter((tag) => tag.indexOf('dur="500"') !== -1);
+const wipeSetTags = cBhvrTags(wipeAccel).filter((tag) => tag.indexOf('dur="1"') !== -1);
+check('wipe：计时用的 cBhvr cTn 恰好 1 个', wipeTimedTags.length, 1);
+checkTrue('wipe：accel 落在 dur="500" 的 cBhvr cTn 上', wipeTimedTags[0].indexOf('accel="50000"') !== -1, wipeTimedTags[0]);
+checkTrue('wipe：0.5 的自闭合标签仍是自闭合（accel 插在 `/` 之前）', /accel="50000"\s*\/>$/.test(wipeTimedTags[0]), wipeTimedTags[0]);
+checkTrue('wipe：<p:set> 的瞬时 cBhvr（dur="1"）不被写 accel', wipeSetTags.length > 0 && wipeSetTags.every((tag) => tag.indexOf('accel=') === -1), wipeSetTags.join(' | '));
+checkTrue('wipe：带 presetID 的行为 par 层不被写 accel', startTagOf(wipeAccel, 'presetID=').indexOf('accel=') === -1, startTagOf(wipeAccel, 'presetID='));
+
+const wipeAuto = build({ presetKey: 'entr:22:4', duration: 500, autoReverse: true }).xml;
+check('wipe：autoRev="1" 只出现 1 次', countOf(wipeAuto, 'autoRev="1"'), 1);
+checkTrue('wipe：autoRev 落在 cBhvr 层而不是行为 par 层', cBhvrTags(wipeAuto).some((tag) => tag.indexOf('autoRev="1"') !== -1) && startTagOf(wipeAuto, 'presetID=').indexOf('autoRev=') === -1);
+
+const wipeSwing = build({ presetKey: 'entr:22:4', duration: 500, easing: 'swing' }).xml;
+const swingTag = cBhvrTags(wipeSwing).filter((tag) => tag.indexOf('dur="500"') !== -1)[0];
+checkTrue('swing：accel=50000 与 decel=50000 都在 cBhvr 层（修正 D-16）', swingTag.indexOf('accel="50000"') !== -1 && swingTag.indexOf('decel="50000"') !== -1, swingTag);
+
+const wipeEaseIn = build({ presetKey: 'entr:22:4', duration: 500, easing: 'easeIn' }).xml;
+checkTrue('easeIn：只写 accel', wipeEaseIn.indexOf('accel="50000"') !== -1 && wipeEaseIn.indexOf('decel="') === -1, wipeEaseIn.indexOf('decel="'));
+const wipeEaseOut = build({ presetKey: 'entr:22:4', duration: 500, easing: 'easeOut' }).xml;
+checkTrue('easeOut：只写 decel', wipeEaseOut.indexOf('decel="50000"') !== -1 && wipeEaseOut.indexOf('accel="') === -1, wipeEaseOut.indexOf('accel="'));
+
+// 模板自带的曲线：不给曲线参数 ⇒ 一个字都不动；给了就能接管并被清掉。
+const nativeCurve = build({ presetKey: 'emph:34:0', duration: 250 }).xml;
+check('模板原生曲线不被改动：accel="50000" 仍只有 1 处', countOf(nativeCurve, 'accel="50000"'), 1);
+check('模板原生曲线不被改动：decel="50000" 仍只有 1 处', countOf(nativeCurve, 'decel="50000"'), 1);
+const clearedCurve = build({ presetKey: 'emph:34:0', duration: 250, easing: 'linear' }).xml;
+checkTrue('linear：清掉模板自带的 accel/decel', clearedCurve.indexOf('accel="') === -1 && clearedCurve.indexOf('decel="') === -1, clearedCurve.indexOf('accel="'));
+checkTrue('linear：autoRev 不属于曲线，原样保留', clearedCurve.indexOf('autoRev="1"') !== -1);
+
+// 落层回退：`entr:1:0` 只有一个瞬时 <p:set>，没有带 dur 的 cBhvr ⇒ 回退效果级 + 一条 warning。
+const fallback = build({ presetKey: 'entr:1:0', duration: 500, accelerate: true });
+checkTrue('回退：没有带 dur 的 cBhvr 时不崩，accel 落到效果级 cTn', startTagOf(fallback.xml, 'presetID=').indexOf('accel="50000"') !== -1, startTagOf(fallback.xml, 'presetID='));
+checkTrue('回退：warnings 里有一条说明为什么回退', fallback.warnings.some((w) => String(w).indexOf('回退') !== -1), JSON.stringify(fallback.warnings));
+
+// 幂等：同一段连跑两次逐字节相同（重复渲染 / 双写盘不该翻倍）。
+const idemSpec = { repeatCount: 3, accelerate: 50000, decelerate: 50000, autoReverse: true, hasCurve: true };
+const idemOnce = engine.applyBehaviorAttributes(wipe, idemSpec, 'addAnimation');
+check('幂等：同段跑两次结果逐字节相同', engine.applyBehaviorAttributes(idemOnce, idemSpec, 'addAnimation') === idemOnce, true);
+check('幂等：同段里每个属性仍只出现 1 次', countOf(idemOnce, 'accel="50000"') + countOf(idemOnce, 'autoRev="1"'), 2);
+check('空 spec：一个字节都不改（保住 04-01 的冻结哈希）', engine.applyBehaviorAttributes(wipe, { hasCurve: false }, 'addAnimation') === wipe, true);
+
+// ── 6. PRM-04：未识别的 extensions 键静默忽略（SC4 / D-17）────────────────────
+//
+// 「忽略」的判据不是「没抛错」，而是**渲染结果一个字节都不变、也不产生 warning**：
+// 这些键是 COM 形状的残留（`originalEffect` 之类），引擎只认自己那 4 个。
+const plainXml = build({ presetKey: 'entr:22:4', duration: 500 });
+const unknownExt = build({
+  presetKey: 'entr:22:4',
+  duration: 500,
+  extensions: {
+    originalEffect: 'fadeIn',
+    originalTrigger: 'withPrevious',
+    originalOrder: 2,
+    effectOptions: { direction: 'right' },
+    sound: 'click.wav',
+    rewind: true,
+    bounceEnd: true,
+    restart: 'always',
+    afterEffect: 'dim',
+    repeatDuration: 2000,
+  },
+});
+check('SC4：未识别 extensions 不改变一个字节的渲染结果', unknownExt.xml === plainXml.xml, true);
+check('SC4：未识别 extensions 不产生任何 warning', unknownExt.warnings.length, 0);
+checkTrue(
+  'SC4：未识别 extensions 也不会偷偷写属性',
+  plainXml.xml.indexOf('accel="') === -1 && plainXml.xml.indexOf('repeatCount') === -1 && plainXml.xml.indexOf('autoRev=') === -1
+);
+
 console.log(`\n${failures === 0 ? 'ALL ANIMATION EXTENDED TESTS PASS' : `${failures} FAILED`}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
