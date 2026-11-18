@@ -176,8 +176,44 @@ export const PRESET_CLASS_TO_TYPE: Record<string, AnimationFamily | undefined> =
   path: 'path',
 };
 
-/** 合法的 easing 取值（D3-15：只校验，不进 `<p:timing>`）。 */
+/** 合法的 easing 取值（D3-15；Phase 4 起真正进 `<p:timing>`，见 `EASING_CURVES`）。 */
 export const EASING_VALUES: string[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'swing'];
+
+/**
+ * `easing` → `accel` / `decel` 的映射表（D-16，按 04-04「修正 2」定稿）。
+ *
+ * 值是 OOXML 的万分比（`a:ST_PositiveFixedPercentage`，0–100000；100000 = 100%）：
+ *
+ *   - `linear`    ⇒ 两端都是 0 = **两端都不写**（并清掉模板自带的那两端 ⇒ 直线）；
+ *   - `easeIn`    ⇒ `accel="50000"`（ECMA：accel = 「从 0 加速到常速」占时长的比例 ⇒ CSS ease-in）；
+ *   - `easeOut`   ⇒ `decel="50000"`（decel = 「从常速减速到 0」⇒ CSS ease-out）；
+ *   - `easeInOut` ⇒ 两端各 25000（推断：真实样本里没有 25000 的先例，但 ECMA 的定义
+ *     就是「各占时长百分比」，两端各半是唯一自洽值）；
+ *   - `swing`     ⇒ 两端各 50000 —— 唯一实证是真实样本 headShake 的
+ *     `<p:cTn id="543" dur="250" accel="50000" decel="50000" autoRev="1" fill="hold">`。
+ *     旧 D-16 记的 `decel=30000` 在 547 个真实 cTn 里**一次都没出现**，且与 easeOut 同形，
+ *     04-04 已按实证修正。
+ */
+export const EASING_CURVES: Record<string, { accel: number; decel: number }> = {
+  linear: { accel: 0, decel: 0 },
+  easeIn: { accel: 50000, decel: 0 },
+  easeOut: { accel: 0, decel: 50000 },
+  easeInOut: { accel: 25000, decel: 25000 },
+  swing: { accel: 50000, decel: 50000 },
+};
+
+/**
+ * 扩展属性（`accel` / `decel` / `autoRev`）的落层开关（04-04「修正 1」，对 D-14 的落点细化）。
+ *
+ * - `'behavior'`（默认，也是真实样本的落点：`autoRev="1"` 22/22 都在这一层）⇒
+ *   写到每个行为节点 `<p:cBhvr>` 层的 cTn —— 那一层带 `dur`，而 accel / decel
+ *   是「占时长的百分比」，没有 dur 就没有基准；
+ * - `'effect'` ⇒ 四个属性全部写到效果级 cTn（带 `presetID` 的那个）。
+ *
+ * **一次只写一层**：两层都写会让同一段曲线被复合两次（PowerPoint 只认一个节点的属性），
+ * 所以这里没有一个「都写」的取值。
+ */
+export const BEHAVIOR_ATTR_TARGET: 'behavior' | 'effect' = 'behavior';
 
 /**
  * spid 与「对象索引 + 2」不同源的目标类型：表格 / 媒体 / 在线 / 表格单元格 / 备注。
@@ -542,6 +578,28 @@ export interface PreparedEffect {
 }
 
 /**
+ * 效果 → 扩展参数（04-04 PRM-03 / PRM-04）。
+ *
+ * **不放进 `PreparedEffect`**：04-01 的冻结契约要求 `prepareEffects(...)` 的输出
+ * **逐字节不变**（`tests/animation-engine.test.cjs` 用 sha256 钉死了序列化结果），
+ * 多一个字段就会破约。WeakMap 不参与 `JSON.stringify`，效果对象被回收时条目自动消失。
+ */
+const behaviorByEffect = new WeakMap<PreparedEffect, ExtendedBehaviorSpec>();
+
+/** 空 spec：不写 `repeatCount`、不动 accel/decel、不动 `autoRev`（模板原生曲线原样保留）。 */
+const EMPTY_BEHAVIOR: ExtendedBehaviorSpec = { hasCurve: false };
+
+/**
+ * 取一条效果的扩展参数。没登记过 ⇒ 空 spec（渲染层据此完全不动模板）。
+ *
+ * @param {PreparedEffect} effect 准备好的效果
+ * @returns {ExtendedBehaviorSpec} 扩展参数
+ */
+function behaviorOfEffect(effect: PreparedEffect): ExtendedBehaviorSpec {
+  return behaviorByEffect.get(effect) || EMPTY_BEHAVIOR;
+}
+
+/**
  * 取配置里的方向（D-10，04-03 PRM-02 写法 A）。
  *
  * **顶层 `config.direction` 优先**，其次 `config.extensions.effectOptions.direction`
@@ -578,6 +636,141 @@ function resolveDirectionKey(config: AnimationConfig): string | undefined {
     }
   }
   return undefined;
+}
+
+/**
+ * 取一个扩展参数（D-13 / 04-04「口径决定 5」）：**顶层字段优先**，其次 `config.extensions[key]`。
+ *
+ * `extensions` 不是普通对象（`null` / 数组 / 字符串）时当作没给。除了本函数被点名
+ * 读取的键（`repeatCount` / `autoReverse` / `accelerate` / `decelerate`，以及方向用的
+ * `effectOptions.direction`），`extensions` 里的其它键**一律不读** —— D-17 的
+ * 「未识别字段静默忽略」就是这样实现的：不抛错、不告警、也不影响渲染结果。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @param {string} key 扩展参数名（顶层字段名与 `extensions` 里的键名一致）
+ * @returns {unknown} 取到的原值；两处都没有返回 undefined
+ */
+export function pickExtension(config: AnimationConfig, key: string): unknown {
+  const top = config[key];
+  if (top !== undefined && top !== null) {
+    return top;
+  }
+  const extensions = config.extensions;
+  if (extensions && typeof extensions === 'object' && !Array.isArray(extensions)) {
+    const nested = (extensions as Record<string, unknown>)[key];
+    if (nested !== undefined && nested !== null) {
+      return nested;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 校验并换算之后的扩展参数（`accel` / `decel` 已是 OOXML 万分比 0–100000）。
+ *
+ * 字段是否出现就是「要不要写」的开关：`undefined` = 不写该属性（也不动模板自带值）。
+ */
+export interface ExtendedBehaviorSpec {
+  /** 播放总次数（含首次；**API 语义**，写入层再乘 1000）。 */
+  repeatCount?: number;
+  /** 是否自动反向播放（只有 true 才写 `autoRev="1"`）。 */
+  autoReverse?: boolean;
+  /** 加速占比（0–100000；0 = 显式清零，即删掉该端属性而不写 `="0"`）。 */
+  accelerate?: number;
+  /** 减速占比（0–100000；0 = 显式清零）。 */
+  decelerate?: number;
+  /** 是否给出了任何曲线（`easing` / `accelerate` / `decelerate`）—— 为假时一个字都不动模板。 */
+  hasCurve: boolean;
+}
+
+/** 把报错里的取值转成可读文本：字符串带引号（`收到 "50%"`），其余原样（`收到 1.5`）。 */
+function describeValue(value: unknown): string {
+  return typeof value === 'string' ? `"${escapeForMessage(value)}"` : escapeForMessage(value);
+}
+
+/**
+ * 换算 `accelerate` / `decelerate` 的一侧（D-15 / 04-04「口径决定 7」）。
+ *
+ * 接受布尔（`true` ⇒ 50000 = 50%、`false` ⇒ 0）与 0–1 的有限数值（×100000）；
+ * 其余一律抛错 —— 静默忽略会让调用方以为曲线生效了（D3-21 的同一原则）。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @param {'accelerate'|'decelerate'} key 属性名（同时决定错误文案里的词）
+ * @param {string} api 调用方名字（错误前缀用）
+ * @returns {number|undefined} 万分比取值；没给返回 undefined
+ */
+function resolveCurveValue(config: AnimationConfig, key: 'accelerate' | 'decelerate', api: string): number | undefined {
+  const value = pickExtension(config, key);
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value === 'boolean') {
+    return value ? 50000 : 0;
+  }
+  if (typeof value === 'number') {
+    if (!isFinite(value) || value < 0 || value > 1) {
+      throw engineError(`${key} 必须在 0–1 之间，收到 ${describeValue(value)}。`, api);
+    }
+    return Math.round(value * 100000);
+  }
+  throw engineError(`${key} 只接受布尔或 0–1 之间的数值，收到 ${describeValue(value)}。`, api);
+}
+
+/**
+ * 读出并校验一条配置里的扩展参数（04-04 PRM-03 / PRM-04）。
+ *
+ * 口径（依次）：
+ *
+ *   - 取值位置：顶层字段优先，其次 `config.extensions[key]`（D-13）；
+ *   - `repeatCount`：≥1 的整数，语义是「**含首次**的总播放次数」（单位换算在写入层：
+ *     `p:cTn/@repeatCount` 是 `p:ST_TLTime` 千分之一，1000 = 播 1 次）；
+ *   - `accelerate` / `decelerate`：布尔或 0–1 数值 ⇒ 万分比；
+ *   - `easing`：按 `EASING_CURVES` 映射，**只填没被显式指定的那一端**；
+ *     显式的 `accelerate` / `decelerate` 优先（04-04「口径决定 3」）；
+ *   - 给了任何曲线（easing / accelerate / decelerate）就 `hasCurve = true`：
+ *     API 值接管该节点的 accel/decel，没给的那一端写 0（= 删掉模板自带的属性）；
+ *     一个都没给 ⇒ `hasCurve = false`，模板自带的原生曲线原样保留；
+ *   - `autoReverse`：只有 `=== true` 才算数（`autoRev` 只写 `"1"` —— xsd:boolean 的
+ *     默认值是 false，写 `autoRev="0"` 与不写等价，所以不写）。
+ *
+ * @param {AnimationConfig} config 一条配置
+ * @param {string} api 调用方名字（错误前缀用）
+ * @returns {ExtendedBehaviorSpec} 已校验、已换算的扩展参数
+ */
+export function resolveExtendedBehavior(config: AnimationConfig, api: string = 'addAnimation'): ExtendedBehaviorSpec {
+  const spec: ExtendedBehaviorSpec = { hasCurve: false };
+
+  const repeatCount = pickExtension(config, 'repeatCount');
+  if (repeatCount !== undefined) {
+    if (
+      typeof repeatCount !== 'number' ||
+      !isFinite(repeatCount) ||
+      Math.floor(repeatCount) !== repeatCount ||
+      repeatCount < 1
+    ) {
+      throw engineError(`repeatCount 必须是大于等于 1 的整数，收到 ${describeValue(repeatCount)}。`, api);
+    }
+    spec.repeatCount = repeatCount;
+  }
+
+  if (pickExtension(config, 'autoReverse') === true) {
+    spec.autoReverse = true;
+  }
+
+  const accelerate = resolveCurveValue(config, 'accelerate', api);
+  const decelerate = resolveCurveValue(config, 'decelerate', api);
+  const easing = typeof config.easing === 'string' ? config.easing : undefined;
+  const curve = easing === undefined ? undefined : EASING_CURVES[easing];
+
+  if (curve !== undefined || accelerate !== undefined || decelerate !== undefined) {
+    spec.hasCurve = true;
+    // 显式值赢；easing 只填没被显式指定的那一端；只有一端显式时另一端写 0
+    // （0 在写入层等于「不写该属性」⇒ 顺手把模板自带的那一端清掉）。
+    spec.accelerate = accelerate !== undefined ? accelerate : curve === undefined ? 0 : curve.accel;
+    spec.decelerate = decelerate !== undefined ? decelerate : curve === undefined ? 0 : curve.decel;
+  }
+
+  return spec;
 }
 
 /**
@@ -1365,6 +1558,9 @@ export function preparePageEffects(
     // `hold`（真实样本 / 模板库 / 注册表三处证据一致，见 deriveFillForEffect 注释）。
     const family = familyOfEffect(config, resolved.presetKeys[0], api);
     const fill = deriveFillForEffect(family, config.fill);
+    // 扩展参数（04-04 PRM-03 / PRM-04）：顶层优先，其次 extensions.*（D-13），
+    // 并与 duration / easing 同序 —— 非法的值在这里抛错，一个片段都还没产出。
+    const behavior = resolveExtendedBehavior(config, api);
 
     // 每个效果段一个 grpId（D3-06 / D3-23；真实 PowerPoint 的 clickEffect 与
     // withEffect 各拿一个，`<p:bldLst>` 里也各有一条 `<p:bldP>`）。
@@ -1389,6 +1585,8 @@ export function preparePageEffects(
       easing: typeof config.easing === 'string' ? config.easing : undefined,
       fill,
     });
+    // 扩展参数不进对象（见 `behaviorByEffect` 的注释）：登记在旁边，渲染时再取。
+    behaviorByEffect.set(prepared[prepared.length - 1], behavior);
   }
 
   return prepared;
