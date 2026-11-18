@@ -3,16 +3,16 @@ status: testing
 phase: 03-xml
 source: [03-VERIFICATION.md]
 started: 2026-11-17T12:28:38Z
-updated: 2026-11-18T15:10:00Z
+updated: 2026-11-18T15:30:00Z
 ---
 
-> ⚠️ **为什么这 7 项必须由人来做**
+> ⚠️ **为什么这 9 项必须由人来做**
 >
-> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 5 条：DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
+> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 6 条：DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️ / DBG-06 ⚠️），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
 >
-> 剩下的 7 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
+> 剩下的 9 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
 >
-> 这 7 项**都已在 `03-VERIFICATION.md` 的 `deferred:` 里登记为 Phase 5 的 COM 实测项**（依据 ROADMAP.md:110「每一条动画产物在交付前……被真实 PowerPoint 打开验证过」与 ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」）。所以本轮 UAT 的现实选项是：(a) 在有 PowerPoint 的机器上逐条跑一遍；(b) 用 `/gsd-verify-work 03` 的「延后」动作把它们正式推到 Phase 5。两者都不需要改 Phase 3 的代码。
+> 这 9 项**都已在 `03-VERIFICATION.md` 的 `deferred:` 里登记为 Phase 5 的 COM 实测项**（依据 ROADMAP.md:110「每一条动画产物在交付前……被真实 PowerPoint 打开验证过」与 ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」）。所以本轮 UAT 的现实选项是：(a) 在有 PowerPoint 的机器上逐条跑一遍；(b) 用 `/gsd-verify-work 03` 的「延后」动作把它们正式推到 Phase 5。两者都不需要改 Phase 3 的代码。
 >
 > `## Deferred Follow-Ups` 由 `/gsd-verify-work` 在你选择延后时写入，本文件不预填。
 
@@ -65,15 +65,20 @@ expected: 退场效果把整条动画链播完才消失（终态隐藏落在链�
 result: [machine-verified]（代码与 9/9 真实退场样本一致，待人眼确认）真实样本库 E:/test/ppt/analysis/animations/ 的 42 个样本里 9/9 退场样本的隐藏延时恰好 == 链终点-1（dur=500→499、dur=700→699）；E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml 的 42 页退场行为（slide6 p23、slide22-25 p21、slide26/27 p2、slide28 p22、slide29 p10）逐一核对无例外；生成产物统计：51 条 exit 行为里 17 条 hide < 链终点-1（preset 26×5/25×4/30×4/34×2/38×2）。已修 src/animations/engine.ts（新增 maxLiteralDelay() 扫模板内字面 delay 取最大，__ENDDELAY__ = 最晚段起点 + duration - 1，renderTemplate / renderInnerLayer 两处回填）+ scripts/derive-templates.cjs 派生规则文案；重写 tests/animation-exit-visibility.test.cjs（34 条断言，不变式改为「延时 == 该行为链终点-1」，EXIT-03 覆盖注册表全部退场效果 × 3 档 duration、EXIT-06 断言多段退场隐藏晚于 duration；回滚 engine.ts 后 RED 6/34）；npm test 11 文件全绿；重生成示例（388507 字节）逐行为复查 exit 51/51 满足新不变式
 note: 承接第 5 项的第 5 个根因；真实样本里退场全是单段，多段递进退场无样本可比 ⇒ 沿用同一条不变式「隐藏 == 链终点-1」
 
+### 9. 组合体两段的独立成组（调试会话 node-demo-animation-noop 第 7 轮结账项）
+expected: backInDown/Left/Right/Up、backOutDown/Left/Right/Up、tada 九个组合体，点一次即同时播两段（clickEffect + withEffect），且两段各自成组、不被播放器折叠成一个效果
+result: [machine-verified]（PowerPoint COM 实测 + 放映截屏）COM 打开生成的 deck 逐页读 Slide.TimeLine.MainSequence：121 页共解析出 132 条效果，与 XML 里 132 个行为节点一一对应；9 个组合体页（第 5–12 页、第 110 页）均为 2 条效果、trigger 分别是 1 与 2（修复前只报 1 条）；COM 生成的真实参照文件证明真实 PowerPoint 是每段一个 grpId（0/1/2）+ 每段一条 <p:bldP>；放映截屏见 .planning/debug/evidence/node-demo-animation-noop/
+note: 承接第 7 项的第 6 个根因：第 5 轮只把两段合并进同一个点击组，漏了 build group 粒度 —— 两段共用 grpId 且只产出一条 <p:bldP> 时，PowerPoint 会折叠成一个效果；本轮 PowerPoint COM 恢复可用，改用播放器的解析结果做验收
+
 ## Summary
 
-total: 8
+total: 9
 passed: 0
 issues: 0
-pending: 8
+pending: 9
 skipped: 0
 blocked: 0
 
 ## Gaps
 
-[none yet —— 03-VERIFICATION.md 的 `## Gaps Summary` 结论为「无 gaps」；上面 8 项是「行为未验证项」，不是缺口]
+[none yet —— 03-VERIFICATION.md 的 `## Gaps Summary` 结论为「无 gaps」；上面 9 项是「行为未验证项」，不是缺口]

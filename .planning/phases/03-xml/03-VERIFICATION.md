@@ -23,7 +23,7 @@ covered_files:
   - "tests/animation-templates.test.cjs"
   - "types/index.d.ts"
 covered_digest: "v4:sha256:c4b7a0ed416648de281cedc0290544d2c27957730e1e9aeba095954d18e7f865"
-behavior_unverified: 8
+behavior_unverified: 9
 overrides_applied: 0
 deferred:
   - truth: "同一元素被多个效果动画时，D3-07「每效果一条 <p:bldP>」会产出多条同 spid 不同 grpId 的 <p:bldP>；MS-OE376 的 bldP 唯一性按 (spid, build) 判定，兼容性需真实 PowerPoint 复核。（03-01 / 03-02 各一条 ASSUMPTION）"
@@ -47,6 +47,9 @@ deferred:
   - truth: "多段递进退场效果的隐藏时刻必须落在整条动画链的终点前一毫秒：退场模板由入场模板派生，动画被拆成多段递进（段起点 500/600/800/864/1834ms），第 4 轮把终态隐藏定成 duration-1 只对单段成立 ⇒ 生成版在第 1 段结束（499ms）就把形状隐藏，后半段动画播在不可见的形状上。调试会话 node-demo-animation-noop 第 6 轮修正。"
     addressed_in: Phase 5
     evidence: "真实样本库 E:/test/ppt/analysis/animations/ 的 42 个样本中 9/9 退场样本的隐藏延时恰好 == 链终点-1（dur=500→499、dur=700→699）；E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml 的 42 页退场行为（slide6 p23、slide22-25 p21、slide26/27 p2、slide28 p22、slide29 p10）逐一核对无例外；生成产物统计：51 条 exit 行为里 17 条 hide < 链终点-1（preset 26×5/25×4/30×4/34×2/38×2）。已修 src/animations/engine.ts（新增 maxLiteralDelay()，__ENDDELAY__ = 模板内最晚段起点 + duration - 1，renderTemplate / renderInnerLayer 两处回填）+ scripts/derive-templates.cjs 派生规则文案；重写 tests/animation-exit-visibility.test.cjs（34 条断言，不变式改为「延时 == 链终点-1」，回滚后 RED 6/34）；npm test 11 文件全绿；重生成示例逐行为复查 exit 51/51 满足新不变式。肉眼表现仍需真机确认。"
+  - truth: "组合体（backIn*/backOut*/tada，共 9 个）的两段必须各自成为独立的 build group：两段共用同一个 grpId、<p:bldLst> 里只有一条 <p:bldP> 时，PowerPoint 会把它们折叠成一个效果（MainSequence 只列出一条），第二段永远不播"
+    addressed_in: Phase 5
+    evidence: "调试会话 node-demo-animation-noop 第 7 轮：PowerPoint COM 实测生成版组合体页只报 1 条效果；COM 生成的真实参照文件证明真实 PowerPoint 是每段一个 grpId（0/1/2）+ 每段一条 <p:bldP>；修复后 COM 打开生成的 deck 共解析出 132 条效果，与 XML 里 132 个行为节点一一对应，9 个组合体页均为 clickEffect + withEffect"
 behavior_unverified_items:
   - truth: "D3-07：同一元素被多个效果动画时产出多条同 spid 不同 grpId 的 <p:bldP>，MS-OE376 的 bldP 唯一性按 (spid, build) 判定（03-01 ASSUMPTION 第 18 条）"
     test: "用真实 PowerPoint（COM 自动化）打开生成的 .pptx，对同一形状施加两个效果（各一条 <p:bldP>、同 spid 不同 grpId），打开「动画窗格」检查分组构建是否被接受"
@@ -80,6 +83,10 @@ behavior_unverified_items:
     test: "在 PowerPoint 里放映 demos/node/PptxGenJS_Animation_Demo.pptx 的多段退场页（bounceOut / rotateOutUpRight / fadeOutTopLeft / lightSpeedOutRight / slideOutUp 等），观察形状是否播完整段动画后才消失"
     expected: "每个多段退场效果都把整条动画链播完（形状可见地动完才消失），而不是播一半就没了"
     why_human: "「是否播完整段才消失」是实时表现；结构层已按 9/9 真实退场样本 machine-verified（隐藏延时 == 链终点-1，51/51 条退场行为满足），但肉眼效果只能由真实播放器确认"
+  - truth: "DBG-06：组合体（backIn*/backOut*/tada，共 9 个）的两段必须各自成为独立的 build group —— 每段一个 grpId、每段一条 <p:bldP>；两段共用 grpId 时 PowerPoint 会把它们折叠成一个效果，第二段永远不播"
+    test: "用真实 PowerPoint 打开生成的 .pptx，在动画窗格（或 COM 的 Slide.TimeLine.MainSequence）里确认 9 个组合体各自是两条独立效果（一条 clickEffect + 一条 withEffect），并确认一次点击即同时播两段"
+    expected: "9 个组合体在 MainSequence 里各报 2 条效果、trigger 分别为 1 与 2；放映时一次点击即同时播两段"
+    why_human: "build group 的折叠规则由 PowerPoint 内部裁决；本轮已用 COM + 放映截屏做过机器级验证（见 evidence/ 目录），仍需人确认观感"
 human_verification:
   - test: "把「同一形状 + 两个效果」的 .pptx 交给真实 PowerPoint（COM 自动化）打开，检查动画窗格里的分组构建是否被接受（同 spid 两条 <p:bldP>）"
     expected: "文件不提示修复；两个效果各自独立成组"
@@ -105,6 +112,10 @@ human_verification:
     expected: "每个多段退场效果都把整条链播完（隐藏时刻 == 链终点-1），而不是播一半就没了"
     why_human: "「播完整段才消失」是实时表现；结构层已 machine-verified（隐藏延时 == 链终点-1，51/51 条退场行为满足），但肉眼效果只能由真实播放器确认"
 
+  - truth: "DBG-06：组合体两段的独立 build group（每段一个 grpId + 每段一条 <p:bldP>）"
+    test: "同 DBG-04 的操作：用 PowerPoint 打开生成的 .pptx 的第 5–12 页与第 110 页，确认动画窗格里每个组合体是两条效果，一次点击同时播"
+    expected: "两条效果各自成组、同时播放，不出现只播一段的情况"
+    why_human: "同 DBG-04：分组构建的播放器行为需人确认（本轮已用 COM 做机器级验证）"
 ---
 
 # Phase 03: XML 生成（genXmlAnimation）验证报告
@@ -203,7 +214,7 @@ human_verification:
 | 04-9 | PRM-01 边界：`easing` 与 `params` 校验失败一律抛错，不静默忽略非法取值；但**未知的顶层 config 键**（`id`/`groupId`/`extensions`）**必须被容忍**，不抛错（D3-04 + `AnimationConfig` 索引签名） | ✓ VERIFIED | engine.ts:577-589（非法取值抛错）+ src/core-interfaces.ts:2162 `AnimationConfig` 的 `[key: string]: unknown` 索引签名；断言 tests/animation-engine.test.cjs:1322-1333（未知顶层键不抛错、不进 XML）、:1280-1305（非法 easing / params 抛错）；探针 probe3（`id`/`groupId`/`extensions` 不抛错且不进 XML） |
 | 04-10 | ASSUMPTION（已部分推翻并修正）：D3-13 原口径 `in`/`attention` ⇒ `remove` 与真实 PowerPoint 产物相反（样本 `动画示例.xml` 的 52/52 入场用 `fill="hold"`）——该部分已由调试会话 node-demo-animation-noop 纠正为四个家族统一 `hold`；剩余未实证项是退场/路径极性（真实样本无 exit/path 行为可比） | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 实现已改（engine.ts 的 FILL_BY_FAMILY 四家族统一 hold，:221），纠正依据：真实样本 52/52 入场 hold、模板×样本交叉制表 119/119 一致、注册表 117/117 defaultFill=hold、OOXML ST_TLTimeFillState 终态语义（hold=终态保留 / remove=终态丢弃，默认 hold）；回归测试 tests/animation-fill-polarity.test.cjs（30/30，修复前 RED 25/30）+ tests/animation-engine.test.cjs（247/247）+ npm test 8 文件全绿；退场/路径极性已登记为 Phase 5 COM 实测项（03-VALIDATION.md:87-96 Manual-Only 第 2 行 / 03-SECURITY.md），只有真实 PowerPoint 产物能裁决（见「Human Verification Required」第 4 项） |
 
-### Observable Truths — 调试补正（调试会话 node-demo-animation-noop，5 条）
+### Observable Truths — 调试补正（调试会话 node-demo-animation-noop，6 条）
 
 | # | Truth | Status | Evidence |
 | --- | ------- | ---------- | -------------- |
@@ -212,12 +223,12 @@ human_verification:
 | DBG-03 | 退场行为的可见性时序：退场效果播放期间形状保持可见，播完才隐藏（真实样本只写结尾一个 `style.visibility=hidden`、延时 = dur-1；生成版曾把 hidden 放在延时 0 ⇒ 形状在动画开始前就没了，肉眼「没效果」） | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 仓外 46 个真实 PowerPoint 导出样本（`E:/test/ppt/analysis/animations/`，含 9 个 exit）的 visibility 模式普查无例外：entr 18 个 = 只有开头 `visible@0`；exit 9 个 = 只有结尾 `hidden@(dur-1)`（dur=500→499、dur=700→699）；emph/path 无 set。已修 scripts/derive-templates.cjs（`stripEntranceVisibilitySet` 摘掉退场模板继承来的 visible set + 终态隐藏改用 `__ENDDELAY__`）、src/animations/engine.ts（`__ENDDELAY__` = max(0, duration-1)，renderTemplate / renderInnerLayer 两处回填）、重生成 src/animations/exit.ts（42 条：0 处残留 visible、42 处 `__ENDDELAY__`，entrance/emphasis/path 逐字节不变）；新增 tests/animation-exit-visibility.test.cjs 95 条断言（模板层 + 端到端 7 个退场效果 × 3 档 duration 的延时 == duration-1 + 入场对照组；回滚后 RED 28/95）；npm test 10 文件全绿；生成的退场段与真实样本 `anim-29_淡出_slide29_preset10_exit.xml` 逐段一致（dur=500 / delay=499 / dur=1 / fill=hold / hidden）。结构层已 machine-verified，肉眼表现仍需真机确认（见「Human Verification Required」第 6 项） |
 | DBG-04 | 组合体效果（backIn*/backOut*/tada，共 9 个）的两段必须落在**同一个点击组**里同时播放：生成版曾把每张模板各渲染一份完整三层骨架，于是两段变成两个各自 `cond delay="indefinite"` 的顶层组（第二段要再点一次才播，退场组合体还因第一段已隐藏形状而彻底看不见） | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 逐页 dump 121 页产物的「顶层点击组 → 行为」结构：只有 9 页出现两个顶层组（第 5–12 页、第 110 页），恰好是注册表里 presetKeys.length>1 的 9 个组合体；规范口径 `src/animations/registry.ts:1286` / `:1381` 与 `.planning/phases/03-xml/03-03-PLAN.md:161` 口径 5 均要求「两段插进同一个 click 组、共用一个 grpId 与一条 bldP」；真实样本库 42 个样本全是单个 clickEffect、0 个 withEffect ⇒ 组合体无真实样本可比。已修 `src/animations/engine.ts` 的 `renderEffectSegments()`（首张模板保留完整骨架 clickEffect，其余用 `renderInnerLayer()` 渲染 withEffect 内层 par，并与嵌套段一起插进同一中层 childTnLst）；新增 tests/animation-combo-group.test.cjs 101 条断言（回滚后 RED 19/101）；npm test 11 文件全绿；重生成示例逐页复查第 5–12 页与第 110 页均为「1 个点击组 + clickEffect/withEffect 两个行为 par」，其余 120 页各 1 个点击组。结构层已 machine-verified，肉眼表现仍需真机确认（见「Human Verification Required」第 7 项） |
 | DBG-05 | 多段递进退场效果的隐藏时刻：终态隐藏必须落在整条动画链终点前一毫秒。第 4 轮把隐藏延时定成 duration-1，只对**单段**退场成立；多段递进退场（弹跳/旋转/擦除/滑动）的段起点高达 500~1834ms，生成版在第 1 段结束（499ms）就把形状隐藏，后半段动画播在不可见形状上 —— 症状与 DBG-03 相同但机制是「藏得太早」 | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 生成产物统计：51 条 exit 行为里 17 条 hide < 链终点-1（preset 26×5 链到 2334、25×4 链到 1000、30×4、34×2 链到 1100、38×2 链到 1364）；真实样本库 42 个样本中 9/9 退场样本 hide == maxEnd-1（dur=500→499、dur=700→699），真实解包 E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml 的 42 页退场行为逐一核对无例外；已修 src/animations/engine.ts（新增 maxLiteralDelay() 扫模板内字面 delay 取最大，__ENDDELAY__ = 最晚段起点 + duration - 1，renderTemplate / renderInnerLayer 两处回填）+ scripts/derive-templates.cjs 派生规则文案；重写 tests/animation-exit-visibility.test.cjs 34 条断言（不变式改为「延时 == 该行为链终点-1」，EXIT-03 覆盖注册表全部退场效果 × 3 档 duration，EXIT-06 断言多段退场隐藏晚于 duration；回滚 engine.ts 后 RED 6/34）；npm test 11 文件全绿；重生成示例逐行为复查 exit 51/51 满足新不变式、entrance 67/67 仍 visible@0、emphasis 13 条无 set、path 1 条为已登记的无害差异。结构层已 machine-verified，肉眼表现仍需真机确认（见「Human Verification Required」第 8 项） |
-
-**Score:** 53/57 PLAN  truths verified（4 条 present + wired、行为未验证）+ 调试补正 5 条（DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️）→ 合计 54/62 verified、8 条行为未验证；ROADMAP 5 条成功标准全部 ✓ VERIFIED
+| DBG-06 | 组合体效果（backIn*/backOut*/tada，共 9 个）的两段必须各自成为独立的 build group：每段一个 grpId、每段一条 `<p:bldP>`。生成版曾让两段共用 grpId="0" 且只产出一条 `<p:bldP>`，PowerPoint 认定它们属于同一 build group 并折叠成一个效果（MainSequence 只列一条）⇒ 第二段永远不播 | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 第 7 轮：PowerPoint COM 恢复可用后直接读播放器的解析结果定位 —— 组合体页只报 1 条效果；用 COM 生成的真实参照文件证明真实 PowerPoint 是 grpId 0/1/2 + 三条 `<p:bldP>`；补丁实验（改 grpId + 补 bldP）后立刻报 2 条效果。修复后 COM 打开生成的 deck 共解析出 132 条效果 = XML 里 132 个行为节点，9 个组合体页均为 trigger=1 + trigger=2；放映截屏证据见 `.planning/debug/evidence/node-demo-animation-noop/` |
+**Score:** 53/57 PLAN  truths verified（4 条 present + wired、行为未验证）+ 调试补正 6 条（DBG-01 ✓ / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️）→ 合计 54/63 verified、9 条行为未验证；ROADMAP 5 条成功标准全部 ✓ VERIFIED
 
 ### Deferred Items
 
-以下 7 组行为未验证项已明确落在 Phase 5 的 COM 实测范围内，按 Step 9b 记为 `deferred`（**不影响 status 判定**）：
+以下 8 组行为未验证项已明确落在 Phase 5 的 COM 实测范围内，按 Step 9b 记为 `deferred`（**不影响 status 判定**）：
 
 | Deferred truth | Addressed in | Evidence |
 | --- | --- | --- |
@@ -228,6 +239,7 @@ human_verification:
 | 退场行为的可见性时序（调试会话 node-demo-animation-noop 第 4 轮 / DBG-03）：结构已按 46 个真实样本校正（退场只剩结尾 `hidden@dur-1`），待真机确认「播完才消失」的肉眼表现 | Phase 5 | 真实样本库 E:/test/ppt/analysis/animations/（46 个真实 PowerPoint 导出，含 9 个 exit）；调试会话 node-demo-animation-noop（.planning/debug/node-demo-animation-noop.md） |
 | 组合体效果的同组同时播放（调试会话 node-demo-animation-noop 第 5 轮 / DBG-04）：结构已按注册表 note 与 03-03-PLAN.md:161 口径 5 校正（两段同组，共用 grpId 与一条 bldP），待真机确认「一次点击同时播两段」的肉眼表现 | Phase 5 | 注册表 src/animations/registry.ts:1286 / :1381（两张模板同时播放是 Phase 3 组装的职责）+ .planning/phases/03-xml/03-03-PLAN.md:161 口径 5；守卫测试 tests/animation-combo-group.test.cjs（101 条断言，回滚后 RED 19/101）；真实样本库 E:/test/ppt/analysis/animations/ 的 42 个样本全是单个 clickEffect、0 个 withEffect（组合体为自造近似，无样本可比）；调试会话 node-demo-animation-noop（.planning/debug/node-demo-animation-noop.md） |
 | 多段递进退场的隐藏时刻（调试会话 node-demo-animation-noop 第 6 轮 / DBG-05）：结构已按「隐藏 == 整条链终点-1」校正（9/9 真实退场样本同口径），待真机确认「播完整段才消失」的肉眼表现 | Phase 5 | 真实样本库 E:/test/ppt/analysis/animations/（42 个真实 PowerPoint 导出，9 个 exit）；E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml（42 页退场行为逐一核对）；守卫测试 tests/animation-exit-visibility.test.cjs（34 条断言，回滚后 RED 6/34）；调试会话 node-demo-animation-noop（.planning/debug/node-demo-animation-noop.md） |
+| DBG-06 组合体两段的独立 build group（每段一个 grpId + 每段一条 `<p:bldP>`） | Phase 5 | 调试会话 node-demo-animation-noop 第 7 轮：PowerPoint COM 实测 + 真实参照文件比对 + 补丁实验 + 修复后 132 条效果逐页核对 + 放映截屏取证 |
 
 ### Advisory（承接 03-REVIEW.md 的 14 条既有结论，本次未新增）
 
@@ -244,6 +256,7 @@ human_verification:
 - WR-09（调试补正，第 3 轮审计后人工 UAT 反馈「能播放了但退场没效果」）：**结构普查同样不足以证明可播放** —— 第 3 轮已把元素/属性/点击组全量比对，却仍漏掉「行为节点内部载荷的时序」（退场模板里 `style.visibility=hidden` 的延时是 0，形状在动画开始前就被隐藏）；一个结构上「看起来正常」的 `visible@0`（入场里正确的那个）在退场语义下恰恰是错的。⇒ 差分必须覆盖**载荷的时间轴**，且必须用**同一语义的**真实样本（退场只能比对退场样本；仓内唯一那份导出样本 `动画示例.xml` 里根本没有 exit 行为）。
 - WR-10（调试补正，第 4 轮修复后人工 UAT 反馈「大部分都可以了，但 backIn 和 backout 效果不管用」）：**普查必须按页面形态分维度** —— 前面三轮的普查都建立在「一页一个效果 = 一个模板 = 一个点击组」这个主流形态上，而组合体页（一个效果名映射两张模板）的结构根本不同，从未被单独审过；仓内旧断言甚至把错误结构（「深度 1 的 par 恰有 2 个」＝两段是 mainSeq 下的兄弟）钉成了期望值。⇒ 审计时先枚举**页面形态**再逐形态比对；没有真实样本可比的效果（组合体是自造近似），正确结构只能回读**注册表 note 与计划口径**——本仓这两处从一开始就把答案写对了。
 - WR-11（调试补正，第 5 轮修复落地后、等待 UAT 期间复查发现）：**「按真实样本对齐」要按效果的分段形态分层** —— 第 4 轮把终态隐藏定为 duration-1，只对**单段**退场成立；而真实退场样本 9/9 全是单段（animEffect d0+700 或 anim d0+700 ×2 串行），所以样本集能确认「隐藏发生在链终点-1」却永远暴露不了多段递进退场（段起点 500~1834ms）。真正的教训是：**终态副作用要锚在「整条动画链的终点」上，而不是「配置时长」上**；而派生模板会把源族的结构（入场族的 visible set、多段 delay 链）继承进目标族，派生规则必须显式「摘掉」或「重算」不该继承的部分。
+- WR-12（调试补正，第 7 轮：用户 UAT 连续反馈「backIn 和 backout 不管用」而前几轮都没抓到）：**「同组」不等于「同 build group」** —— 组合体两段放进同一个点击组（同一个中层 `<p:childTnLst>`）只是结构的一半，PowerPoint 还按 `grpId` + `<p:bldP>` 划分 build group；两段共用一个 grpId 只产出一条 `<p:bldP>` 时，播放器会把它们折叠成一个效果。**判定播放器行为要看播放器的解析结果，而不是 XML 的形状**：本轮 PowerPoint COM 恢复可用后，直接读 `Slide.TimeLine.MainSequence` 的效果条数才发现「结构对、效果被折叠」。
 - IN-01（公开方法未声明在任一类型面）：已由提交 `570573c7` 修复（types/index.d.ts:2849 / :2856），03-REVIEW-DISPOSITION.md 仍记为 open 属文档滞后。
 
 ## Required Artifacts
@@ -346,7 +359,7 @@ human_verification:
 
 ## Human Verification Required
 
-以下 9 项必须由人在真实 PowerPoint（COM 自动化）上确认；程序只能断言 XML 文本形状，判不出播放器的接受性与实时行为（Step 9 规则 2 → `status: human_needed`）。
+以下 10 项必须由人在真实 PowerPoint（COM 自动化）上确认；程序只能断言 XML 文本形状，判不出播放器的接受性与实时行为（Step 9 规则 2 → `status: human_needed`）。
 
 ### 1. 同 spid 多条 `<p:bldP>` 的播放器接受性（03-01 / 03-02 的 D3-07 ASSUMPTION）
 
@@ -396,7 +409,15 @@ human_verification:
 
 **Expected:** 每个多段退场效果都把整条动画链播完（隐藏时刻 == 链终点-1），而不是播一半就没了。
 
-### 9.（承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行）87 条派生模板的播放表现（TPL-06 面）
+### 9. 组合体两段的独立成组（调试会话 node-demo-animation-noop 第 7 轮 / DBG-06）
+
+**Test:** 在 PowerPoint 里放映 `demos/node/PptxGenJS_Animation_Demo.pptx`（388565 字节，第 7 轮构建）的第 5–12 页与第 110 页，逐一确认 backInDown/Left/Right/Up、backOutDown/Left/Right/Up、tada 九个组合体：动画窗格里每个组合体是**两条**效果，点一次即同时播两段。
+
+**Expected:** 两条效果各自成组、同时播放，不出现只播一段的情况。
+
+**Note:** 本轮已用 PowerPoint COM 做机器级验证（MainSequence 逐页核对 + 放映截屏取证，见 `.planning/debug/evidence/node-demo-animation-noop/`）；此项保留为人工确认。
+
+### 10.（承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行）87 条派生模板的播放表现（TPL-06 面）
 
 **Test:** 在真实 PowerPoint 中逐条播放 87 条派生动画模板。
 **Expected:** 全部可正常播放，无损坏提示。
@@ -404,9 +425,9 @@ human_verification:
 
 ## Gaps Summary
 
-**无 gaps。** 57 条 PLAN 真相中 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED，另加调试补正 5 条（DBG-01 ✓ VERIFIED / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED）→ 合计 54/62 ✓、8 条 ⚠️（均为「真实 PowerPoint 才能裁决」的行为项，已全部进入 `behavior_unverified_items` / `human_verification`，并在 Phase 5 的 COM 实测范围内记为 `deferred`）；ROADMAP 5 条成功标准全部 ✓ VERIFIED；9 条需求 ID 全部有据可查、无 orphan；10 个实现 artifact 三级检查全部通过；12/14 条 key link 由工具判定为 WIRED（余 2 条为 PLAN 内 pattern 的 RE2 转义书写瑕疵，人工复核成立）；无阻塞级反模式。
+**无 gaps。** 57 条 PLAN 真相中 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED，另加调试补正 6 条（DBG-01 ✓ VERIFIED / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED）→ 合计 54/63 ✓、9 条 ⚠️（均为「真实 PowerPoint 才能裁决」的行为项，已全部进入 `behavior_unverified_items` / `human_verification`，并在 Phase 5 的 COM 实测范围内记为 `deferred`）；ROADMAP 5 条成功标准全部 ✓ VERIFIED；9 条需求 ID 全部有据可查、无 orphan；10 个实现 artifact 三级检查全部通过；12/14 条 key link 由工具判定为 WIRED（余 2 条为 PLAN 内 pattern 的 RE2 转义书写瑕疵，人工复核成立）；无阻塞级反模式。
 
-按 Step 9 决策树：规则 1 不触发（无 FAILED / MISSING / STUB / NOT_WIRED / blocker）→ 规则 2 触发（存在 7 条行为未验证真相与相应人工验证项）→ **`status: human_needed`**。
+按 Step 9 决策树：规则 1 不触发（无 FAILED / MISSING / STUB / NOT_WIRED / blocker）→ 规则 2 触发（存在 8 条行为未验证真相与相应人工验证项）→ **`status: human_needed`**。
 
 ---
 

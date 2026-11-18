@@ -89,3 +89,16 @@ Resolved debug sessions. Used by `gsd-debugger` to surface known-pattern hypothe
 - **Also found (out of scope, not fixed):** `duration` does not scale the whole chain - every behavior node's `dur` is rewritten to `__DUR__` while the segment starts keep the sample's absolute milliseconds, so a 500 ms entrance actually runs for up to 2334 ms. That is a template-model fidelity limitation affecting entrances as well, recorded as deferred.
 - **Ground truth used:** `E:/test/ppt/analysis/animations/` (42 real PowerPoint exports) - 9/9 exit samples place the terminal hide exactly at "chain end - 1" (dur=500 -> 499, dur=700 -> 699); `E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml` (42 pages) - slide6 p23, slide22-25 p21, slide26/27 p2, slide28 p22, slide29 p10 all match the same rule.
 - **Lesson:** terminal side effects (hide / show) must be anchored to the end of the whole animation chain, never to the configured duration - and "align with the sample" has to be done per SEGMENT SHAPE, because a sample set that only contains single-segment effects will happily confirm a wrong rule for multi-segment ones.
+
+### node-demo-animation-combo-segments-folded-into-one-build-group
+
+- **Date:** 2026-11-18
+- **Error patterns:** 动画窗格里能看到效果条目，点击却不播 / 只播组合体的第一段 / 组合体（一个效果名映射两张模板）里的第二段永远不播。
+- **Root cause(s):** 两段虽然被放进同一个点击组（同一个中层 `<p:childTnLst>`，第二段 `nodeType="withEffect"`），但**共用同一个 `grpId`**、`<p:bldLst>` 里**只有一条 `<p:bldP>`** ⇒ PowerPoint 按 `(spid, build)` 判定 build group，两段属于同一 build group ⇒ 被折叠成一个效果，MainSequence 只列出一条，第二段永远不播。真实 PowerPoint 是**每段一个 grpId + 每段一条 `<p:bldP>`**（COM 实测：clickEffect=grpId 0、withEffect=grpId 1、afterEffect=grpId 2）。
+- **Fix:** `src/animations/engine.ts` 的 `PreparedEffect` 增加 `segmentGrpIds: number[]`（每个效果段一个 grpId）；`prepareEffects()` 用 `grpCounter` 逐段分配；`renderEffectSegments()` 给组合体后续段与嵌套子效果各自传自己的 grpId；`renderBuildParagraph()` 改为**每段一条** `<p:bldP spid grpId animBg="1"/>`；组合体各段同时播放 ⇒ 终态隐藏落在**整组**链终点（`endDelay`），否则退场组合体的第一段会先把形状隐藏掉。
+- **Files changed:** `src/animations/engine.ts`、`tests/animation-combo-group.test.cjs`、`tests/animation-engine.test.cjs`、`tests/animation-exit-visibility.test.cjs`。
+- **Why not caught:** 前六轮都在比「XML 结构」，而这一层的结构是对的（同一个点击组、clickEffect + withEffect）—— 错的是**分组粒度**。而且「一页一效果」的常态普查根本碰不到组合体页（第 3 轮审计只普查了行为节点层，第 5 轮才按页面形态分维度）。
+- **Recurrence guard:** `tests/animation-combo-group.test.cjs` 断言 9 个组合体各有两段、两个 grpId 互不相同、每个 grpId 一条 `<p:bldP>`（共 118 项）；`tests/animation-engine.test.cjs` SC5 组同步更正；回滚引擎改动后该测试 RED 28/118。**另加机器级验收**：PowerPoint COM 读 `Slide.TimeLine.MainSequence` 的效果条数必须与 XML 里的行为节点数一致。
+- **Also found:** PowerPoint COM 自动化在本会话后期恢复可用（此前一直报 `80080005 CO_E_SERVER_EXEC_FAILURE`）⇒ 可以直接读播放器的解析结果、也可以用 `SlideShowSettings.Run()` + `View.Next()` + 屏幕截图做**放映级**验收，不必再依赖用户肉眼。
+- **Ground truth used:** COM 生成的真实参照文件（`AddEffect`：Fade on click + Fly with previous + Zoom after previous）—— 真实产物的 grpId 0/1/2、三条 `<p:bldP>`、`withEffect` 与 `clickEffect` 同为中层 par 的兄弟。
+- **Lesson:** 判定「播放器会不会播」不能只看 XML 形状，要看**播放器的解析结果**；「同一个点击组」不等于「同一个 build group」—— `grpId` 与 `<p:bldP>` 才是 build group 的粒度。
