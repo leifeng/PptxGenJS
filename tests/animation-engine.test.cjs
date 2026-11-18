@@ -17,6 +17,8 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const { loadTsModule } = require('./load-animation-module.cjs');
 
 // ── 断言工具层 ────────────────────────────────────────────────────────────
@@ -202,6 +204,64 @@ function sliceBetween(xml, open, close) {
   const to = text.indexOf(close, start);
   if (to === -1) return '';
   return text.slice(start, to);
+}
+
+// ── 公开类型双写的文本工具（Phase 4 / GEN-03） ────────────────────────────
+//
+// 仓内没有 TS 编译器跑类型断言（测试跑在 Node 里，只能读源码文本），
+// 因此「两处类型定义逐字一致」用**文本比较**钉死：
+// 把 interface 块切出来 → 逐行去掉行首缩进 → 两边逐字比对。
+
+/**
+ * 从一份 TS 源码里切出一个 interface 块（按大括号配对）。
+ *
+ * 块的起点是它自己的文档注释（`/**`）—— 文档注释也要逐字一致，
+ * 所以一并切出来比对。
+ *
+ * @param {string} source TS 源码
+ * @param {string} name interface 名
+ * @returns {string} 去掉行首缩进后的 interface 块（找不到时返回空串）
+ */
+function extractInterfaceBlock(source, name) {
+  const text = String(source);
+  const at = text.indexOf(`interface ${name} {`);
+  if (at === -1) return '';
+  const open = text.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth += 1;
+    else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        const docStart = text.lastIndexOf('/**', at);
+        const blockStart = docStart === -1 ? at : docStart;
+        return text
+          .slice(blockStart, i + 1)
+          .split('\n')
+          .map((line) => line.replace(/^[ \t]+/, ''))
+          .join('\n');
+      }
+    }
+  }
+  return '';
+}
+
+/**
+ * 取 interface 块的成员行（字段声明），不含接口自身的文档注释。
+ *
+ * @param {string} source TS 源码
+ * @param {string} name interface 名
+ * @returns {Array<string>} 成员行（已去行首缩进）
+ */
+function interfaceMemberLines(source, name) {
+  const block = extractInterfaceBlock(source, name);
+  if (!block) return [];
+  const lines = block.split('\n');
+  const start = lines.findIndex((line) => line.indexOf('interface ') === 0);
+  return lines
+    .slice(start === -1 ? 0 : start)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && line.indexOf('/**') !== 0 && line.indexOf('*') !== 0);
 }
 
 // ── 假 slide 工厂 ─────────────────────────────────────────────────────────
@@ -1590,6 +1650,60 @@ if (slide && engine) {
     noPresetError ? noPresetError.message : ''
   );
 }
+
+// ── 04-01：公开类型双写（GEN-03）────────────────────────────────────────────
+//
+// 公开类型的改动要同时写 `src/core-interfaces.ts` 与 `types/index.d.ts`，
+// 两处**逐字一致**（D-16）。仓内没有跑类型断言的条件（测试在 Node 里跑，
+// 只能读源码文本），所以「逐字一致」用文本比较钉死。
+
+const coreInterfacesSource = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'core-interfaces.ts'),
+  'utf8'
+);
+const publicTypesSource = fs.readFileSync(
+  path.join(__dirname, '..', 'types', 'index.d.ts'),
+  'utf8'
+);
+
+checkTrue(
+  '04-01：src/core-interfaces.ts 里有 AnimationEntry',
+  extractInterfaceBlock(coreInterfacesSource, 'AnimationEntry').length > 0
+);
+checkTrue(
+  '04-01：types/index.d.ts 里有 AnimationEntry',
+  extractInterfaceBlock(publicTypesSource, 'AnimationEntry').length > 0
+);
+check(
+  '04-01：AnimationEntry 在两处类型文件里逐字一致',
+  extractInterfaceBlock(coreInterfacesSource, 'AnimationEntry'),
+  extractInterfaceBlock(publicTypesSource, 'AnimationEntry')
+);
+check(
+  '04-01：AnimationConfig 的成员在两处类型文件里逐字一致',
+  interfaceMemberLines(coreInterfacesSource, 'AnimationConfig'),
+  interfaceMemberLines(publicTypesSource, 'AnimationConfig')
+);
+
+const EXPECTED_CONFIG_MEMBERS = [
+  'direction?: AnimationDirection;',
+  'repeatCount?: number;',
+  'autoReverse?: boolean;',
+  'accelerate?: boolean | number;',
+  'decelerate?: boolean | number;',
+  'extensions?: Record<string, unknown>;',
+];
+const configMembers = interfaceMemberLines(coreInterfacesSource, 'AnimationConfig');
+check(
+  '04-01：AnimationConfig 多了 direction / repeatCount / autoReverse / accelerate / decelerate / extensions 六个可选字段',
+  EXPECTED_CONFIG_MEMBERS.filter((one) => configMembers.indexOf(one) === -1),
+  []
+);
+check(
+  '04-01：AnimationEntry 的成员是 elId + config',
+  interfaceMemberLines(coreInterfacesSource, 'AnimationEntry'),
+  ['export interface AnimationEntry {', 'elId: string;', 'config: AnimationConfig;', '}']
+);
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

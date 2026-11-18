@@ -2976,7 +2976,7 @@ declare namespace PptxGenJS {
    *     (D3-20): exactly one of them has to be given;
    *   - `duration` is mandatory (D3-16) — a missing value is an error, not a default;
    *   - the index signature tolerates the unknown keys real payloads carry
-   *     (`id` / `groupId` / `extensions`, ...): the engine reads only the keys it
+   *     (`id` / `groupId`, ...): the engine reads only the keys it
    *     knows and never fails because of an unknown one.
    */
   export interface AnimationConfig {
@@ -2998,7 +2998,35 @@ declare namespace PptxGenJS {
     fill?: 'hold' | 'remove';
     /** Template parameters — keys and values are both strings. */
     params?: Record<string, string>;
-    /** Tolerates the unknown keys a real payload carries (`id` / `groupId` / `extensions`, ...). */
+    /** 方向（D-10：顶层写法；顶层优先于 `extensions.effectOptions.direction`）。 */
+    direction?: AnimationDirection;
+    /** 重复播放次数（D-14：落成 `repeatCount`；必须是 ≥ 1 的整数）。 */
+    repeatCount?: number;
+    /** 是否自动反向播放（D-14：落成 `autoRev`）。 */
+    autoReverse?: boolean;
+    /** 加速比例（D-15：布尔或 0–1 数值；落成 `accel`）。 */
+    accelerate?: boolean | number;
+    /** 减速比例（D-15：布尔或 0–1 数值；落成 `decel`）。 */
+    decelerate?: boolean | number;
+    /** 扩展参数（D-13：顶层优先，其次 `extensions.*`；未识别的字段静默忽略，D-17）。 */
+    extensions?: Record<string, unknown>;
+    /** Tolerates the unknown keys a real payload carries (`id` / `groupId`, ...). */
     [key: string]: unknown;
+  }
+
+  /**
+   * 整页动画条目（Phase 4）—— 公开输入类型。
+   *
+   * 这个接口在 `src/core-interfaces.ts` 与 `types/index.d.ts` 两处各有一份，
+   * 内容**逐字一致**（D-16）：两份说的是同一个定义。
+   *
+   * 它说明动画挂在哪个元素上：`elId` 是目标对象的自定义 ID
+   * （D-02：每条 config 都可以带自己的 `elId`），`config` 是一条动画配置。
+   */
+  export interface AnimationEntry {
+    /** 目标对象的自定义 ID（D-02：每条 config 都可以带自己的 `elId`）。 */
+    elId: string;
+    /** 挂在该对象上的一条动画配置。 */
+    config: AnimationConfig;
   }
 }
