@@ -36,8 +36,10 @@
  *   - `__ENDDELAY__` = `duration - 1`（动画结束前一毫秒）。真实 PowerPoint 的
  *     退场模板把终态隐藏 `<p:set>` 放在这个时刻（dur=500 → delay 499），
  *     而不是开头 —— 放在开头会让形状在动画开始前就消失，肉眼看就是「没效果」。
- *   - D3-19 / D3-23：combo 效果按 `presetKeys` 顺序展开成多段平级的 par，
- *     几段共用同一个 grpId、只对应一条 `<p:bldP>`。
+ *   - D3-19 / D3-23：combo 效果（一个效果名对应多张模板，如 `backInDown`
+ *     → `entr:2:7` + `entr:54:0`）的各段是**同一个点击组**里的兄弟行为 par
+ *     —— 第一段 `nodeType="clickEffect"`，其余段 `nodeType="withEffect"`
+ *     （= 同时播放）；几段共用同一个 grpId、只对应一条 `<p:bldP>`。
  *
  * 三步分工（03-02）：
  *
@@ -63,10 +65,15 @@
  * 绝不返回半棵 `<p:timing>`（GEN-01）。
  *
  * combo 展开（D3-19 / D3-23）：一个效果名可能对应多个 `presetKey`
- * （如 `backInDown` → `entr:2:7` + `entr:54:0`）。展开成**多段平级的
- * `<p:par>`**，顺序与 `presetKeys` 一致；几段共用同一个 grpId、id 各自连续取，
- * 但 `<p:bldLst>` 里只对应**一条** `<p:bldP>` —— bldP 按效果计数，
- * 不按 par 段计数。
+ * （如 `backInDown` → `entr:2:7` + `entr:54:0`）。它们是**同一个点击组**
+ * 里的兄弟行为 par（顺序与 `presetKeys` 一致），第一段是触发源
+ * （`nodeType="clickEffect"`），其余段 `nodeType="withEffect"` = 与前一段
+ * 同时播放；几段共用同一个 grpId、id 各自连续取，但 `<p:bldLst>` 里只对应
+ * **一条** `<p:bldP>` —— bldP 按效果计数，不按 par 段计数。
+ *
+ * ⚠️ 不要把 combo 的各段拆成多个顶层 `<p:par>`：那样每段都会变成一个
+ * 各自 `cond delay="indefinite"` 的点击组（第二段要再点一次才播；退场
+ * combo 还会因为第一段结束时已把形状隐藏而彻底看不见）。
  *
  * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、presetKey 走
  * `getTemplateByPresetKey`；本文件不另建查询入口，也不加索引或缓存 ——
@@ -953,20 +960,26 @@ export function prepareEffects(
 }
 
 /**
- * 第二步：把准备好的效果渲染成片段（一个模板一段）。
+ * 第二步：把准备好的效果渲染成片段（**一个效果一段**）。
  *
  * D3-06：所有效果共用**同一个**计数器，取号顺序是
- * 「效果顺序 → 段顺序 → 模板内 `__ID__` 出现顺序」；
- * combo 展开成多段时，几段各自连续取号（D3-19）。
+ * 「效果顺序 → 段顺序 → 模板内 `__ID__` 出现顺序」。
  *
  * D3-11：片段按**触发树**装配 ——
  *  - 顶层节点（组拥有者）整段三层骨架都保留；
  *  - 挂在它下面的嵌套效果（`meantime` / `auto`）只保留**最内层行为 par**
- *    （D3-09），插进组拥有者**最后一段模板**的中层 `<p:childTnLst>`，
+ *    （D3-09），插进组拥有者那一段的中层 `<p:childTnLst>`，
  *    与组拥有者的内层行为 par 平级、排在其后。
  *
- * 取号顺序也跟着文档顺序走：组拥有者的几段先取号，嵌套片段再取号，
- * 下一个组最后取号 —— 因此 `cTn@id` 在文档顺序上单调递增。
+ * D3-19 / D3-23（组合体）：一个效果名对应多张模板时（例如 backInDown =
+ * 飞入 + 放大），**两段必须同时播放** —— 它们是**同一个点击组**里的
+ * 兄弟行为 par（第二段 `nodeType="withEffect"`），不是两个各自
+ * `delay="indefinite"` 的顶层点击组。后者会让第二段要再点一次才播，
+ * 退场组合体还会因为第一段结束时已把形状隐藏而彻底看不见。
+ * 组合体的各段与嵌套效果一样，共用组拥有者的 grpId 与那一条 `<p:bldP>`。
+ *
+ * 取号顺序也跟着文档顺序走：组拥有者先取号（组合体段紧随其后），
+ * 嵌套片段再取号，下一个组最后取号 —— 因此 `cTn@id` 在文档顺序上单调递增。
  *
  * @param {PreparedEffect[]} prepared 第一步的产物
  * @param {IdCounter} [counter] id 计数器（缺省新建一个，调用内有效）
@@ -988,24 +1001,64 @@ export function renderEffectSegments(
       .map((child) => prepared[child.index])
       .filter((child): child is PreparedEffect => child !== undefined);
 
-    // 组拥有者自己的每一段模板：整段三层骨架都保留。
+    // 组拥有者自己的模板：
+    //
+    // - 单模板效果：第一张模板撑起整个三层骨架（外层 `cond delay="indefinite"`
+    //   = 这一组等一次点击）。
+    // - 组合体（D3-19 / D3-23 / 03-03-PLAN 口径 5）：第一张模板撑起骨架，
+    //   第二张起的模板作为**同一个点击组里**的 `withEffect` 兄弟行为 par
+    //   （只留最内层行为 par，插进中层 `<p:childTnLst>`，与内层行为 par 平级）。
+    //
+    //   组合体的两段必须**同时**播放 —— 注册表自己的注记就是这么写的
+    //   （「两张模板同时播放是 Phase 3 组装的职责」/「放大模板与钟摆模板
+    //   同时播放」）。若把每张模板都当成独立的顶层段，它们会变成两个各自
+    //   `delay="indefinite"` 的点击组：第二段要再点一次才播；退场组合体
+    //   还会因为第一段结束时已经把形状隐藏而彻底看不见（症状：动画窗格
+    //   有条目、点了没反应或只动一半）。
+    const ownerValues = valuesFor(owner);
     const ownerSegments: string[] = [];
-    for (const template of owner.templates) {
-      // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
-      ownerSegments.push(
-        rewriteInnerFill(renderTemplate(template, valuesFor(owner), counter), owner.fill)
-      );
+    const comboSegments: string[] = [];
+
+    for (let i = 0; i < owner.templates.length; i++) {
+      const template = owner.templates[i];
+      if (i === 0) {
+        // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
+        ownerSegments.push(
+          rewriteInnerFill(renderTemplate(template, ownerValues, counter), owner.fill)
+        );
+      } else {
+        // 组合体的后续段与嵌套效果同口径：只保留最内层行为 par（D3-09），
+        // nodeType 固定 `withEffect`（= 与前一段同时播放），共用组拥有者的
+        // grpId 与那一条 `<p:bldP>`（D3-23）。
+        comboSegments.push(
+          rewriteInnerFill(
+            renderInnerLayer(
+              template,
+              owner.presetKeys[i],
+              { ...ownerValues, nodeType: 'withEffect' },
+              counter
+            ),
+            owner.fill
+          )
+        );
+      }
     }
+
+    // 组拥有者这一个点击组里要插入的「同层兄弟行为 par」：
+    //   ① 组合体的后续段（withEffect，与第一段同时播放）；
+    //   ② 嵌套效果的最内层行为 par（D3-09 / D3-11）。
+    // 两者都是**同一个点击组**里的兄弟 —— 顺序：组合体段在前（它是组拥有者
+    // 自身的一部分），嵌套段在后（它们依附于组拥有者）。
+    const innerSiblings: string[] = comboSegments.slice();
 
     if (children.length > 0 && ownerSegments.length > 0) {
       // 嵌套效果只渲染最内层行为 par（D3-09）：它自己的外层
       // （`cond delay="indefinite"`）与中层（`cond delay="0"`）都丢弃，
       // id 也不给它们留（D3-06）—— 只有内层那几个 id 被消耗掉。
-      const nestedSegments: string[] = [];
       for (const child of children) {
         for (let i = 0; i < child.templates.length; i++) {
           // 嵌套效果各自覆写自己那一段的 fill（D3-13），但仍与组拥有者共用 grpId 与一条 bldP。
-          nestedSegments.push(
+          innerSiblings.push(
             rewriteInnerFill(
               renderInnerLayer(child.templates[i], child.presetKeys[i], valuesFor(child), counter),
               child.fill
@@ -1013,13 +1066,14 @@ export function renderEffectSegments(
           );
         }
       }
+    }
 
-      // 插进组拥有者最后一段模板的中层 `<p:childTnLst>`（D3-11）。
-      const lastIndex = ownerSegments.length - 1;
-      ownerSegments[lastIndex] = insertNestedSegments(
-        ownerSegments[lastIndex],
-        owner.presetKeys[lastIndex],
-        nestedSegments
+    if (innerSiblings.length > 0 && ownerSegments.length > 0) {
+      // 插进组拥有者那一段的**中层** `<p:childTnLst>`（D3-11）：与内层行为 par 平级。
+      ownerSegments[0] = insertNestedSegments(
+        ownerSegments[0],
+        owner.presetKeys[0],
+        innerSiblings
       );
     }
 

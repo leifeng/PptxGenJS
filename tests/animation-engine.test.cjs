@@ -720,10 +720,15 @@ if (slide && engine) {
   );
   check('SC3（无 grpId 模板）：emph:1:2 只产生一条 bldP', countMatches(emphResult.xml, /<p:bldP\b/g), 1);
 
-  // ── 03-02 / SC5：combo 展开成多段平级 par，共用一个 grpId、一条 bldP ─────
+  // ── 03-02 / SC5：combo 的两段是**同一个点击组里的兄弟行为 par** ─────
   //
   // `backInDown` 是组合体：entr:2:7（下滑进入）+ entr:54:0（放大）。
-  // 两段必须同时播放 ⇒ 平级挂在 mainSeq 的 `<p:childTnLst>` 下（D3-19）。
+  // 两段必须同时播放 ⇒ 它们是同一个点击组（深度 1 的 par 只有**一个**）
+  // 里的两个最内层行为 par，第二段 nodeType="withEffect"（D3-19 / D3-23）。
+  //
+  // 旧断言把 combo 钉成「两个平级顶层点击组」（深度 1 的 par 恰有 2 个）——
+  // 那正是缺陷本身：第二段变成要再点一次才播；退场 combo 更会在第一段
+  // 结束时已把形状隐藏而彻底看不见。
   const comboSlide = realSlide([makeObject('text', 'card-a')]);
   const comboResult = generate(comboSlide, 'card-a', [{ effect: 'backInDown', duration: 1000 }]);
   const comboXml = comboResult.xml;
@@ -735,24 +740,36 @@ if (slide && engine) {
   );
   check('SC5（combo）：presetID 出现 2 次（两段各一个最内层行为 par）', countMatches(comboXml, /presetID=/g), 2);
 
-  // 两段是兄弟：深度 1 的 `<p:par>` 恰有两个（同挂在 mainSeq 的 childTnLst 下）。
+  // 一个点击组：深度 1 的 par 恰有**一个**（不是两个）。
   // parDepth 的 depth：tmRoot par = 0，每段模板的外 / 中 / 内三层 par = 1 / 2 / 3。
   const comboPars = parDepth(comboXml);
   const depthOne = comboPars.filter((one) => one.depth === 1);
-  check('SC5（combo）：两段是 mainSeq 下的兄弟（深度 1 的 par 恰有 2 个）', depthOne.length, 2);
+  check('SC5（combo）：两段同属一个点击组（深度 1 的 par 恰有 1 个）', depthOne.length, 1);
   check(
-    'SC5（combo）：两段各有一个最内层行为 par',
+    'SC5（combo）：同一个点击组里有 2 个最内层行为 par',
     comboPars.filter((one) => one.depth === 3).length,
     2
   );
-  const comboFirstSeg = comboXml.slice(depthOne[0].start, depthOne[1].start);
-  const comboSecondSeg = comboXml.slice(depthOne[1].start);
-  checkTrue('SC5（combo）：第一段是 entr:2:7（presetID=2）', comboFirstSeg.indexOf('presetID="2"') !== -1);
-  checkTrue('SC5（combo）：第二段是 entr:54:0（presetID=54）', comboSecondSeg.indexOf('presetID="54"') !== -1);
 
-  // 两段内层 cTn 共用同一个 grpId；外层 / 中层 cTn 不带 grpId。
+  // 两个行为 par 都在这一个点击组里。
+  const comboGroup = comboXml.slice(depthOne[0].start);
+  checkTrue('SC5（combo）：第一段是 entr:2:7（presetID=2）', comboGroup.indexOf('presetID="2"') !== -1);
+  checkTrue('SC5（combo）：第二段是 entr:54:0（presetID=54）', comboGroup.indexOf('presetID="54"') !== -1);
+  checkTrue(
+    'SC5（combo）：两段顺序同 presetKeys（presetID=2 在 presetID=54 之前）',
+    comboGroup.indexOf('presetID="2"') < comboGroup.indexOf('presetID="54"')
+  );
+
+  // 第二段必须是 withEffect（与前一段同时播放），第一段才是 clickEffect。
   const comboInner = attrsOf(comboXml, /<p:cTn\b[^>]*presetID=[^>]*>/);
   check('SC5（combo）：两个最内层 cTn', comboInner.length, 2);
+  check(
+    'SC5（combo）：第一段 nodeType=clickEffect、第二段 nodeType=withEffect（同时播放）',
+    comboInner.map((one) => one.nodeType),
+    ['clickEffect', 'withEffect']
+  );
+
+  // 两段内层 cTn 共用同一个 grpId；外层 / 中层 cTn 不带 grpId。
   check('SC5（combo）：两段内层 cTn 的 grpId 都是 0（共用同一个 grpId）', comboInner.map((one) => one.grpId), [
     '0',
     '0',
