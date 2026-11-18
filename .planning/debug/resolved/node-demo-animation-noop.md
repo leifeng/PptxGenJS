@@ -1,5 +1,5 @@
 ---
-status: investigating
+status: awaiting_human_verify
 trigger: "demo中node版本生成带动画的示例中动画无效"
 created: 2026-11-18T02:33:11Z
 updated: 2026-11-18T15:10:00Z
