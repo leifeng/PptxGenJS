@@ -23,7 +23,7 @@
 
 - [x] **GEN-01**: 开发者可调用 `genXmlAnimation(elementId, config)`，`config` 支持单个对象或数组，返回拼接后的 XML 字符串
 - [x] **GEN-02**: `elementId` 为 v1.0 的字符串自定义 ID，库内按幻灯片对象列表解析为数字 `spid`；解析不到时报错
-- [ ] **GEN-03**: 开发者可调用 `slide.addAnimation(elementId, config)`，写盘时 `<p:timing>` 被写入对应 `slideX.xml`
+- [x] **GEN-03**: 开发者可调用 `slide.addAnimation(elementId, config)`，写盘时 `<p:timing>` 被写入对应 `slideX.xml`
 - [x] **GEN-04**: `<p:timing>` 内所有 `cTn@id` 由统一计数器分配，全局唯一
 - [x] **GEN-05**: `grpId` 在同一幻灯片内唯一，并与 `<p:bldLst>` 的 `<p:bldP>` 一一对应
 
@@ -36,9 +36,9 @@
 ### PRM 参数与扩展
 
 - [x] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type` / `easing` / `fill` / `params`（传入文档 §6 的方向与幅度变量）
-- [ ] **PRM-02**: 支持按传入文档 §5.2 表达方向：写法 A 用带方向的独立效果名（`fadeIn` + `right` → `fadeInLeft`），写法 B 用 `fx*` 家族的 `params` 方向变量
-- [ ] **PRM-03**: 支持 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`
-- [ ] **PRM-04**: 未识别的 `extensions` 字段被忽略，不报错
+- [x] **PRM-02**: 支持按传入文档 §5.2 表达方向：写法 A 用带方向的独立效果名（`fadeIn` + `right` → `fadeInLeft`），写法 B 用 `fx*` 家族的 `params` 方向变量
+- [x] **PRM-03**: 支持 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`
+- [x] **PRM-04**: 未识别的 `extensions` 字段被忽略，不报错
 
 ### VLD 校验与验证
 
@@ -90,10 +90,10 @@
 | TRG-02 | Phase 3 | Complete |
 | TRG-03 | Phase 3 | Complete |
 | PRM-01 | Phase 3 | Complete |
-| GEN-03 | Phase 4 | Pending |
-| PRM-02 | Phase 4 | Pending |
-| PRM-03 | Phase 4 | Pending |
-| PRM-04 | Phase 4 | Pending |
+| GEN-03 | Phase 4 | Complete |
+| PRM-02 | Phase 4 | Complete |
+| PRM-03 | Phase 4 | Complete |
+| PRM-04 | Phase 4 | Complete |
 | VLD-01 | Phase 5 | Pending |
 | VLD-02 | Phase 5 | Pending |
 | VLD-03 | Phase 5 | Pending |
