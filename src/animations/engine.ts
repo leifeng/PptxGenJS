@@ -109,7 +109,7 @@ import {
 } from './trigger';
 import type { AnimationTrigger, TriggerNode } from './trigger';
 import { PRESET_CLASS, SLIDE_OBJECT_TYPES } from '../core-enums';
-import type { AnimationConfig, ISlideObject } from '../core-interfaces';
+import type { AnimationConfig, AnimationEntry, ISlideObject } from '../core-interfaces';
 
 /** 引擎读目标所需的最小宿主形状（不依赖 Slide 类，避免循环引用）。 */
 export interface AnimationHost {
@@ -234,9 +234,20 @@ const TIMING_BODY_CLOSE =
 
 const TIMING_TAIL = '</p:bldLst></p:timing>';
 
-/** 引擎自产的错误（契约 `ERROR: <api>() error: <原因>`，D3-04）。 */
-function engineError(reason: string): Error {
-  return new Error(`ERROR: genXmlAnimation() error: ${reason}`);
+/**
+ * 引擎自产的错误（契约 `ERROR: <api>() error: <原因>`，D3-04）。
+ *
+ * `api` 是**调用方的 API 名**：原因文本逐字不变，只换前缀 —— 旧入口
+ * `genXmlAnimation` 保持原样，整页入口 `addAnimation` 用自己的名字。
+ * 前缀靠**参数下传**而不是事后替换字符串：注册表自己抛的错误
+ * （`ERROR: resolveEffect() error: …`）原样上抛，不会被改写。
+ *
+ * @param {string} reason 原因
+ * @param {string} [api] 调用方的 API 名（默认 `genXmlAnimation`）
+ * @returns {Error} 带统一前缀的错误
+ */
+function engineError(reason: string, api: string = 'genXmlAnimation'): Error {
+  return new Error(`ERROR: ${api}() error: ${reason}`);
 }
 
 /** 把调用方给的取值转义后再放进错误信息，避免回显被当成结构化内容。 */
@@ -307,15 +318,16 @@ export function deriveFillForEffect(
  *
  * @param {string} xmlSegment 一段效果片段
  * @param {'hold'|'remove'} fill 目标 fill
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string} 覆写后的片段
  */
-export function rewriteInnerFill(xmlSegment: string, fill: 'hold' | 'remove'): string {
+export function rewriteInnerFill(xmlSegment: string, fill: 'hold' | 'remove', api: string = 'genXmlAnimation'): string {
   const presetAt = xmlSegment.indexOf('presetID=');
   const tagStart = presetAt === -1 ? -1 : xmlSegment.lastIndexOf('<p:cTn', presetAt);
   const tagEnd = tagStart === -1 ? -1 : xmlSegment.indexOf('>', tagStart);
   const startTag = tagEnd === -1 ? '' : xmlSegment.slice(tagStart, tagEnd);
   if (presetAt === -1 || startTag.indexOf('presetID=') === -1) {
-    throw engineError('模板片段里找不到带 presetID 的行为节点，无法定位 fill。');
+    throw engineError('模板片段里找不到带 presetID 的行为节点，无法定位 fill。', api);
   }
   // 属性的分隔符是空格：这样 'fill=' 不会误配到别的属性名上。
   const fillAt = startTag.indexOf(' fill=');
@@ -342,9 +354,10 @@ export function rewriteInnerFill(xmlSegment: string, fill: 'hold' | 'remove'): s
  *
  * @param {AnimationConfig} config 一条配置
  * @param {string} presetKey 该效果解析出来的模板键
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {AnimationFamily} 效果家族
  */
-function familyOfEffect(config: AnimationConfig, presetKey: string): AnimationFamily {
+function familyOfEffect(config: AnimationConfig, presetKey: string, api: string = 'genXmlAnimation'): AnimationFamily {
   const effect = config.effect;
   if (typeof effect === 'string' && effect.length > 0) {
     const entry = getRegistryEntry(effect);
@@ -352,7 +365,7 @@ function familyOfEffect(config: AnimationConfig, presetKey: string): AnimationFa
       return entry.type;
     }
   }
-  const meta = templateMetaFor(presetKey);
+  const meta = templateMetaFor(presetKey, api);
   return PRESET_CLASS_TO_TYPE[meta.presetClass] || 'in';
 }
 
@@ -362,23 +375,24 @@ function familyOfEffect(config: AnimationConfig, presetKey: string): AnimationFa
  * 单对象 → 单元素数组；空数组 → 抛错（意图不明确，抛错比猜一个更诚实）。
  *
  * @param {AnimationConfig|AnimationConfig[]} config 调用方给的配置
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {AnimationConfig[]} 配置数组
  */
-function normalizeConfig(config: AnimationConfig | AnimationConfig[]): AnimationConfig[] {
+function normalizeConfig(config: AnimationConfig | AnimationConfig[], api: string = 'genXmlAnimation'): AnimationConfig[] {
   if (Array.isArray(config)) {
     if (config.length === 0) {
-      throw engineError('动画配置为空（至少要给一个效果）。');
+      throw engineError('动画配置为空（至少要给一个效果）。', api);
     }
     for (let index = 0; index < config.length; index++) {
       const item = config[index];
       if (!item || typeof item !== 'object') {
-        throw engineError(`动画配置数组第 ${index + 1} 项不是对象。`);
+        throw engineError(`动画配置数组第 ${index + 1} 项不是对象。`, api);
       }
     }
     return config.slice();
   }
   if (!config || typeof config !== 'object') {
-    throw engineError('动画配置必须是对象或对象数组。');
+    throw engineError('动画配置必须是对象或对象数组。', api);
   }
   return [config];
 }
@@ -393,14 +407,15 @@ function normalizeConfig(config: AnimationConfig | AnimationConfig[]): Animation
  *
  * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
  * @param {string} elId 目标对象的自定义 ID
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {number} 目标 spid
  */
-function resolveTargetSpid(host: AnimationHost, elId: string): number {
+function resolveTargetSpid(host: AnimationHost, elId: string, api: string = 'genXmlAnimation'): number {
   if (typeof elId !== 'string') {
-    throw engineError(`目标 ID 必须是字符串，收到 ${typeof elId}。`);
+    throw engineError(`目标 ID 必须是字符串，收到 ${typeof elId}。`, api);
   }
   if (elId.length === 0) {
-    throw engineError('目标 ID 不能为空字符串。');
+    throw engineError('目标 ID 不能为空字符串。', api);
   }
 
   const objects = (host && host._slideObjects) || [];
@@ -415,11 +430,12 @@ function resolveTargetSpid(host: AnimationHost, elId: string): number {
   }
 
   if (hits.length === 0) {
-    throw engineError(`页面上找不到自定义 ID "${escapeForMessage(elId)}" 对应的对象。`);
+    throw engineError(`页面上找不到自定义 ID "${escapeForMessage(elId)}" 对应的对象。`, api);
   }
   if (hits.length > 1) {
     throw engineError(
-      `自定义 ID "${escapeForMessage(elId)}" 在同一页上命中 ${hits.length} 个对象（同一页的自定义 ID 必须唯一）。`
+      `自定义 ID "${escapeForMessage(elId)}" 在同一页上命中 ${hits.length} 个对象（同一页的自定义 ID 必须唯一）。`,
+      api
     );
   }
 
@@ -428,7 +444,8 @@ function resolveTargetSpid(host: AnimationHost, elId: string): number {
   if (type && UNSUPPORTED_TARGET_TYPES.indexOf(type) !== -1) {
     throw engineError(
       `目标 ID "${escapeForMessage(elId)}" 命中的是 ${type} 类型对象，这类对象的编号与「对象索引 + 2」不同源，` +
-        `暂不支持作为动画目标。`
+        `暂不支持作为动画目标。`,
+      api
     );
   }
 
@@ -442,16 +459,17 @@ function resolveTargetSpid(host: AnimationHost, elId: string): number {
  * `constructor` / `prototype` 不得命中任何模板（T-03-16）。
  *
  * @param {string} presetKey 模板键
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {AnimationTemplate} 模板元数据
  */
-function templateMetaFor(presetKey: string): AnimationTemplate {
+function templateMetaFor(presetKey: string, api: string = 'genXmlAnimation'): AnimationTemplate {
   for (const className of Object.keys(TEMPLATE_TABLES)) {
     const table = TEMPLATE_TABLES[className];
     if (Object.prototype.hasOwnProperty.call(table, presetKey)) {
       return table[presetKey];
     }
   }
-  throw engineError(`模板键 "${escapeForMessage(presetKey)}" 不在模板库里。`);
+  throw engineError(`模板键 "${escapeForMessage(presetKey)}" 不在模板库里。`, api);
 }
 
 /** 一个效果解析后的中间形态。 */
@@ -528,25 +546,26 @@ export interface PreparedEffect {
  * **注册表抛出的错误原样上抛**，引擎不 catch、不改写前缀（T-03-08）。
  *
  * @param {AnimationConfig} config 一条配置
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {ResolvedEffect} 解析结果
  */
-function resolveEffectConfig(config: AnimationConfig): ResolvedEffect {
+function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnimation'): ResolvedEffect {
   const effect = config.effect;
   const presetKey = config.presetKey;
   const hasEffect = typeof effect === 'string' && effect.length > 0;
   const hasPresetKey = typeof presetKey === 'string' && presetKey.length > 0;
 
   if (hasEffect && hasPresetKey) {
-    throw engineError('effect 与 presetKey 只能给一个（两个入口指向同一个效果，D3-20）。');
+    throw engineError('effect 与 presetKey 只能给一个（两个入口指向同一个效果，D3-20）。', api);
   }
   if (!hasEffect && !hasPresetKey) {
-    throw engineError('配置里既没有 effect 也没有 presetKey，无法解析效果。');
+    throw engineError('配置里既没有 effect 也没有 presetKey，无法解析效果。', api);
   }
 
   if (hasPresetKey) {
     const key = presetKey as string;
     const template = getTemplateByPresetKey(key);
-    templateMetaFor(key);
+    templateMetaFor(key, api);
     return { templates: [template], presetKeys: [key], warnings: [], params: {} };
   }
 
@@ -605,28 +624,32 @@ function configSource(config: AnimationConfig): 'effect' | 'presetKey' {
  *
  * @param {AnimationConfig} config 一条配置
  * @param {{presetClass: string; defaultDuration: number; source: 'effect'|'presetKey'}} resolved 入口与模板信息
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  */
 export function validateAnimationConfig(
   config: AnimationConfig,
-  resolved: { presetClass: string; defaultDuration: number; source: 'effect' | 'presetKey' }
+  resolved: { presetClass: string; defaultDuration: number; source: 'effect' | 'presetKey' },
+  api: string = 'genXmlAnimation'
 ): void {
   const label = config.effect || config.presetKey || '（未命名效果）';
 
   // 1. duration：必填，且是 ≥ 1 的整数毫秒（D3-16）。
   if (isMissing(config.duration)) {
-    throw engineError(`duration 必填；${label} 默认可用 ${resolved.defaultDuration}ms。`);
+    throw engineError(`duration 必填；${label} 默认可用 ${resolved.defaultDuration}ms。`, api);
   }
   const duration = config.duration as number;
   if (typeof duration !== 'number' || !Number.isFinite(duration)) {
     throw engineError(
       `duration 必须是有限数值（毫秒），收到 ${escapeForMessage(duration)}；` +
-        `${label} 默认可用 ${resolved.defaultDuration}ms。`
+        `${label} 默认可用 ${resolved.defaultDuration}ms。`,
+      api
     );
   }
   if (!Number.isInteger(duration) || duration < 1) {
     throw engineError(
       `duration 必须是 ≥ 1 的整数毫秒值，收到 ${escapeForMessage(duration)}；` +
-        `${label} 默认可用 ${resolved.defaultDuration}ms。`
+        `${label} 默认可用 ${resolved.defaultDuration}ms。`,
+      api
     );
   }
 
@@ -634,10 +657,10 @@ export function validateAnimationConfig(
   if (!isMissing(config.delay)) {
     const delay = config.delay as number;
     if (typeof delay !== 'number' || !Number.isFinite(delay)) {
-      throw engineError(`delay 必须是有限数值（毫秒），收到 ${escapeForMessage(delay)}。`);
+      throw engineError(`delay 必须是有限数值（毫秒），收到 ${escapeForMessage(delay)}。`, api);
     }
     if (!Number.isInteger(delay) || delay < 0) {
-      throw engineError(`delay 必须是 ≥ 0 的整数毫秒值，收到 ${escapeForMessage(delay)}。`);
+      throw engineError(`delay 必须是 ≥ 0 的整数毫秒值，收到 ${escapeForMessage(delay)}。`, api);
     }
   }
 
@@ -647,7 +670,8 @@ export function validateAnimationConfig(
     if (family && family !== config.type) {
       throw engineError(
         `type 与 presetKey 的家族不符：presetKey "${escapeForMessage(config.presetKey)}" 属于 "${family}"，` +
-          `却写成了 "${escapeForMessage(config.type)}"（文档 §8 第②项；可用 type：in、out、attention、path）。`
+          `却写成了 "${escapeForMessage(config.type)}"（文档 §8 第②项；可用 type：in、out、attention、path）。`,
+        api
       );
     }
   }
@@ -657,7 +681,8 @@ export function validateAnimationConfig(
     const easing = config.easing as string;
     if (typeof easing !== 'string' || EASING_VALUES.indexOf(easing) === -1) {
       throw engineError(
-        `easing 只接受 ${EASING_VALUES.join('、')}，收到 ${escapeForMessage(easing)}。`
+        `easing 只接受 ${EASING_VALUES.join('、')}，收到 ${escapeForMessage(easing)}。`,
+        api
       );
     }
   }
@@ -666,13 +691,13 @@ export function validateAnimationConfig(
   if (resolved.source === 'presetKey' && !isMissing(config.params)) {
     const params = config.params as Record<string, string>;
     if (typeof params !== 'object' || params === null || Array.isArray(params)) {
-      throw engineError(`params 必须是一个对象（键 → 字符串值），收到 ${escapeForMessage(params)}。`);
+      throw engineError(`params 必须是一个对象（键 → 字符串值），收到 ${escapeForMessage(params)}。`, api);
     }
     try {
       validateParamsForPresetKey(String(config.presetKey), params);
     } catch (error) {
       // 注册表的原因文本原样保留，只把错误契约的前缀换成引擎的（D3-04）。
-      throw engineError(registryReason(error));
+      throw engineError(registryReason(error), api);
     }
   }
 }
@@ -708,9 +733,10 @@ function resolveDelay(config: AnimationConfig): number {
  * 取 `trigger`（缺省 `click`）。
  *
  * @param {AnimationConfig} config 一条配置
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {AnimationTrigger} 触发方式
  */
-function resolveTrigger(config: AnimationConfig): AnimationTrigger {
+function resolveTrigger(config: AnimationConfig, api: string = 'genXmlAnimation'): AnimationTrigger {
   const trigger = config.trigger;
   if (isMissing(trigger)) {
     return 'click';
@@ -720,7 +746,8 @@ function resolveTrigger(config: AnimationConfig): AnimationTrigger {
     !Object.prototype.hasOwnProperty.call(NODE_TYPE_BY_TRIGGER, trigger)
   ) {
     throw engineError(
-      `trigger 只能是 click / meantime / auto，收到 "${escapeForMessage(String(trigger))}"。`
+      `trigger 只能是 click / meantime / auto，收到 "${escapeForMessage(String(trigger))}"。`,
+      api
     );
   }
   return trigger as AnimationTrigger;
@@ -863,15 +890,17 @@ function renderTemplate(
  * @param {string} presetKey 模板键（异常信息用）
  * @param {TemplateValues} values 回填取值
  * @param {IdCounter} counter `cTn@id` 计数器（D3-06）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string} 最内层行为 par 的片段
  */
 function renderInnerLayer(
   template: string,
   presetKey: string,
   values: TemplateValues,
-  counter: IdCounter
+  counter: IdCounter,
+  api: string = 'genXmlAnimation'
 ): string {
-  const layers = splitParLayers(template, presetKey);
+  const layers = splitParLayers(template, presetKey, api);
 
   // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒（与 `renderTemplate`
   // 同义）。链终点要按**渲染后**的口径算：模板里最晚一段的起点
@@ -913,51 +942,104 @@ function renderInnerLayer(
  * @param {string} renderedSegment 组拥有者渲染好的一段（三层骨架）
  * @param {string} presetKey 模板键（异常信息用）
  * @param {string[]} children 嵌套片段（已渲染）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string} 插好嵌套片段的那一段
  */
 function insertNestedSegments(
   renderedSegment: string,
   presetKey: string,
-  children: string[]
+  children: string[],
+  api: string = 'genXmlAnimation'
 ): string {
-  const layers = splitParLayers(renderedSegment, presetKey);
+  const layers = splitParLayers(renderedSegment, presetKey, api);
   const ranges = layers.ranges;
   const outerOwn = renderedSegment.slice(ranges.outer.start, ranges.middle.start);
   const outerTail = renderedSegment.slice(ranges.middle.end, ranges.outer.end);
-  const middle = replaceChildTnLstContent(layers.middle, [layers.inner].concat(children));
+  const middle = replaceChildTnLstContent(
+    layers.middle,
+    [layers.inner].concat(children),
+    api
+  );
   return outerOwn + middle + outerTail;
 }
 
+/** 整页条目归一后的「一条配置一格」。 */
+interface PageEffectItem {
+  /** 目标对象的自定义 ID（这一格的配置挂在它上面）。 */
+  elId: string;
+  /** 这一格对应的动画配置。 */
+  config: AnimationConfig;
+}
+
 /**
- * 第一步：把整组配置解析成「准备好的效果」（**不产出任何 XML**）。
+ * 把整页条目归一成「一条配置一格」的扁平列表。
  *
- * D3-08：一次调用收全 —— 数组里的每个效果都在这里解析完，
- * 顺序按配置原样保留，不重排、不合并。
+ * 一个条目 = 一个目标 ID + 一组配置：配置给的是数组时按顺序摊开，
+ * 目标 ID 沿用该条目自己的（D-02：每条配置可以带自己的 elId）。
+ *
+ * @param {AnimationEntry[]} entries 整页条目（按调用顺序）
+ * @param {string} api 调用方的 API 名（错误前缀）
+ * @returns {PageEffectItem[]} 摊平后的条目列表
+ */
+function normalizeEntries(entries: AnimationEntry[], api: string): PageEffectItem[] {
+  if (!Array.isArray(entries)) {
+    throw engineError('动画条目必须是数组。', api);
+  }
+
+  const items: PageEffectItem[] = [];
+  for (let index = 0; index < entries.length; index++) {
+    const entry = entries[index];
+    if (!entry || typeof entry !== 'object') {
+      throw engineError(`动画条目第 ${index + 1} 项不是对象。`, api);
+    }
+    if (!Object.prototype.hasOwnProperty.call(entry, 'config')) {
+      throw engineError(`动画条目第 ${index + 1} 项缺少 config。`, api);
+    }
+    const configs = normalizeConfig(
+      entry.config as AnimationConfig | AnimationConfig[],
+      api
+    );
+    for (const config of configs) {
+      items.push({ elId: entry.elId, config });
+    }
+  }
+  return items;
+}
+
+/**
+ * 第一步：把**整页**条目解析成「准备好的效果」（**不产出任何 XML**）。
+ *
+ * 与 `prepareEffects`（单目标旧入口）的区别只有三处：
+ *
+ *   - 每个条目带自己的目标 ID，**各自**解析 `spid`；
+ *   - 触发树**跨条目**规划（整页一条效果序列，D-03）：`meantime` / `auto`
+ *     挂到**前一个**组拥有者下，哪怕那一条在别的条目里；
+ *   - `grpId` **跨条目**连续编号（页内唯一）。
  *
  * GEN-01（先校验、后产出）：任何一个配置解析不过（未知效果名、缺 duration、
  * trigger 非法……），异常在这里就上抛 —— 此时一个片段都还没渲染，
  * 绝不会返回半棵 `<p:timing>`。
  *
  * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
- * @param {string} elId 目标对象的自定义 ID
- * @param {AnimationConfig|AnimationConfig[]} configs 一条或一组动画配置
- * @returns {PreparedEffect[]} 准备好的效果数组（顺序 = 配置顺序）
+ * @param {AnimationEntry[]} entries 整页条目（按调用顺序）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `addAnimation`）
+ * @returns {PreparedEffect[]} 整页效果数组（顺序 = 条目顺序）
  */
-export function prepareEffects(
+export function preparePageEffects(
   host: AnimationHost,
-  elId: string,
-  configs: AnimationConfig | AnimationConfig[]
+  entries: AnimationEntry[],
+  api: string = 'addAnimation'
 ): PreparedEffect[] {
-  const list = normalizeConfig(configs);
+  const items = normalizeEntries(entries, api);
 
   // 先把触发方式解析出来、排成一棵触发树（D3-11 / D3-12）。
   // 「第一个效果不能是 afterEffect」这条错必须**早于**目标解析 ——
   // 页内第一个效果就没有可依附的前一个触发源，这跟目标存不存在无关。
   const rawTriggers: AnimationTrigger[] = [];
-  for (const item of list) {
-    rawTriggers.push(resolveTrigger(item));
+  for (const item of items) {
+    rawTriggers.push(resolveTrigger(item.config, api));
   }
-  const tree = planTriggerTree(rawTriggers);
+  const tree = planTriggerTree(rawTriggers, api);
 
   // 归属口径完全由 `planTriggerTree` 决定（T-03-13）：顶层节点是组拥有者，
   // 其余节点都是挂在某个组拥有者下面的嵌套效果。
@@ -976,37 +1058,54 @@ export function prepareEffects(
     collect([owner]);
   }
 
-  const spid = resolveTargetSpid(host, elId);
+  // 每个条目各自解析自己的 spid（全部条目先解析，再进效果循环 ——
+  // 「目标不存在」这条错要早于「效果名不认识」那条）。
+  const spidByElId = new Map<string, number>();
+  const spids: number[] = [];
+  for (const item of items) {
+    let spid = spidByElId.get(item.elId);
+    if (spid === undefined) {
+      spid = resolveTargetSpid(host, item.elId, api);
+      spidByElId.set(item.elId, spid);
+    }
+    spids.push(spid);
+  }
+
   const prepared: PreparedEffect[] = [];
   // grpId 从 0 起按**效果段**顺序递增：一个效果对应多张模板时，每段各拿一个
   // （真实 PowerPoint：clickEffect=0 / withEffect=1）。共用一个 grpId 会被
   // PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
   let grpCounter = 0;
 
-  for (let index = 0; index < list.length; index++) {
-    const item = list[index];
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index];
+    const config = item.config;
     const node = nodeByIndex.get(index);
     if (!node) {
-      throw engineError(`内部错误：第 ${index + 1} 个效果没有触发树节点。`);
+      throw engineError(`内部错误：第 ${index + 1} 个效果没有触发树节点。`, api);
     }
 
     // 注册表抛出的错误原样上抛，引擎不 catch、不改写前缀（D3-04 / T-03-08）。
-    const resolved = resolveEffectConfig(item);
-    const meta = templateMetaFor(resolved.presetKeys[0]);
+    const resolved = resolveEffectConfig(config, api);
+    const meta = templateMetaFor(resolved.presetKeys[0], api);
     // 效果解析成功之后、token 替换之前，先把这条配置校验一遍
     // （duration / delay / type / easing / params）。配置是数组时，
     // 任何一条不合法都让整次调用抛错。
-    validateAnimationConfig(item, {
-      presetClass: meta.presetClass,
-      defaultDuration: meta.defaultDuration,
-      source: configSource(item),
-    });
-    const duration = resolveDuration(item);
-    const delay = resolveDelay(item);
+    validateAnimationConfig(
+      config,
+      {
+        presetClass: meta.presetClass,
+        defaultDuration: meta.defaultDuration,
+        source: configSource(config),
+      },
+      api
+    );
+    const duration = resolveDuration(config);
+    const delay = resolveDelay(config);
     // fill 按 D3-13 推导：显式 config.fill 优先，否则按家族推导 —— 四个家族都推
     // `hold`（真实样本 / 模板库 / 注册表三处证据一致，见 deriveFillForEffect 注释）。
-    const family = familyOfEffect(item, resolved.presetKeys[0]);
-    const fill = deriveFillForEffect(family, item.fill);
+    const family = familyOfEffect(config, resolved.presetKeys[0], api);
+    const fill = deriveFillForEffect(family, config.fill);
 
     // 每个效果段一个 grpId（D3-06 / D3-23；真实 PowerPoint 的 clickEffect 与
     // withEffect 各拿一个，`<p:bldLst>` 里也各有一条 `<p:bldP>`）。
@@ -1023,17 +1122,41 @@ export function prepareEffects(
       rawTrigger: rawTriggers[index],
       node,
       nested: !ownerIndexes.has(index),
-      spid,
+      spid: spids[index],
       delay,
       duration,
       warnings: resolved.warnings.slice(),
       params: Object.assign({}, resolved.params),
-      easing: typeof item.easing === 'string' ? item.easing : undefined,
+      easing: typeof config.easing === 'string' ? config.easing : undefined,
       fill,
     });
   }
 
   return prepared;
+}
+
+/**
+ * 第一步（**单目标**旧入口）：把一组配置解析成「准备好的效果」。
+ *
+ * D3-08：一次调用收全 —— 数组里的每个效果都在这里解析完，
+ * 顺序按配置原样保留，不重排、不合并。
+ *
+ * 等价于「所有配置挂同一个目标 ID」的整页条目 —— 真正的整页实现是
+ * `preparePageEffects`。
+ *
+ * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
+ * @param {string} elId 目标对象的自定义 ID
+ * @param {AnimationConfig|AnimationConfig[]} configs 一条或一组动画配置
+ * @returns {PreparedEffect[]} 准备好的效果数组（顺序 = 配置顺序）
+ */
+export function prepareEffects(
+  host: AnimationHost,
+  elId: string,
+  configs: AnimationConfig | AnimationConfig[]
+): PreparedEffect[] {
+  const list = normalizeConfig(configs);
+  const entries: AnimationEntry[] = list.map((config) => ({ elId, config }));
+  return preparePageEffects(host, entries, 'genXmlAnimation');
 }
 
 /**
@@ -1060,11 +1183,13 @@ export function prepareEffects(
  *
  * @param {PreparedEffect[]} prepared 第一步的产物
  * @param {IdCounter} [counter] id 计数器（缺省新建一个，调用内有效）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string[]} 按顺序排好的片段数组
  */
 export function renderEffectSegments(
   prepared: PreparedEffect[],
-  counter: IdCounter = { next: 3 }
+  counter: IdCounter = { next: 3 },
+  api: string = 'genXmlAnimation'
 ): string[] {
   const segments: string[] = [];
 
@@ -1113,7 +1238,7 @@ export function renderEffectSegments(
       if (i === 0) {
         // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
         ownerSegments.push(
-          rewriteInnerFill(renderTemplate(template, ownerValuesWithEnd, counter), owner.fill)
+          rewriteInnerFill(renderTemplate(template, ownerValuesWithEnd, counter), owner.fill, api)
         );
       } else {
         // 组合体的后续段与嵌套效果同口径：只保留最内层行为 par（D3-09），
@@ -1131,9 +1256,11 @@ export function renderEffectSegments(
                 nodeType: 'withEffect',
                 grpId: owner.segmentGrpIds[i],
               },
-              counter
+              counter,
+              api
             ),
-            owner.fill
+            owner.fill,
+            api
           )
         );
       }
@@ -1159,8 +1286,9 @@ export function renderEffectSegments(
               renderInnerLayer(child.templates[i], child.presetKeys[i], {
                 ...valuesFor(child),
                 grpId: child.segmentGrpIds[i],
-              }, counter),
-              child.fill
+              }, counter, api),
+              child.fill,
+              api
             )
           );
         }
@@ -1172,7 +1300,8 @@ export function renderEffectSegments(
       ownerSegments[0] = insertNestedSegments(
         ownerSegments[0],
         owner.presetKeys[0],
-        innerSiblings
+        innerSiblings,
+        api
       );
     }
 
@@ -1220,26 +1349,29 @@ function renderBuildParagraph(effect: PreparedEffect): string {
 }
 
 /**
- * 拼装引擎入口。
+ * 拼装引擎入口（**整页**）。
  *
- * 三步串联：`prepareEffects` → `renderEffectSegments` → `renderTimingEnvelope`。
+ * 整页的所有动画条目按顺序渲染成**一棵** `<p:timing>`：
+ * 触发树跨条目规划（D-03），`grpId` 与 `cTn@id` 计数器跨条目连续（页内唯一）。
+ *
+ * 三步串联：`preparePageEffects` → `renderEffectSegments` → `renderTimingEnvelope`。
  * 解析全部在前、渲染全部在后（GEN-01）。
  *
  * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
- * @param {string} elId 目标对象的自定义 ID
- * @param {AnimationConfig|AnimationConfig[]} config 一条或一组动画配置
+ * @param {AnimationEntry[]} entries 整页条目（按调用顺序）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `addAnimation`）
  * @returns {AnimationBuildResult} 整段 `<p:timing>` XML + 警告 + 透传参数
  */
-export function buildAnimationTiming(
+export function buildPageAnimationTiming(
   host: AnimationHost,
-  elId: string,
-  config: AnimationConfig | AnimationConfig[]
+  entries: AnimationEntry[],
+  api: string = 'addAnimation'
 ): AnimationBuildResult {
   // 第一步：解析 + 校验（失败即抛错，不产出任何 XML）。
-  const prepared = prepareEffects(host, elId, config);
+  const prepared = preparePageEffects(host, entries, api);
 
-  // 第二步：回填 token（计数器活在这一次调用内部，不跨调用续接）。
-  const segments = renderEffectSegments(prepared, { next: 3 });
+  // 第二步：回填 token（计数器活在这一次调用内部，跨条目连续，不跨调用续接）。
+  const segments = renderEffectSegments(prepared, { next: 3 }, api);
 
   // 第三步：拼外壳（每效果一条 `<p:bldP>`）。
   const bldPs = prepared.map(renderBuildParagraph);
@@ -1260,4 +1392,25 @@ export function buildAnimationTiming(
   }
 
   return { xml, warnings, params, easing };
+}
+
+/**
+ * 拼装引擎入口（**单目标**旧入口）。
+ *
+ * 等价于「所有配置挂在同一个目标 ID 上」的整页调用 —— 真正的整页实现是
+ * `buildPageAnimationTiming`。旧入口的错误前缀固定是 `genXmlAnimation()`。
+ *
+ * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
+ * @param {string} elId 目标对象的自定义 ID
+ * @param {AnimationConfig|AnimationConfig[]} config 一条或一组动画配置
+ * @returns {AnimationBuildResult} 整段 `<p:timing>` XML + 警告 + 透传参数
+ */
+export function buildAnimationTiming(
+  host: AnimationHost,
+  elId: string,
+  config: AnimationConfig | AnimationConfig[]
+): AnimationBuildResult {
+  const list = normalizeConfig(config);
+  const entries: AnimationEntry[] = list.map((item) => ({ elId, config: item }));
+  return buildPageAnimationTiming(host, entries, 'genXmlAnimation');
 }

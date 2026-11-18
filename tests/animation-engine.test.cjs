@@ -17,6 +17,7 @@
 
 'use strict';
 
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { loadTsModule } = require('./load-animation-module.cjs');
@@ -1704,6 +1705,273 @@ check(
   interfaceMemberLines(coreInterfacesSource, 'AnimationEntry'),
   ['export interface AnimationEntry {', 'elId: string;', 'config: AnimationConfig;', '}']
 );
+
+// ── 04-01：整页动画入口（buildPageAnimationTiming / preparePageEffects）──────
+//
+// 归属：04-01（本计划）。
+//   - 旧入口 buildAnimationTiming / prepareEffects 的输出必须与「改动前」逐字节
+//     相同 → 用 sha256 黄金指纹钉死（指纹是改动前用同一份宿主抓的）。
+//   - 整页入口 buildPageAnimationTiming 把整页条目汇成**一棵** `<p:timing>`：
+//     触发树跨条目规划、grpId 与 cTn@id 跨条目连续、每个条目各自解析 spid。
+//   - 错误契约：整页入口前缀 `ERROR: addAnimation() error: `，旧入口仍是
+//     `ERROR: genXmlAnimation() error: `，两者**原因文本逐字相同**；注册表自己
+//     抛的错误（`ERROR: resolveEffect() error: …`）原样上抛，不改写。
+
+/**
+ * sha256 指纹（用来钉死「逐字节不变」）。
+ *
+ * @param {string} text 待取指纹的文本
+ * @returns {string} 十六进制摘要
+ */
+function sha256(text) {
+  return crypto.createHash('sha256').update(String(text), 'utf8').digest('hex');
+}
+
+/**
+ * 把「一个目标 ID + 一组配置」摊成整页条目（每个配置一格）。
+ *
+ * @param {string} elId 目标 ID
+ * @param {Object|Array<Object>} config 配置（对象或数组）
+ * @returns {Array<Object>} 整页条目
+ */
+function entriesFor(elId, config) {
+  const list = Array.isArray(config) ? config : [config];
+  return list.map((one) => ({ elId: elId, config: one }));
+}
+
+/**
+ * 跑一段会抛错的代码并取回错误消息。
+ *
+ * @param {Function} fn 待执行的代码
+ * @returns {string|null} 错误消息（没抛错时返回 null）
+ */
+function errorMessage(fn) {
+  try {
+    fn();
+    return null;
+  } catch (error) {
+    return error && error.message ? error.message : String(error);
+  }
+}
+
+// 三对象的假页（黄金指纹的宿主：card-a→2、card-b→3、card-c→4）。
+const pageSlide = makeSlide([
+  makeObject('shape', 'card-a'),
+  makeObject('shape', 'card-b'),
+  makeObject('shape', 'card-c'),
+]);
+
+// 「改动前」的黄金指纹。
+const GOLDEN_CASES = [
+  {
+    name: 'single',
+    elId: 'card-a',
+    config: { effect: 'fadeIn', duration: 500 },
+    xml: 'cdc798bfe138e4d8b9a177a82f4a1b31c4def0eca3e24efbae5316487be154db',
+    prepared: '0ad31ec79f9157f1ee9c97f6c290de3f22622ab64d6801a5f4653387f7ffc1b1',
+  },
+  {
+    name: 'nested',
+    elId: 'card-a',
+    config: [
+      { effect: 'fadeIn', duration: 500, delay: 300, trigger: 'click' },
+      { effect: 'fadeOut', duration: 400, delay: 200, trigger: 'meantime' },
+    ],
+    xml: 'f8a2b699f20d0a3f145e8020ed82f8dd66360ebc1f9cb8c557ec55df89544856',
+    prepared: 'cb9664c9c6368a88ef1cdcd13fa95a8ad3d7ea4a73ec7808c6df377e30cdeccd',
+  },
+  {
+    name: 'combo',
+    elId: 'card-a',
+    config: { effect: 'backInDown', duration: 1000 },
+    xml: '48025a3191a9d92a1ad857a9d76b2a5905940b3cd37666945af1066f23ad9096',
+    prepared: '9873e575550ad7224b6a748f3ee13051b493e95e95588f27fb6585f03db93083',
+  },
+  {
+    name: 'three',
+    elId: 'card-a',
+    config: [
+      { effect: 'fadeIn', duration: 500, delay: 300, trigger: 'click' },
+      { effect: 'fadeOut', duration: 400, delay: 200, trigger: 'meantime' },
+      { effect: 'fadeIn', duration: 300, delay: 100, trigger: 'auto' },
+    ],
+    xml: 'df5ce25f3d5ad769b8158c45a761b13874f04d80d8ad9c7f617b88f4d09010ce',
+    prepared: '09f604bc5f2a94e76b292c45389eeeddc7872d0450e4b82ac2e10dc4e1464e88',
+  },
+  {
+    name: 'twoTargetsSameCall',
+    elId: 'card-b',
+    config: [
+      { effect: 'fadeIn', duration: 500 },
+      { effect: 'fadeOut', duration: 400, trigger: 'click' },
+    ],
+    xml: '6f898f4a261091307182e6a4fd34bc63ec5ec22db87c13ec5d7d1c10c32dadfe',
+    prepared: 'd3d6d24fb52090fbea410dcf8b336f2bc9dd8835b19879ebc17a36a399817937',
+  },
+];
+
+checkTrue(
+  '04-01：引擎导出 buildPageAnimationTiming',
+  typeof engine.buildPageAnimationTiming === 'function'
+);
+checkTrue(
+  '04-01：引擎导出 preparePageEffects',
+  typeof engine.preparePageEffects === 'function'
+);
+
+// ── 旧入口逐字节不变 + 整页入口与旧入口等价 ────────────────────────────────
+for (const one of GOLDEN_CASES) {
+  const legacyBuilt = engine.buildAnimationTiming(pageSlide, one.elId, one.config);
+  check(
+    `04-01：旧入口 buildAnimationTiming 的输出逐字节不变（${one.name}）`,
+    sha256(legacyBuilt.xml),
+    one.xml
+  );
+  const legacyPrepared = engine.prepareEffects(pageSlide, one.elId, one.config);
+  check(
+    `04-01：旧入口 prepareEffects 的输出逐字节不变（${one.name}）`,
+    sha256(JSON.stringify(legacyPrepared)),
+    one.prepared
+  );
+}
+
+if (typeof engine.buildPageAnimationTiming === 'function' && typeof engine.preparePageEffects === 'function') {
+  for (const one of GOLDEN_CASES) {
+    const pageBuilt = engine.buildPageAnimationTiming(
+      pageSlide,
+      entriesFor(one.elId, one.config)
+    );
+    check(
+      `04-01：整页入口与旧入口的 XML 逐字节相同（${one.name}）`,
+      sha256(pageBuilt.xml),
+      one.xml
+    );
+  }
+
+// ── 整页：一棵 <p:timing>、每条目各自 spid、grpId 与 cTn@id 跨条目连续 ──────
+const pageEntries = [
+  { elId: 'card-a', config: { effect: 'fadeIn', duration: 500 } },
+  { elId: 'card-b', config: { effect: 'fadeOut', duration: 400, trigger: 'click' } },
+  { elId: 'card-c', config: { effect: 'fadeIn', duration: 300, trigger: 'meantime' } },
+];
+const pageXml = engine.buildPageAnimationTiming(pageSlide, pageEntries).xml;
+
+check('04-01：整页只产出一棵 <p:timing>', countMatches(pageXml, /<p:timing>/g), 1);
+check('04-01：整页的 <p:bldP> 一条一个效果段', countMatches(pageXml, /<p:bldP\b/g), 3);
+check(
+  '04-01：每个条目各自解析自己的 spid',
+  attrsOf(pageXml, /<p:bldP\b[^>]*>/g).map((one) => one.spid),
+  ['2', '3', '4']
+);
+check(
+  '04-01：grpId 跨条目连续编号',
+  attrsOf(pageXml, /<p:bldP\b[^>]*>/g).map((one) => one.grpId),
+  ['0', '1', '2']
+);
+const pageCtnIds = ctnIds(pageXml);
+check(
+  '04-01：cTn@id 跨条目连续且页内唯一',
+  pageCtnIds.length === new Set(pageCtnIds).size,
+  true
+);
+check('04-01：整页有两个 click 组拥有者', countMatches(pageXml, /nodeType="clickEffect"/g), 2);
+check('04-01：整页有一个 meantime 挂在前一个组下', countMatches(pageXml, /nodeType="withEffect"/g), 1);
+
+// ── 触发树跨条目规划 ───────────────────────────────────────────────────────
+const treeEntries = [
+  { elId: 'card-a', config: { effect: 'fadeIn', duration: 500, trigger: 'click' } },
+  { elId: 'card-b', config: { effect: 'fadeOut', duration: 400, trigger: 'meantime' } },
+  { elId: 'card-c', config: { effect: 'fadeIn', duration: 300, trigger: 'click' } },
+];
+const treePrepared = engine.preparePageEffects(pageSlide, treeEntries);
+check(
+  '04-01：触发树跨条目规划（meantime 挂到前一个 click 组下）',
+  treePrepared.map((one) => one.nested),
+  [false, true, false]
+);
+check(
+  '04-01：触发树跨条目规划（rawTrigger 保留原样）',
+  treePrepared.map((one) => one.rawTrigger),
+  ['click', 'meantime', 'click']
+);
+check(
+  '04-01：preparePageEffects 逐条目解析 spid',
+  treePrepared.map((one) => one.spid),
+  [2, 3, 4]
+);
+const treeXml = engine.buildPageAnimationTiming(pageSlide, treeEntries).xml;
+check('04-01：触发树跨条目：两个 click 组', countMatches(treeXml, /nodeType="clickEffect"/g), 2);
+check('04-01：触发树跨条目：一个 meantime', countMatches(treeXml, /nodeType="withEffect"/g), 1);
+
+// ── 错误契约：前缀随调用方走，原因文本逐字不变 ─────────────────────────────
+const pageMissingId = errorMessage(() =>
+  engine.buildPageAnimationTiming(pageSlide, [
+    { elId: 'nope', config: { effect: 'fadeIn', duration: 500 } },
+  ])
+);
+check(
+  '04-01：整页入口的 spid 错误前缀是 addAnimation()',
+  pageMissingId,
+  'ERROR: addAnimation() error: 页面上找不到自定义 ID "nope" 对应的对象。'
+);
+const legacyMissingId = errorMessage(() =>
+  engine.buildAnimationTiming(pageSlide, 'nope', { effect: 'fadeIn', duration: 500 })
+);
+check(
+  '04-01：旧入口的 spid 错误前缀仍是 genXmlAnimation()',
+  legacyMissingId,
+  'ERROR: genXmlAnimation() error: 页面上找不到自定义 ID "nope" 对应的对象。'
+);
+check(
+  '04-01：两个入口的原因文本逐字相同',
+  pageMissingId === null || legacyMissingId === null
+    ? null
+    : pageMissingId.slice(pageMissingId.indexOf('error: ') + 'error: '.length),
+  legacyMissingId === null ? null : legacyMissingId.slice(legacyMissingId.indexOf('error: ') + 'error: '.length)
+);
+
+const pageAutoFirst = errorMessage(() =>
+  engine.buildPageAnimationTiming(pageSlide, [
+    { elId: 'card-a', config: { effect: 'fadeIn', duration: 500, trigger: 'auto' } },
+  ])
+);
+check(
+  '04-01：整页入口首个 auto 的错误前缀是 addAnimation()',
+  pageAutoFirst,
+  'ERROR: addAnimation() error: 第一个效果不能是 afterEffect（trigger: \'auto\'）：本页没有可依附的前一个触发源。'
+);
+
+const pageBadTrigger = errorMessage(() =>
+  engine.buildPageAnimationTiming(pageSlide, [
+    { elId: 'card-a', config: { effect: 'fadeIn', duration: 500, trigger: 'bogus' } },
+  ])
+);
+check(
+  '04-01：整页入口的非法 trigger 错误前缀是 addAnimation()',
+  pageBadTrigger,
+  'ERROR: addAnimation() error: trigger 只能是 click / meantime / auto，收到 "bogus"。'
+);
+
+const pageUnknownEffect = errorMessage(() =>
+  engine.buildPageAnimationTiming(pageSlide, [
+    { elId: 'card-a', config: { effect: 'noSuchEffect', duration: 500 } },
+  ])
+);
+checkTrue(
+  '04-01：注册表错误原样上抛（不被改写成 addAnimation()）',
+  pageUnknownEffect !== null &&
+    pageUnknownEffect.indexOf('ERROR: resolveEffect() error: 未知效果名 "noSuchEffect"') === 0,
+  pageUnknownEffect || ''
+);
+const legacyUnknownEffect = errorMessage(() =>
+  engine.buildAnimationTiming(pageSlide, 'card-a', { effect: 'noSuchEffect', duration: 500 })
+);
+check(
+  '04-01：注册表错误在两个入口里逐字相同',
+  pageUnknownEffect,
+  legacyUnknownEffect
+);
+}
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

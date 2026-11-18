@@ -52,11 +52,15 @@ export interface TriggerNode {
  * D3-04）。这里自己拼一份而不从 `engine.ts` 导入 —— `engine.ts` 依赖本文件，
  * 反向 import 会成环。
  *
+ * `api` 是**调用方的 API 名**：旧入口 `genXmlAnimation` 保持原样，整页入口
+ * `addAnimation` 用自己的名字（原因文本不变，只换前缀）。
+ *
  * @param {string} reason 原因
+ * @param {string} [api] 调用方的 API 名（默认 `genXmlAnimation`）
  * @returns {Error} 带统一前缀的错误
  */
-function triggerError(reason: string): Error {
-  return new Error(`ERROR: genXmlAnimation() error: ${reason}`);
+function triggerError(reason: string, api: string = 'genXmlAnimation'): Error {
+  return new Error(`ERROR: ${api}() error: ${reason}`);
 }
 
 /**
@@ -70,11 +74,12 @@ function triggerError(reason: string): Error {
  *     **最近的 click 组拥有者**下（链式向上找，D3-11）。
  *
  * @param {AnimationTrigger[]} kinds 配置数组里各效果的触发方式（顺序 = 配置顺序）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {TriggerNode[]} 触发树（顶层节点 = 组拥有者，顺序 = 配置顺序）
  */
-export function planTriggerTree(kinds: AnimationTrigger[]): TriggerNode[] {
+export function planTriggerTree(kinds: AnimationTrigger[], api: string = 'genXmlAnimation'): TriggerNode[] {
   if (!Array.isArray(kinds) || kinds.length === 0) {
-    throw triggerError('动画配置为空（至少要给一个效果）。');
+    throw triggerError('动画配置为空（至少要给一个效果）。', api);
   }
 
   const tree: TriggerNode[] = [];
@@ -83,11 +88,12 @@ export function planTriggerTree(kinds: AnimationTrigger[]): TriggerNode[] {
   for (let index = 0; index < kinds.length; index++) {
     const kind = kinds[index];
     if (!Object.prototype.hasOwnProperty.call(NODE_TYPE_BY_TRIGGER, kind)) {
-      throw triggerError(`trigger 只能是 click / meantime / auto，收到 "${String(kind)}"。`);
+      throw triggerError(`trigger 只能是 click / meantime / auto，收到 "${String(kind)}"。`, api);
     }
     if (index === 0 && kind === 'auto') {
       throw triggerError(
-        "第一个效果不能是 afterEffect（trigger: 'auto'）：本页没有可依附的前一个触发源。"
+        "第一个效果不能是 afterEffect（trigger: 'auto'）：本页没有可依附的前一个触发源。",
+        api
       );
     }
     if (kind === 'click' || index === 0) {
@@ -98,7 +104,7 @@ export function planTriggerTree(kinds: AnimationTrigger[]): TriggerNode[] {
     }
     // `meantime` / `auto`：挂到最近的 click 组拥有者下（D3-11）。
     if (!owner) {
-      throw triggerError(`第 ${index + 1} 个效果没有可依附的 click 组拥有者。`);
+      throw triggerError(`第 ${index + 1} 个效果没有可依附的 click 组拥有者。`, api);
     }
     owner.children.push({ kind, index, children: [] });
   }
@@ -203,9 +209,10 @@ function enclosingSegment(segments: ParSegment[], target: ParSegment): ParSegmen
  *
  * @param {string} parXml 模板正文（一段完整的 par）
  * @param {string} [presetKey] 模板键（只进错误消息，便于定位）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {ParLayers} 三段原文 + 它们在原文里的下标范围
  */
-export function splitParLayers(parXml: string, presetKey?: string): ParLayers {
+export function splitParLayers(parXml: string, presetKey?: string, api: string = 'genXmlAnimation'): ParLayers {
   const text = typeof parXml === 'string' ? parXml : '';
   const label = presetKey ? `模板 ${presetKey} ` : '模板 ';
   const segments = scanParSegments(text);
@@ -217,16 +224,16 @@ export function splitParLayers(parXml: string, presetKey?: string): ParLayers {
     if (!inner || segment.end - segment.start < inner.end - inner.start) inner = segment;
   }
   if (!inner) {
-    throw triggerError(`${label}的 par 骨架异常：找不到带 presetID 的最内层 par。`);
+    throw triggerError(`${label}的 par 骨架异常：找不到带 presetID 的最内层 par。`, api);
   }
 
   const middle = enclosingSegment(segments, inner);
   if (!middle) {
-    throw triggerError(`${label}的 par 骨架异常：找不到包住最内层 par 的中层 par。`);
+    throw triggerError(`${label}的 par 骨架异常：找不到包住最内层 par 的中层 par。`, api);
   }
   const outer = enclosingSegment(segments, middle);
   if (!outer) {
-    throw triggerError(`${label}的 par 骨架异常：找不到包住中层 par 的外层 par。`);
+    throw triggerError(`${label}的 par 骨架异常：找不到包住中层 par 的外层 par。`, api);
   }
 
   return {
@@ -250,9 +257,10 @@ export function splitParLayers(parXml: string, presetKey?: string): ParLayers {
  *
  * @param {string} parXml 一段 par 的原文
  * @param {string[]} children 新的子片段（按顺序拼进 childTnLst）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string} 换过内容的 par 原文
  */
-export function replaceChildTnLstContent(parXml: string, children: string[]): string {
+export function replaceChildTnLstContent(parXml: string, children: string[], api: string = 'genXmlAnimation'): string {
   const text = typeof parXml === 'string' ? parXml : '';
   const tokenRe = /<p:childTnLst\b[^>]*>|<\/p:childTnLst>/g;
   let depth = 0;
@@ -273,7 +281,7 @@ export function replaceChildTnLstContent(parXml: string, children: string[]): st
     token = tokenRe.exec(text);
   }
   if (openEnd === -1 || closeStart === -1) {
-    throw triggerError('par 骨架异常：找不到 <p:childTnLst> 内容段。');
+    throw triggerError('par 骨架异常：找不到 <p:childTnLst> 内容段。', api);
   }
 
   const body = (Array.isArray(children) ? children : [])
