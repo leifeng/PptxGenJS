@@ -8,11 +8,11 @@ updated: 2026-11-18T11:25:00Z
 
 > ⚠️ **为什么这 4 项必须由人来做**
 >
-> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED，ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
+> `03-VERIFICATION.md` 的结论是 `status: human_needed`：57 条 PLAN 真相里 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（另加调试补正 2 条：DBG-01 ✓ / DBG-02 ⚠️），ROADMAP 的 5 条成功标准全部 ✓ VERIFIED，9 条需求 ID 全部有据可查、无 orphan、无 gaps。
 >
-> 剩下的 4 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
+> 剩下的 5 项共同点是**程序只能断言 XML 文本形状，判不出真实播放器的接受性与实时行为**：仓内既没有 XML 校验器，也没有 PowerPoint 实例。
 >
-> 这 4 项**都已在 `03-VERIFICATION.md` 的 `deferred:` 里登记为 Phase 5 的 COM 实测项**（依据 ROADMAP.md:110「每一条动画产物在交付前……被真实 PowerPoint 打开验证过」与 ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」）。所以本轮 UAT 的现实选项是：(a) 在有 PowerPoint 的机器上逐条跑一遍；(b) 用 `/gsd-verify-work 03` 的「延后」动作把它们正式推到 Phase 5。两者都不需要改 Phase 3 的代码。
+> 这 5 项**都已在 `03-VERIFICATION.md` 的 `deferred:` 里登记为 Phase 5 的 COM 实测项**（依据 ROADMAP.md:110「每一条动画产物在交付前……被真实 PowerPoint 打开验证过」与 ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」）。所以本轮 UAT 的现实选项是：(a) 在有 PowerPoint 的机器上逐条跑一遍；(b) 用 `/gsd-verify-work 03` 的「延后」动作把它们正式推到 Phase 5。两者都不需要改 Phase 3 的代码。
 >
 > `## Deferred Follow-Ups` 由 `/gsd-verify-work` 在你选择延后时写入，本文件不预填。
 
@@ -38,7 +38,7 @@ note: TRG-02 ASSUMPTION（03-03 第 16 条）—— 嵌套段写进 click 组中
 
 ### 3. `fill` 极性
 expected: 入场/强调 fill="hold"（已按真实样本纠正，代码与样本一致）；退场/路径 fill 极性待真机确认
-result: [machine-verified] 入场/强调部分已通过代码修复并验证：src/animations/engine.ts 的 `deriveFillForEffect` 改为四个家族统一推导 hold（显式 `config.fill` 仍优先，模板无 fill 时不注入）；真实样本 `动画示例.xml` 的 52/52 入场 + 23 条强调均为 hold、模板×样本交叉制表 119/119 一致、注册表 117 条效果 defaultFill 全为 hold；新增 tests/animation-fill-polarity.test.cjs（30/30，修复前 RED 25/30 证明非空跑）、tests/animation-engine.test.cjs 247/247、npm test 8 文件全绿；重新生成的示例与样本共享的 26 个效果里 fill 差异归零（26/26 极性一致）。退场/路径极性仍无真实样本可比 ⇒ 保持 [pending]
+result: [machine-verified] 入场/强调部分已通过代码修复并验证（第 1 轮）：src/animations/engine.ts 的 `deriveFillForEffect` 改为四个家族统一推导 hold（显式 `config.fill` 仍优先，模板无 fill 时不注入）；真实样本 `动画示例.xml` 的 52/52 入场 + 23 条强调均为 hold、模板×样本交叉制表 119/119 一致、注册表 117 条效果 defaultFill 全为 hold；新增 tests/animation-fill-polarity.test.cjs（30/30，修复前 RED 25/30 证明非空跑）、tests/animation-engine.test.cjs 247/247、npm test 8 文件全绿；重新生成的示例与样本共享的 26 个效果里 fill 差异归零（26/26 极性一致）。退场/路径极性仍无真实样本可比 ⇒ 保持 [pending]。**第 1 轮修复后的人工 UAT 反馈「还是不播放」** ⇒ `fill` 极性不是唯一阻断因子（同一症状的第 2 个根因见第 5 项）
 note: D3-13 ASSUMPTION（03-04 第 10 条）—— 原实现 in⇒remove / out⇒hold；实测证明仓外规范的 §2.6 是 CSS animation-fill-mode 语义，被误映射到 OOXML `<p:cTn fill>`（ST_TLTimeFillState：hold=终态保留 / remove=终态丢弃，默认 hold）。调试会话 node-demo-animation-noop 已纠正分支（src/animations/engine.ts 的 FILL_BY_FAMILY）；退场/路径仍需真机 PowerPoint 复核
 
 ### 4. 87 条派生动画模板的播放表现（TPL-06 面）
@@ -46,12 +46,17 @@ expected: 87 条模板全部可播放、无损坏提示
 result: [pending]
 note: 承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行
 
+### 5. 整体可播放性（调试会话 node-demo-animation-noop 的结账项）
+expected: 新生成的 `demos/node/PptxGenJS_Animation_Demo.pptx`（388923 字节，121 页，117 个效果）在 PowerPoint 里放映点击能播放；真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx` 的动画也能播放（排除环境因素）
+result: [pending]
+note: 第 1 轮（只修 `fill` 极性）的人工 UAT 反馈「还是不播放」⇒ 定位到第 2 个根因：mainSeq 的 `<p:seq>` 缺 `<p:prevCondLst>` / `<p:nextCondLst>`（真实 PowerPoint 产物里各恰好 1 个，是「点击 → 推进到 mainSeq」的条件源）。已按真实样本逐字节补齐（src/animations/engine.ts 的 `TIMING_BODY_CLOSE`），新增 tests/animation-seq-conditions.test.cjs（13/13，回滚后 RED 6/13），npm test 9 文件全绿；`<p:seq>` 头尾已与真实样本逐字节一致。待真机复验播放。
+
 ## Summary
 
-total: 4
+total: 5
 passed: 0
 issues: 0
-pending: 4
+pending: 5
 skipped: 0
 blocked: 0
 

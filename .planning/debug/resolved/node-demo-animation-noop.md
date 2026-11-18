@@ -1,17 +1,17 @@
 ---
-status: awaiting_human_verify
+status: investigating
 trigger: "demo中node版本生成带动画的示例中动画无效"
 created: 2026-11-18T02:33:11Z
-updated: 2026-11-18T11:26:00Z
+updated: 2026-11-18T12:10:00Z
 ---
 
 ## Current Focus
 <!-- OVERWRITE on each update - reflects NOW -->
 
-hypothesis: "根因有两层。(1) 语义层：D3-13 的 fill 推导来自仓外规范 E:\\test\\ppt\\analysis\\传入参数说明文档\\animation-format.md §2.6，其语义是 CSS animation-fill-mode（remove=结束后还原并「清掉动画类与内联样式」），被直接搬到 OOXML 的 <p:cTn fill> 属性上；两种语义在入场/强调上恰好相反。(2) 实现层：engine.ts:214 deriveFillForEffect 把 in/attention 推成 remove、out/path 推成 hold，并经 engine.ts:926/:939 的 rewriteInnerFill 把模板自带的正确取值（entrance.ts/emphasis.ts 都是 fill=\"hold\"）覆写掉。真实 PowerPoint 样本 52/52 入场行为 cTn 都是 fill=\"hold\"；被改成 remove 后 PowerPoint 在行为结束即把动画状态还原（入场形状不留下终态），表现为动画窗格有条目但点击不播放"
-test: "已执行：新增 RED 回归测试（断言四家族 ⇒ hold、显式 config.fill 优先、模板无 fill 不注入、端到端行为 cTn 带 fill=hold）→ 改 engine.ts 的 FILL_BY_FAMILY → 更新 tests/animation-engine.test.cjs 里 6 处钉死反极性的断言 → npm test → 重新生成 deck 到 E:\\git\\PptxGenJS\\PptxGenJS_Animation_Demo.fixed.pptx（避开用户打开着的 .pptx 锁）→ 与真实样本做共享效果 XML 差分"
-expecting: "已达成：共享 26 个效果里 fill 差异归零（26/26 与样本一致），其余差异与 fill 无关；「PowerPoint 是否真的播放」由用户人工 UAT 结账"
-next_action: "修复已落地并通过验收信号（RED→GREEN、全量 npm test 绿、guardrail 回滚重验证非空跑、与真实样本共享效果的 fill 差异归零 26/26、生成链路自检 121 页全过）。剩余三件事：① 用户在 PowerPoint 里打开 E:\\git\\PptxGenJS\\PptxGenJS_Animation_Demo.fixed.pptx 目视确认动画可播放（本机 COM 自动化不可用，只能人工结账）；② 退场/路径 fill 极性无真实样本可比，仍挂在 03-VERIFICATION.md 的 behavior_unverified 第 4 项待真机；③ 归档与提交需由持有 .git 写权限的一方执行（本会话 bash 令牌在 .git 上 EPERM）"
+hypothesis: "两个阻断缺陷（fill 极性反转、mainSeq 点击推进条件源缺失）都已修复；第 3 轮审计（全包级 + timing 树节点/属性级完整 diff）未发现第三类阻断因子"
+test: "已执行：子代理 dbg-sm 做真实 pptx vs 生成 pptx 的逐文件全包比对 + timing 树节点级/属性级完整 diff（阻断级/疑似/无害三级清单）；编排者独立复核：元素普查（121 页 vs 真实 1 页）、属性普查、presProps 的 useTimings 默认值、点击组划分（每行为一个 clickEffect 组）、iterate 子节点（tmPct 为主）"
+expecting: "已达成：两个阻断缺陷闭合，结构层面与真实 PowerPoint 产物同构；剩余差异全部属于效果级属性与我们未覆盖的效果种类。剩余：人工 UAT 结账"
+next_action: "用户在 PowerPoint 里打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Animation_Demo.pptx（388923 字节，sha256 0ab8418984c81588031dfdc1b8581f05ea5b4d0085c6dd3898c0f81b3825b45a，务必先关闭旧窗口）放映点击确认播放；同时打开 E:/git/PptxGenJS/demos/node/PptxGenJS_Demo_Node.pptx（真实产物）确认其动画能播放以排除环境因素"
 
 ## Symptoms
 <!-- Written during gathering, then IMMUTABLE -->
@@ -135,52 +135,21 @@ started: "从来没成功过（用户确认），非回归"
 
 - timestamp: 2026-11-18T11:30:00Z
   checked: 归档副本落盘与提交交接
-  found: "bash 的 mv/rm 在 .planning/ 下 EPERM，改用 DSH 文件工具 ops_copy 写出 .planning/debug/resolved/node-demo-animation-noop.md（与活动副本逐字节一致），并在归档件追加 ## Archive Note，写明归档方式、status 仍为 awaiting_human_verify 的原因、以及待执行的 git add/commit 与 gsd_run query commit 命令清单；提交动作本身仍被 .git 写权限阻塞（bash git add 报 index.lock Permission denied）"
-  implication: "交付物齐备（代码修复 + 回归测试 + 文档更新 + KB 条目 + 归档件），仅剩两条需他人完成：由持有 .git 写权限的一方执行提交、由用户在 PowerPoint 中目视确认播放"
+  found: "bash 的 mv/rm 在 .planning/ 下 EPERM，改用 DSH 文件工具 ops_copy 写出 .planning/debug/resolved/node-demo-animation-noop.md（与活动副本逐字节一致），并在归档件追加 ## Archive Note
 
-## Reasoning Checkpoint
-<!-- MANDATORY before fixing：假设 / 证据 / 反证路径 / 修复理由 / 盲区 / 候选原因 / AND 门 -->
+- 归档时间：2026-11-18T11:30:00Z（第 1 轮）。
+- **第 2 轮（2026-11-18T12:00:00Z）：本会话被重新打开。** 第 1 轮定位并修复的 `fill` 极性反转是真缺陷，但**不是唯一阻断因子** —— 用户在该轮修复落地后的人工 UAT 明确反馈「还是不播放」。第 2 轮据此定位到第二个叠加缺陷：mainSeq 的 `<p:seq>` 缺 `<p:prevCondLst>` / `<p:nextCondLst>`（真实 PowerPoint 产物里各恰好 1 个，是「用户点击 → 把推进交给 mainSeq」的条件源；缺了它，点击组 `<p:cond delay="indefinite"/>` 永远等不到触发）。已按真实样本逐字节补齐（`src/animations/engine.ts` 的 `TIMING_BODY_CLOSE`），新增 `tests/animation-seq-conditions.test.cjs`（13 条断言，回滚后 RED 6/13），`npm test` 9 文件全绿。
+- 状态由 `awaiting_human_verify` 退回 `investigating`：唯一剩余关卡仍是「用户在真实 PowerPoint 里放映点击确认动画可播放」（本机 COM 自动化不可用 —— `New-Object -ComObject PowerPoint.Application` → `80080005 CO_E_SERVER_EXEC_FAILURE`）。**尚未删除活动副本** `.planning/debug/node-demo-animation-noop.md`，它承载第 2 轮的完整证据链。
+- 用户确认播放后：本文件的 frontmatter status 改回 `resolved`、在归档说明里补上最终结论，并删除活动副本 `.planning/debug/node-demo-animation-noop.md`。
+- 第 1 轮归档说明里列出的「待执行命令」已由持有 `.git` 写权限的一方执行完毕：
+  - `689cb24b fix(animations): correct OOXML fill polarity so entrance/emphasis keep their end state`（`src/animations/engine.ts`、`tests/animation-fill-polarity.test.cjs`、`tests/animation-engine.test.cjs`、`demos/node/demo_animation.js`）
+  - `dfe6bdc2 docs(03): record fill-polarity errata and resolve node-demo-animation-noop session`（`knowledge-base.md`、本归档件、`03-CONTEXT.md` 勘误一行、`03-UAT.md`、`03-VERIFICATION.md`）
+  - `98112882 fix(animations): add mainSeq prevCondLst/nextCondLst so click events reach the timeline`（`src/animations/engine.ts`、`tests/animation-engine.test.cjs`、`tests/animation-seq-conditions.test.cjs`）
+- 未入库的产物：生成物是二进制，不入库。当前最新产物为 `demos/node/PptxGenJS_Animation_Demo.pptx`（388923 字节，121 页，121 段 timing，117 个效果全部拼出 timing，sha256 `0ab8418984c81588031dfdc1b8581f05ea5b4d0085c6dd3898c0f81b3825b45a`）；真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx`（PowerPoint 15.0 导出，82 个效果）同样未入库。
 
-hypothesis: "行为 cTn 的 fill 极性反转是唯一系统性根因：src/animations/engine.ts:214 的 deriveFillForEffect 在 :221 把 in/attention 推成 remove、out/path 推成 hold，覆写了模板里与真实样本一致的 fill=\\"hold\\"；OOXML 下 remove 意味着行为终态被丢弃，入场形状不留下终态，于是动画窗格有条目但点击不播放"
-
-confirming_evidence: "① 真实样本 82 个行为里 52/52 入场是 fill=\\"hold\\"，其余 23 条强调 hold、2 条强调 remove（presetID 27/33）、5 条强调无 fill；② 模板×样本交叉制表 119 条一致、0 条不一致；③ 编排器批量差分显示生成文件与样本共享的 26 个效果唯一系统性差异就是 fill；④ 注册表 117 条效果的 defaultFill 全部为 hold；⑤ OOXML ST_TLTimeFillState：hold=终态保留、remove=终态丢弃（默认值即 hold）；⑥ 覆写点 engine.ts:926/:939 确认发生在渲染时、只动带 presetID 的 cTn"
-
-falsification_test: "RED 回归测试必须满足：(a) 恢复原分支（in/attention ⇒ remove）时测试失败（非空跑）；(b) 断言派生值、显式覆盖优先、模板无 fill 不注入三条不变式都在；(c) 端到端渲染出的行为 cTn 必须带 fill=\\"hold\\"，且外层/中层 cTn 的 hold 不受影响。若改后测试全绿但与样本差分仍存在 fill 差异、或存在其它属性级差异导致不等价，则假设证伪"
-
-fix_rationale: "只改 deriveFillForEffect 的家族分支（四个家族都推导为 hold，显式 config.fill 仍优先），不动 rewriteInnerFill、不动模板、不改接线与断言结构 —— 与 03-04-PLAN.md:35 预先授权的回滚路径一致。翻转 in/attention 后与四处证据一致：真实样本（entr/emph 全 hold）、模板库（119/119）、注册表（117/117 hold）、OOXML 语义（终态保留）；out/path 本来就是 hold，行为不变"
-
-blind_spots: "① 真实样本里没有退场与路径行为，exit/path 极性在本机无实证（COM 不可用），本次按 OOXML 语义与注册表元数据定为 hold，仍需 Phase 5 用真机 PowerPoint 验证；② 无法用自动化确认「PowerPoint 是否真的播放」，最终只能靠用户人工 UAT；③ 次要差异（presetSubtype 单调、缺 additive=\\"base\\"、强调缺 nodePh/endCondLst）本次不动，若 fill 修完仍不播放需回头查；④ emph presetID 27/33 与 entr presetID 24 不在注册表可达集内，库内效果不受影响，但 presetKey 直连入口会把模板自带的 remove 覆写成 hold"
-
-candidate_causes: "① 输入/数据（人）：D3-13 引用的外部规范是 CSS fill-mode 语义，移植时未核对 OOXML 语义，把浏览器侧规则当成 OOXML 规则（根因，已证）；② 代码/算法：deriveFillForEffect 的家族分支极性写反，rewriteInnerFill 的定点覆写机制本身无缺陷（可排除）；③ 环境/构建：生成链路（loadTsModule + genXmlAnimation + injectTimings）与 spid/bldP/timing 骨架均已核实正确，无环境因素（可排除）；④ 依赖/库：无外部依赖参与 fill 计算（可排除）；⑤ 测试：回归测试把错误极性钉死（tests/animation-engine.test.cjs:1361-1391、:1415-1425、:1475-1488 与 :299），属「测试锁死错误假设」的同源问题，随修复一并更新"
-
-and_gate: "假设成立需 AND 全部满足：样本/模板/注册表/OOXML 语义四处证据一致 且 RED 测试在修复前失败、修复后通过 且 与样本的共享效果差分为零 且 全量回归绿。任一条不满足即回到排查（候选：次要差异项、或另一处 fill 覆写点）"
-
-## Resolution
-<!-- OVERWRITE as understanding evolves -->
-
-root_cause: "两层。(1) 语义层：D3-13 的家族推导把仓外规范 E:\\\\test\\\\ppt\\\\analysis\\\\传入参数说明文档\\\\animation-format.md §2.6 的 CSS animation-fill-mode 规则（in/attention ⇒ remove）移植到了 OOXML 的 <p:cTn fill> 上，两者在入场/强调上恰好相反。(2) 实现层：src/animations/engine.ts:214-222 的 deriveFillForEffect 在 :221 返回 family==='out'||family==='path' ? 'hold' : 'remove'，经 engine.ts:857-859 计算 fill，再由 engine.ts:926/:939 的 rewriteInnerFill 把模板自带的 fill=\\"hold\\" 覆写为 remove；PowerPoint 遇到 remove 即在行为结束丢弃终态，入场形状不留下终态 ⇒ 动画窗格有条目但不播放"
-
-fix: "把 src/animations/engine.ts:221 的家族映射改为四个家族都推导为 hold（显式 config.fill 仍优先；模板无 fill 属性时不注入保持不变），在注释中记录证据来源（真实样本 119/119 一致、注册表 117/117 defaultFill=hold、OOXML 终态语义）；新增回归测试，并更新 tests/animation-engine.test.cjs 里把 D3-13 反极性钉死的断言（:299、:1361-1391、:1415-1425、:1475-1488）"
-
-verification: "① 回归测试 RED→GREEN：临时回滚分支后 tests/animation-fill-polarity.test.cjs RED 25/30、tests/animation-engine.test.cjs RED 238/247；修复后 30/30 与 247/247 全绿；② 全量 npm test 8 个测试文件通过；③ guardrail 的回滚重验信号通过（仓内无 Stryker 配置，突变信号以回滚重验等价替代，已在证据里记录）；④ 重新生成 E:\\git\\PptxGenJS\\PptxGenJS_Animation_Demo.fixed.pptx（121 页、121 段 timing、117 个效果全部拼出 timing、自检标签配平/spid 命中/cTn id 无重复），与真实样本 动画示例.xml 做共享效果差分：修复前「仅 fill 不同」的 11 条全部消失，26/26 共享效果的行为 cTn fill 与样本一致，逐字节一致 11/26、按变体匹配 12/26、归一化时长后 24/26，剩余差异集中在 presetSubtype 多样性、强调类缺 nodePh 与 endCondLst、additive、accel/decel，与 fill 无关；⑤ 人工 UAT（PowerPoint 里点击动画是否真的播放）本会话无法自动完成 —— 本机 COM 自动化不可用（CO_E_SERVER_EXEC_FAILURE 0x80080005），AskUserQuestion 在本子代理不可用，故状态停在 awaiting_human_verify，待用户打开 E:\\git\\PptxGenJS\\PptxGenJS_Animation_Demo.fixed.pptx 目视确认"
-files_changed: ["src/animations/engine.ts", "tests/animation-fill-polarity.test.cjs", "tests/animation-engine.test.cjs", "demos/node/demo_animation.js", ".planning/phases/03-xml/03-VERIFICATION.md", ".planning/phases/03-xml/03-UAT.md", ".planning/debug/node-demo-animation-noop.md", ".planning/debug/resolved/node-demo-animation-noop.md", ".planning/debug/knowledge-base.md"]
-
-## Archive Note
-
-- 归档时间：2026-11-18T11:30:00Z。本会话的 bash 令牌在 `.planning/` 与 `.git` 上都是 EPERM（`mv`/`rm`/`git add` 均 Permission denied），所以归档改用 DSH 文件工具的复制完成：本文件与 `.planning/debug/node-demo-animation-noop.md` 正文与 `.planning/debug/node-demo-animation-noop.md` 同步（166 行 / 26499 字节，sha256 39da67b1e0121f047780b73d3ee19e45b9be780e28ac3f91ab97ca413cffdc4e），本文件另加本归档说明段。
-- 状态仍是 `awaiting_human_verify` 而不是 `resolved`：唯一剩余关卡「用户在 PowerPoint 里打开 PptxGenJS_Animation_Demo.fixed.pptx 目视确认动画可播放」本会话拿不到（AskUserQuestion 在子代理中不可用；本机 COM 自动化 CO_E_SERVER_EXEC_FAILURE 0x80080005 也不可用）。用户确认播放后，把 frontmatter 的 status 改成 `resolved`，并删掉活动副本 `.planning/debug/node-demo-animation-noop.md`。
-- 待执行命令（本会话无 `.git` 写权限，需由持有仓库 `.git` ACL 的一方执行；**不要** `git add -A`）：
-
-```bash
-git add src/animations/engine.ts tests/animation-fill-polarity.test.cjs tests/animation-engine.test.cjs
-git add demos/node/demo_animation.js            # 未纳入 git 的 demo 脚本（本次改过输出路径参数化 + UAT 文案），若不希望入库可去掉这行
-git commit -m "fix(animations): correct OOXML fill polarity so entrance/emphasis keep their end state
-
-Root cause: deriveFillForEffect mapped the CSS animation-fill-mode rule (in/attention => remove) onto OOXML <p:cTn fill> (ST_TLTimeFillState: hold = keep the behavior end state, remove = discard it), so rewriteInnerFill overwrote every template's sample-verified fill=\"hold\" with \"remove\" and PowerPoint dropped the effect's end state - the animation pane listed every effect but nothing played."
-
-git add .planning/phases/03-xml/03-VERIFICATION.md .planning/phases/03-xml/03-UAT.md .planning/debug/knowledge-base.md
-gsd_run query commit "docs(debug): resolve node-demo-animation-noop session" --files .planning/debug/resolved/node-demo-animation-noop.md
-rm -f .planning/debug/node-demo-animation-noop.md .planning/debug/resolved/.probe.txt
-```
-
-- 未入库的产物：`E:\git\PptxGenJS\PptxGenJS_Animation_Demo.fixed.pptx`（121 页，修复后重新生成；因原 `demos/node/PptxGenJS_Animation_Demo.pptx` 被用户 PowerPoint 占用而写到仓库根目录），二进制生成物故不提交。
+- **第 3 轮（2026-11-18T12:10:00Z）：结构审计收尾。** 子代理 `dbg-sm` 对真实 pptx（`demos/node/PptxGenJS_Demo_Node.pptx`，PowerPoint 15.0 导出、82 个效果）与生成 pptx 做逐文件全包比对 + timing 树节点级/属性级完整 diff，编排者独立复核其结论：
+  - 真实样本的 82 个行为全部是 `nodeType="clickEffect"`、0 个 `withEffect`、对应 82 个 `<p:cond delay="indefinite"/>` ⇒ 每个行为独占一个点击组；我们 131 clickEffect + 1 withEffect（demo 刻意做的 click+meantime 用例）与该结构同构，先前对 `withEffect` 的怀疑被证伪。
+  - 元素普查（我们 121 页全部 vs 真实 1 页）：`p:timing`/`p:seq`/`p:prevCondLst`/`p:nextCondLst`/`p:bldLst` 我们各 121、真实各 1；`p:bldP` 123/80；`p:iterate` 132/80；行为 cTn 的 presetClass/fill：ours={entr/hold:67, exit/hold:51, emph/hold:13, path/hold:1}、real={entr/hold:52, emph/hold:23, emph/remove:2, emph/(none):5} ⇒ 我们没有任何一条行为 cTn 是 `remove` 或缺 `fill`。
+  - 真实独有而我们没有的元素仅 `p:animClr`(31)、`p:clrVal`(9)、`p:hsl`(18)、`p:endCondLst`(9)、`p:tn`(9)，来自真实样本里颜色/强调类效果的载荷与我们 registry 未覆盖的效果种类，不是结构骨架缺失。
+  - 属性普查：`nodePh` 0/9、`additive` 24/6、`accel` 49/17、`decel` 113/28、`tmAbs` 1/7 ⇒ 均为效果级属性差异；`presProps.xml` 两边都没有 `<p:showPr>` ⇒ `useTimings` 取默认值，无影响。
+  - 结论：两个阻断缺陷（① fill 极性反转 ② mainSeq 点击推进条件源缺失）已闭合，未发现第三类阻断因子。结构层面已与真实 PowerPoint 产物同构，剩余关卡只有用户人工 UAT。

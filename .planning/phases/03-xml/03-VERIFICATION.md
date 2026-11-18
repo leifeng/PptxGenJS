@@ -23,7 +23,7 @@ covered_files:
   - "tests/animation-templates.test.cjs"
   - "types/index.d.ts"
 covered_digest: "v4:sha256:c4b7a0ed416648de281cedc0290544d2c27957730e1e9aeba095954d18e7f865"
-behavior_unverified: 4
+behavior_unverified: 5
 overrides_applied: 0
 deferred:
   - truth: "同一元素被多个效果动画时，D3-07「每效果一条 <p:bldP>」会产出多条同 spid 不同 grpId 的 <p:bldP>；MS-OE376 的 bldP 唯一性按 (spid, build) 判定，兼容性需真实 PowerPoint 复核。（03-01 / 03-02 各一条 ASSUMPTION）"
@@ -35,6 +35,9 @@ deferred:
   - truth: "D3-13 的入场/强调 fill 极性已按真实样本纠正并由代码固定（52/52 入场用 fill=\"hold\"；模板×样本交叉制表 119/119 一致）；仍未实证的只剩退场/路径极性——真实样本 动画示例.xml 不含 exit/path 行为可比，当前按 OOXML 终态语义 + 注册表 defaultFill 取 hold。"
     addressed_in: Phase 5
     evidence: "调试会话 node-demo-animation-noop（.planning/debug/resolved/node-demo-animation-noop.md）：src/animations/engine.ts 改为 FILL_BY_FAMILY 四家族统一 hold；tests/animation-fill-polarity.test.cjs 30/30（修复前 RED 25/30，证明非空跑）；tests/animation-engine.test.cjs 247/247；npm test 8 文件全绿；重新生成的示例与真实样本共享的 26 个效果 fill 差异归零（26/26 极性一致）。退场/路径极性仍需真机 PowerPoint 复核。"
+  - truth: "mainSeq 的 <p:seq> 必须带 <p:prevCondLst> / <p:nextCondLst>（evt=onPrev/onNext + <p:sldTgt/>）—— 这是「用户点击 → 推进到 mainSeq」的条件源；缺了它，点击组（<p:cond delay=\"indefinite\"/>）永远等不到触发，表现同样是「动画窗格有条目、点击不播放」。"
+    addressed_in: Phase 5
+    evidence: "真实 PowerPoint 产物 demos/node/PptxGenJS_Demo_Node.pptx 的 slide1.xml 里 <p:seq> 有 3 个子节点（cTn + prevCondLst + nextCondLst），生成版只有 1 个；已按真实样本逐字节补齐（src/animations/engine.ts 的 TIMING_BODY_CLOSE），新增 tests/animation-seq-conditions.test.cjs 13 条断言（回滚后 RED 6/13）。播放表现仍需真机 PowerPoint 复验。"
 behavior_unverified_items:
   - truth: "D3-07：同一元素被多个效果动画时产出多条同 spid 不同 grpId 的 <p:bldP>，MS-OE376 的 bldP 唯一性按 (spid, build) 判定（03-01 ASSUMPTION 第 18 条）"
     test: "用真实 PowerPoint（COM 自动化）打开生成的 .pptx，对同一形状施加两个效果（各一条 <p:bldP>、同 spid 不同 grpId），打开「动画窗格」检查分组构建是否被接受"
@@ -52,6 +55,10 @@ behavior_unverified_items:
     test: "用真实 PowerPoint 对同一形状施加退场与路径效果，导出其 <p:timing>，比对行为节点 <p:cTn> 上的 fill 属性取值；同时在动画窗格点击入场效果确认可播放"
     expected: "退场/路径行为节点的 fill 与 src/animations/engine.ts 的 FILL_BY_FAMILY（out/path ⇒ hold）一致；入场/强调动画可正常播放"
     why_human: "退场/路径在仓内没有真实样本可比，fill 的终态语义只能由真实播放器裁决；本机 COM 自动化不可用（CO_E_SERVER_EXEC_FAILURE 0x80080005）"
+  - truth: "整体可播放性：修完 fill 极性（04-10 / DBG 第 1 轮）与 <p:seq> 条件表（DBG-01）之后，生成的 .pptx 在真实 PowerPoint 里放映点击是否真的播放动画"
+    test: "在 PowerPoint 里打开 demos/node/PptxGenJS_Animation_Demo.pptx（388923 字节 / 121 页 / 117 个效果），放映并点击任意页的动画；同时打开真实对照组 demos/node/PptxGenJS_Demo_Node.pptx 确认其动画能播放（排除环境因素）"
+    expected: "两份文件表现一致：真实对照组能播放、生成版也能播放"
+    why_human: "播放是实时行为，本机 COM 自动化不可用（CO_E_SERVER_EXEC_FAILURE 0x80080005）；仓内只能断言 XML 文本与真实样本的差分"
 human_verification:
   - test: "把「同一形状 + 两个效果」的 .pptx 交给真实 PowerPoint（COM 自动化）打开，检查动画窗格里的分组构建是否被接受（同 spid 两条 <p:bldP>）"
     expected: "文件不提示修复；两个效果各自独立成组"
@@ -65,6 +72,9 @@ human_verification:
   - test: "打开真实 PowerPoint 里的 87 条派生动画模板，确认每条都能正常播放（03-VALIDATION.md:87-96 Manual-Only 第 4 行，TPL-06 面）"
     expected: "87 条模板全部可播放、无损坏提示"
     why_human: "模板播放表现需真实播放器逐条目视确认，仓内只有 XML 结构断言"
+  - test: "用 PowerPoint 打开新生成的 demos/node/PptxGenJS_Animation_Demo.pptx（388923 字节），放映 → 点击动画；并打开真实对照组 demos/node/PptxGenJS_Demo_Node.pptx 对比"
+    expected: "生成版与真实对照组的播放表现一致（均可播放）"
+    why_human: "「是否真的播放」只能由真实播放器裁决；第 1 轮 UAT 已反馈「还是不播放」，需要第 2 轮修复后的复验"
 ---
 
 # Phase 03: XML 生成（genXmlAnimation）验证报告
@@ -163,17 +173,25 @@ human_verification:
 | 04-9 | PRM-01 边界：`easing` 与 `params` 校验失败一律抛错，不静默忽略非法取值；但**未知的顶层 config 键**（`id`/`groupId`/`extensions`）**必须被容忍**，不抛错（D3-04 + `AnimationConfig` 索引签名） | ✓ VERIFIED | engine.ts:577-589（非法取值抛错）+ src/core-interfaces.ts:2162 `AnimationConfig` 的 `[key: string]: unknown` 索引签名；断言 tests/animation-engine.test.cjs:1322-1333（未知顶层键不抛错、不进 XML）、:1280-1305（非法 easing / params 抛错）；探针 probe3（`id`/`groupId`/`extensions` 不抛错且不进 XML） |
 | 04-10 | ASSUMPTION（已部分推翻并修正）：D3-13 原口径 `in`/`attention` ⇒ `remove` 与真实 PowerPoint 产物相反（样本 `动画示例.xml` 的 52/52 入场用 `fill="hold"`）——该部分已由调试会话 node-demo-animation-noop 纠正为四个家族统一 `hold`；剩余未实证项是退场/路径极性（真实样本无 exit/path 行为可比） | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 实现已改（engine.ts 的 FILL_BY_FAMILY 四家族统一 hold，:221），纠正依据：真实样本 52/52 入场 hold、模板×样本交叉制表 119/119 一致、注册表 117/117 defaultFill=hold、OOXML ST_TLTimeFillState 终态语义（hold=终态保留 / remove=终态丢弃，默认 hold）；回归测试 tests/animation-fill-polarity.test.cjs（30/30，修复前 RED 25/30）+ tests/animation-engine.test.cjs（247/247）+ npm test 8 文件全绿；退场/路径极性已登记为 Phase 5 COM 实测项（03-VALIDATION.md:87-96 Manual-Only 第 2 行 / 03-SECURITY.md），只有真实 PowerPoint 产物能裁决（见「Human Verification Required」第 4 项） |
 
-**Score:** 53/57 truths verified（4 条 present + wired、行为未验证；ROADMAP 5 条成功标准全部 ✓ VERIFIED）
+### Observable Truths — 调试补正（调试会话 node-demo-animation-noop，2 条）
+
+| # | Truth | Status | Evidence |
+| --- | ------- | ---------- | -------------- |
+| DBG-01 | mainSeq 的 `<p:seq>` 必须带 `<p:prevCondLst>` / `<p:nextCondLst>`（`evt="onPrev"` / `evt="onNext"` + `<p:sldTgt/>`）—— 这是「用户点击 → 推进到 mainSeq」的条件源；缺了它，点击组（`<p:cond delay="indefinite"/>`）永远等不到触发，表现同样是「动画窗格有条目、点击不播放」 | ✓ VERIFIED | src/animations/engine.ts 的 `TIMING_BODY_CLOSE` 按真实 PowerPoint 产物逐字节补齐两个条件表；新增 tests/animation-seq-conditions.test.cjs 13 条断言（`<p:seq>` 头尾与真实样本逐字节一致 / 全文各恰好 1 个 / 挂在 seq 上 / 顺序 prev→next / evt+tgtEl 正确 / 不在 `<p:stCondLst>` 内 / 骨架未变；回滚修复后 RED 6/13）；tests/animation-engine.test.cjs 的 D3-14 两条断言改用 `stCondDelays()` 只统计 `<p:stCondLst>` 内的 cond；npm test 9 文件全绿；生成示例的 `<p:seq>` 头尾与真实样本逐字节一致 |
+| DBG-02 | 整体可播放性：修完 fill 极性与 `<p:seq>` 条件表之后，生成的 .pptx 在真实 PowerPoint 里放映点击是否真的播放动画 | ⚠️ PRESENT_BEHAVIOR_UNVERIFIED | 第 1 轮（只修 fill）的人工 UAT 明确反馈「还是不播放」—— 证明 fill 不是唯一阻断因子，也证明「结构差分归零 + 全量回归绿」≠「可播放」；第 2 轮（补 `<p:seq>` 条件表）后的播放表现待真机复验（见「Human Verification Required」第 5 项） |
+
+**Score:** 53/57 PLAN  truths verified（4 条 present + wired、行为未验证）+ 调试补正 2 条（DBG-01 ✓ / DBG-02 ⚠️）→ 合计 54/59 verified、5 条行为未验证；ROADMAP 5 条成功标准全部 ✓ VERIFIED
 
 ### Deferred Items
 
-以下 3 组行为未验证项已明确落在 Phase 5 的 COM 实测范围内，按 Step 9b 记为 `deferred`（**不影响 status 判定**）：
+以下 4 组行为未验证项已明确落在 Phase 5 的 COM 实测范围内，按 Step 9b 记为 `deferred`（**不影响 status 判定**）：
 
 | Deferred truth | Addressed in | Evidence |
 | --- | --- | --- |
 | 同 spid 多条 `<p:bldP>` 的播放器接受性（03-01 / 03-02 的 D3-07 ASSUMPTION） | Phase 5 | ROADMAP.md:110「每一条动画产物在交付前都被自动检查过，并且被真实 PowerPoint 打开验证过」；ROADMAP.md:115 SC2「生成的 .pptx 能被真实 PowerPoint（COM 自动化）打开…」 |
 | 嵌套效果（meantime/auto）在 click 组中层 par 的播放语义（03-03 的 TRG-02 ASSUMPTION） | Phase 5 | ROADMAP.md:110 + :115 SC2 |
 | `fill` 极性（03-04 的 D3-13 ASSUMPTION）：入场/强调已由代码纠正并与真实样本一致，剩余为退场/路径极性 | Phase 5 | ROADMAP.md:110 + :115 SC2；03-VALIDATION.md:87-96 Manual-Only 第 2 行；调试会话 node-demo-animation-noop（.planning/debug/resolved/node-demo-animation-noop.md） |
+| `mainSeq` 的 `<p:seq>` 条件表（调试会话 node-demo-animation-noop 第 2 轮）：结构已按真实 PowerPoint 产物逐字节补齐，待真机确认播放 | Phase 5 | 真实对照组 demos/node/PptxGenJS_Demo_Node.pptx（PowerPoint 15.0 导出，82 个效果）；调试会话 node-demo-animation-noop（.planning/debug/node-demo-animation-noop.md） |
 
 ### Advisory（承接 03-REVIEW.md 的 14 条既有结论，本次未新增）
 
@@ -186,6 +204,7 @@ human_verification:
 - WR-05（duration/delay 接受字符串形式的数字）：非本阶段锁定决策范围（SC 未约束类型），不影响判定。
 - WR-06（engine.ts:937 注释与实现的不变式表述不符）：注释问题，非实现缺陷。
 - WR-07（spid 按调用时索引解析、而 gen-xml 在生成时编号）：与 01-7 的 D3-24 口径一致（同一个 `_slideObjects` 顺序 + 2），仅提示两处编号必须同源。
+- WR-08（调试补正，第 1 轮修复后人工 UAT 反馈「还是不播放」）：说明「结构差分归零 + 全量回归绿」不足以证明可播放 —— 必须**逐层**比对真实 PowerPoint 产物（本次据此发现 `<p:seq>` 缺 `<p:prevCondLst>`/`<p:nextCondLst>`，而当时的差分只覆盖了「带 presetID 的行为节点」这一层）。
 - IN-01（公开方法未声明在任一类型面）：已由提交 `570573c7` 修复（types/index.d.ts:2849 / :2856），03-REVIEW-DISPOSITION.md 仍记为 open 属文档滞后。
 
 ## Required Artifacts
@@ -288,7 +307,7 @@ human_verification:
 
 ## Human Verification Required
 
-以下 4 项必须由人在真实 PowerPoint（COM 自动化）上确认；程序只能断言 XML 文本形状，判不出播放器的接受性与实时行为（Step 9 规则 2 → `status: human_needed`）。
+以下 5 项必须由人在真实 PowerPoint（COM 自动化）上确认；程序只能断言 XML 文本形状，判不出播放器的接受性与实时行为（Step 9 规则 2 → `status: human_needed`）。
 
 ### 1. 同 spid 多条 `<p:bldP>` 的播放器接受性（03-01 / 03-02 的 D3-07 ASSUMPTION）
 
@@ -314,7 +333,13 @@ human_verification:
 **Expected:** 入场/强调可播放且行为节点 `fill="hold"`（与真实样本 `动画示例.xml` 的 52/52 入场一致，已由代码固定）；退场/路径的 fill 取值与 `FILL_BY_FAMILY`（out/path ⇒ hold）一致。
 **Why human:** 「是否真的播放」与退场/路径的终态语义只能由真实播放器裁决；本机 COM 自动化不可用（CO_E_SERVER_EXEC_FAILURE 0x80080005），仓内只有 XML 结构断言与同真实样本的差分。
 
-### 5.（承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行）87 条派生模板的播放表现（TPL-06 面）
+### 5. 整体可播放性（调试会话 node-demo-animation-noop 的结账项）
+
+**Test:** 用 PowerPoint 打开新生成的 `demos/node/PptxGenJS_Animation_Demo.pptx`（388923 字节，121 页，117 个效果），放映 → 点击任意页的动画；同时打开真实对照组 `demos/node/PptxGenJS_Demo_Node.pptx`（PowerPoint 15.0 导出）确认其动画能播放。
+**Expected:** 生成版与真实对照组的播放表现一致（均可播放）。
+**Why human:** 播放是实时行为；第 1 轮（只修 `fill`）的人工 UAT 明确反馈「还是不播放」，必须由真机复验第 2 轮（补 `<p:seq>` 条件表）后的产物。
+
+### 6.（承接 03-VALIDATION.md:87-96 Manual-Only 第 4 行）87 条派生模板的播放表现（TPL-06 面）
 
 **Test:** 在真实 PowerPoint 中逐条播放 87 条派生动画模板。
 **Expected:** 全部可正常播放，无损坏提示。
@@ -322,9 +347,9 @@ human_verification:
 
 ## Gaps Summary
 
-**无 gaps。** 57 条 PLAN 真相中 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED（均为「真实 PowerPoint 才能裁决」的行为项，已全部进入 `behavior_unverified_items` / `human_verification`，并在 Phase 5 的 COM 实测范围内记为 `deferred`）；ROADMAP 5 条成功标准全部 ✓ VERIFIED；9 条需求 ID 全部有据可查、无 orphan；10 个实现 artifact 三级检查全部通过；12/14 条 key link 由工具判定为 WIRED（余 2 条为 PLAN 内 pattern 的 RE2 转义书写瑕疵，人工复核成立）；无阻塞级反模式。
+**无 gaps。** 57 条 PLAN 真相中 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED，另加调试补正 2 条（DBG-01 ✓ VERIFIED / DBG-02 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED）→ 合计 54/59 ✓、5 条 ⚠️（均为「真实 PowerPoint 才能裁决」的行为项，已全部进入 `behavior_unverified_items` / `human_verification`，并在 Phase 5 的 COM 实测范围内记为 `deferred`）；ROADMAP 5 条成功标准全部 ✓ VERIFIED；9 条需求 ID 全部有据可查、无 orphan；10 个实现 artifact 三级检查全部通过；12/14 条 key link 由工具判定为 WIRED（余 2 条为 PLAN 内 pattern 的 RE2 转义书写瑕疵，人工复核成立）；无阻塞级反模式。
 
-按 Step 9 决策树：规则 1 不触发（无 FAILED / MISSING / STUB / NOT_WIRED / blocker）→ 规则 2 触发（存在 4 条行为未验证真相与相应人工验证项）→ **`status: human_needed`**。
+按 Step 9 决策树：规则 1 不触发（无 FAILED / MISSING / STUB / NOT_WIRED / blocker）→ 规则 2 触发（存在 5 条行为未验证真相与相应人工验证项）→ **`status: human_needed`**。
 
 ---
 
