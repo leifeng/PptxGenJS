@@ -249,8 +249,9 @@ PLAN frontmatter 的 `requirements` 与 `.planning/REQUIREMENTS.md` **逐个对�
 
 ### 实测基线
 
-- 完整 demo：**122 页 / 134 个行为节点**（= COM `Slide.TimeLine.MainSequence` 效果条数）、triggerType **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
-- 真实语料（05-03 入库的 42 页）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目**；旧「82 行为 / 80 条 bldP」作废。
+- 完整 demo：**122 页 / 134 效果**（= 134 个行为节点 = COM `Slide.TimeLine.MainSequence` 效果条数）、triggerType **1:123、2:11、3:0**（1:click=123、2:with=11、3:after=0）。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03 入库的 42 页）：**42 页 / 42 行为节点 / 0 条 bldP**（没有 `<p:bldLst>`，即 0 条 bldLst 元素）；旧「82 行为 / 80 条 bldP」作废。
+- **已由 Phase 5 COM 实测修订：新口径是** —— 阶段基线 **122 页 / 134 效果 / triggerType 1:123、2:11、3:0**，真实语料 **42 页 / 42 行为节点 / 0 条 bldP**；旧 121/132 与「82 行为 / 80 条 bldP」作废。
 
 ### §12 六项逐项处置
 

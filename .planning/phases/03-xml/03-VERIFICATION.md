@@ -430,8 +430,9 @@ human_verification:
 
 ### 实测基线
 
-- 完整 demo：**122 页 / 134 个行为节点**（= COM `Slide.TimeLine.MainSequence` 效果条数，D-26 同口径）、triggerType **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
-- 真实语料（05-03）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目**；旧「82 行为 / 80 条 bldP」作废。
+- 完整 demo：**122 页 / 134 效果**（= 134 个行为节点 = COM `Slide.TimeLine.MainSequence` 效果条数，D-26 同口径）、triggerType **1:123、2:11、3:0**（1:click=123、2:with=11、3:after=0）。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03）：**42 页 / 42 行为节点 / 0 条 bldP**（没有 `<p:bldLst>`，即 0 条 bldLst 元素）；旧「82 行为 / 80 条 bldP」作废。
+- **已由 Phase 5 COM 实测修订：新口径是** —— 阶段基线为 **122 页 / 134 效果 / triggerType 1:123、2:11、3:0**，真实语料为 **42 页 / 42 行为节点 / 0 条 bldP**；旧 121/132 与「82 行为 / 80 条 bldP」一律作废。
 - COM 侧打开生成 deck：**harness errors = []**，输出里**没有 `file-rewritten`**（PowerPoint 未改写被测文件）；运行结束后**无残留 POWERPNT.EXE**、临时目录已删除。
 
 ### 原 deferred 行为项的实测结论

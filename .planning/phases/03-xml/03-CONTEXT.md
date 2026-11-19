@@ -163,8 +163,8 @@ Phase 3 交付「把动画配置拼成合法 `<p:timing>` 的引擎」：
 
 ### 实测基线（2026-11-19，PowerPoint 15.0 COM）
 
-- 完整 demo（`demos/node/demo_animation.js` 产物）：**122 页 / 134 个行为节点**（与 COM `Slide.TimeLine.MainSequence` 的效果条数同口径，D-26）、triggerType 分布 **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
-- 真实语料（05-03 入库的 42 页）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目** —— 真实 PowerPoint 导出的形状级动画**不带** `<p:bldLst>`。旧口径「82 行为 / 80 条 bldP」**作废**。
+- 完整 demo（`demos/node/demo_animation.js` 产物）：**122 页 / 134 效果**（即 134 个行为节点，与 COM `Slide.TimeLine.MainSequence` 的效果条数同口径，D-26）、triggerType 分布 **1:123、2:11、3:0**（1:click=123、2:with=11、3:after=0）。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03 入库的 42 页）：**42 页 / 42 行为节点 / 0 条 bldP**（页面没有 `<p:bldLst>`，即 0 条 bldLst 元素）—— 真实 PowerPoint 导出的形状级动画**不带** `<p:bldLst>`。旧口径「82 行为 / 80 条 bldP」**作废**。
 
 ### 规则修订：`grpId` ↔ `bldLst`
 
