@@ -424,6 +424,50 @@ human_verification:
 **Expected:** 全部可正常播放，无损坏提示。
 **Why human:** 模板播放表现需真实播放器逐条目视确认；仓内只有 XML 结构断言。
 
+## Phase 5 实测修订（2026-11-19）
+
+> Phase 5 用真实 PowerPoint（COM 自动化）复测后回写本节：上一节 Human Verification Required 的 10 项逐项给出处置（**机器化通过** / **留 UAT** + 原因），原先 deferred 的行为未验证项给出实测结论。历史记录保留不改写。
+
+### 实测基线
+
+- 完整 demo：**122 页 / 134 个行为节点**（= COM `Slide.TimeLine.MainSequence` 效果条数，D-26 同口径）、triggerType **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目**；旧「82 行为 / 80 条 bldP」作废。
+- COM 侧打开生成 deck：**harness errors = []**，输出里**没有 `file-rewritten`**（PowerPoint 未改写被测文件）；运行结束后**无残留 POWERPNT.EXE**、临时目录已删除。
+
+### 原 deferred 行为项的实测结论
+
+| 原未验证项 | 结论 | 证据 |
+| --- | --- | --- |
+| 04-10 `fill` 极性（退场 / 路径剩余部分） | ✓ 机器化通过 | 退场族 `fill` 极性已回正（四家族统一 `hold`）；`tests/animation-fill-polarity.test.cjs` 30/30 + COM 全量复测 exit 0 |
+| DBG-02 整体可播放性 | ✓ 机器化通过（结构 / 播放器解析） | COM 打开 deck 无报错、解析出 134 条效果、triggerType 分布 1:123 / 2:11 / 3:0；**放映级观感留 UAT** |
+| DBG-03 退场可见性时序 | ✓ 机器化通过（结构） | `tests/animation-exit-visibility.test.cjs`（隐藏时刻 == 行为链终点-1）+ COM 无报错；**肉眼「播完才消失」留 UAT** |
+| DBG-04 组合体同组同时播放 | ✓ 机器化通过 | `tests/animation-combo-group.test.cjs` 101 条 + COM 报 11 条 `withEffect`；**同屏同时的画面观感归入第 5 项一并留 UAT** |
+| DBG-05 多段递进退场的隐藏时刻 | ✓ 机器化通过 | `tests/animation-exit-visibility.test.cjs` 不变式（延时 == 链终点-1）+ COM 无报错；**观感留 UAT** |
+| DBG-06 组合体两段独立 build group | ✓ 机器化通过 | COM 组合体页解析出 2 条效果（trigger 1 + trigger 2）；旧读数 132 作废、新基线 134 |
+| 同 spid 多条 `<p:bldP>` 的播放器接受性 | ✓ 机器化通过 | COM harness errors = []、无 `file-rewritten`；负向用例（坏 deck 被 PowerPoint 拒绝 / 修复）仍为 exit=1（D-66） |
+| 嵌套效果（meantime / auto）的播放语义 | ✓ 机器化通过 | triggerType 分布 **2:with=11、3:after=0** —— 播放器按 `withEffect` / `afterEffect` 解析 |
+| `mainSeq` 的 `<p:seq>` 条件表 | ✓ 机器化通过 | `tests/animation-seq-conditions.test.cjs` 13 条 + COM 打开无修复提示 |
+
+### Human Verification Required 逐项处置
+
+| # | 事项 | 处置 | 依据 / 留 UAT 的原因 |
+| --- | --- | --- | --- |
+| 1 | 同 spid 多条 `<p:bldP>` 的播放器接受性 | 机器化通过 | COM 打开 deck errors=[]、无 file-rewritten；结构由 03-02 断言钉死 |
+| 2 | 链式嵌套成员的分组编号与构建 | 机器化通过 | COM 把两段解析为 2 条效果（trigger 1 + 2），未折叠成 1 条 |
+| 3 | `click + meantime` 播放时序 | 机器化通过 | triggerType 分布 1:123 / 2:11 / 3:0 —— 播放器按 click → withEffect 解析 |
+| 4 | `fill` 极性的剩余部分 | 机器化通过 | 退场 / 路径极性已按 `FILL_BY_FAMILY` 统一 `hold` 并经 COM 复测 |
+| 5 | 整体可播放性 | 留 UAT | 机器只能判「能打开 + 解析出 134 条效果」；放映时是否真的动起来是实时行为，须人工在 PowerPoint 里放映确认 |
+| 6 | 退场动画的可见性时序 | 机器化通过 | 隐藏时刻结构已机器验证（`tests/animation-exit-visibility.test.cjs`）；肉眼「动完才消失」仍需放映确认（观感归第 5 项） |
+| 7 | 组合体效果的同组同时播放 | 机器化通过 | 结构 + 播放器解析均已验证；「同时」的画面观感归入第 5 项一并留 UAT |
+| 8 | 多段递进退场的隐藏时刻 | 机器化通过 | 隐藏时刻 == 链终点-1 已被用例钉死（观感归第 5 项） |
+| 9 | 组合体两段的独立成组 | 机器化通过 | COM 组合体页 2 条效果（DBG-06 已修，旧 132 作废、新 134） |
+| 10 | 87 条派生模板的播放表现 | 留 UAT | 机器侧覆盖 = 117 个效果全量页（122 页）打开无报错 + 静态校验 7 规则全 pass（pass=122 / fail=0 / na=0）；逐条目的视播放须人工 UAT |
+
+### 状态刷新
+
+- 9 条「行为未验证」真相全部获得实测或机器化证据 ⇒ 原 `status: human_needed` 中「行为未验证」这一触发原因**已解除**；剩余的只有观感类与第三方播放器兼容性，**留 UAT**（故本文档状态仍为 `human_needed`，但遗留面只剩放映观感）。
+- **观感类**（加减速节奏、放映级观感）、**第三方播放器**（WPS / Impress）与 **COM 读不到的行为级 `autoRev`** 一律留 UAT；其余以 Phase 5 的实测证据为准。
+
 ## Gaps Summary
 
 **无 gaps。** 57 条 PLAN 真相中 53 条 ✓ VERIFIED、4 条 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED，另加调试补正 6 条（DBG-01 ✓ VERIFIED / DBG-02 ⚠️ / DBG-03 ⚠️ / DBG-04 ⚠️ / DBG-05 ⚠️ PRESENT_BEHAVIOR_UNVERIFIED）→ 合计 54/63 ✓、9 条 ⚠️（均为「真实 PowerPoint 才能裁决」的行为项，已全部进入 `behavior_unverified_items` / `human_verification`，并在 Phase 5 的 COM 实测范围内记为 `deferred`）；ROADMAP 5 条成功标准全部 ✓ VERIFIED；9 条需求 ID 全部有据可查、无 orphan；10 个实现 artifact 三级检查全部通过；12/14 条 key link 由工具判定为 WIRED（余 2 条为 PLAN 内 pattern 的 RE2 转义书写瑕疵，人工复核成立）；无阻塞级反模式。

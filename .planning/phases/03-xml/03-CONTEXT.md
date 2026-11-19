@@ -56,6 +56,14 @@ Phase 3 交付「把动画配置拼成合法 `<p:timing>` 的引擎」：
 - **D3-20:** 效果名与 presetKey **双入口**（SC1）：效果名走 `resolveEffect`，presetKey 走 `getTemplateByPresetKey`（D-15）。
 - **D3-21:** 降级信息（`degraded` / `warnings`，D-11）**不得静默丢弃**；但 D3-05 定的是「返回 XML 字符串」，两者需要一条通道 —— 通道形态留给规划阶段定（见「Specific Ideas」的开放点）。
 
+### 规划阶段补充决策（`/gsd-plan-phase 3` 交互确认，2026-11-17）
+
+> 这三条是 CONTEXT 原文标注「开放点（规划阶段定）」的收口结论，规划与实现阶段按此执行，不再重新讨论。
+
+- **D3-22（警告通道 —— 收口 D3-21 的开放点）:** `slide.genXmlAnimation()` **仍返回 XML 字符串**（ROADMAP SC1 口径不变，不改成对象返回）；降级与警告信息**写入 slide 实例**，并由 slide 上的显式读取口（如 `slide.getAnimationWarnings()`）取出。理由：既满足「返回字符串」，又满足 D3-21「不得静默丢弃」；警告不藏在闭包里、调用方能主动读。— **Reversibility:** costly ——
+- **D3-23（combo 效果的 grpId 归属 —— 收口开放点）:** combo 效果（`backIn*` / `backOut*`，D-13 / D3-19）展开成两段 par 时**共用同一个 grpId + 一条 `<p:bldP>`**。理由：符合 D3-07「每效果一条 bldP」与 GEN-05「grpId 页内唯一且与 bldP 一一对应」；整个 combo 作为一次构建步骤。— **Reversibility:** reversible ——
+- **D3-24（自定义 ID 的取值与解析规则 —— 收口开放点）:** 解析**直接读 `slide._slideObjects[i].options.id`**（与写盘同源，写盘时该值落到 `<p:cNvPr @title>`），**精确匹配、大小写敏感**；spid = 该对象在 `slide._slideObjects` 中的**全局 idx + 2**（与 `src/gen-xml.ts:488` / `:677` / `:837` 的 `String(idx + 2)` 同源）。明确区分「**未设置自定义 ID**」（`options.id` 未设置 / `undefined`）与「**自定义 ID 为空字符串**」（`options.id === ''`）—— 后者视为无效 ID，报错而不是解析成命中。不解析 slide XML、不回退到 `objectName`。— **Reversibility:** reversible ——
+
 ### Claude's Discretion
 
 本次讨论没有留给 Claude 的自由裁量项；D3-17 ~ D3-21 是按 Phase 2 已锁决策与权威文档推导出的继承项，规划阶段可复核。
@@ -148,6 +156,34 @@ Phase 3 交付「把动画配置拼成合法 `<p:timing>` 的引擎」：
 - Phase 2 遗留 review 项：`src/core-enums.ts` 被整文件改写行尾（WR-01；仓内 EOL 混用且无 `.gitattributes`）—— 属里程碑级 EOL 决策，不由本阶段处理
 - 模板本体 fill 与 §2.6 推导不一致 —— Phase 2 的 42 条 exit 模板是 `fill="remove"`，与 D3-13 的推导（out ⇒ hold）相反；本阶段渲染时覆写、不改模板，模板本体是否统一留给 Phase 5 COM 校验时定夺
 - 方向语义两套并存（写法 A 有独立方向 key / 写法 B 写进 `params`）—— D-10 已定，本阶段不改
+
+## Phase 5 实测修订
+
+> 本节由 Phase 5（05-06）回写：Phase 5 用真实 PowerPoint（COM 自动化）实测后，这里记录**被实测推翻的旧口径**与新口径。历史决策（D3-xx）原文保留不改写，被推翻处以「已由 Phase 5 COM 实测修订：新口径是……」标注。
+
+### 实测基线（2026-11-19，PowerPoint 15.0 COM）
+
+- 完整 demo（`demos/node/demo_animation.js` 产物）：**122 页 / 134 个行为节点**（与 COM `Slide.TimeLine.MainSequence` 的效果条数同口径，D-26）、triggerType 分布 **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03 入库的 42 页）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目** —— 真实 PowerPoint 导出的形状级动画**不带** `<p:bldLst>`。旧口径「82 行为 / 80 条 bldP」**作废**。
+
+### 规则修订：`grpId` ↔ `bldLst`
+
+- 旧口径（D3-07 / GEN-05）：「`<p:bldLst>` 每效果一条 `<p:bldP>`，`grpId` 页内唯一且与 `bldP` 一一对应」。
+- **已由 Phase 5 COM 实测修订：新口径是** —— `grpId` 在页内唯一；**`<p:bldLst>` 可缺省**（形状级动画无 `<p:bldLst>` 时不校验一一对应），有 `<p:bldLst>` 时与 `<p:bldP>` **双向覆盖**（每个 `grpId` 有对应 `bldP`、每条 `bldP` 有对应 `grpId`）。
+- 依据：真实语料 42 页里 0 条 `<p:bldP>`，说明「一一对应」不是 PowerPoint 的硬性要求；COM 实测打开生成的 deck 无修复提示、无 `file-rewritten`（`tests/com-animation.test.cjs` 的 full 用例）。
+
+### 时长与属性口径
+
+- 时长：XML 写毫秒，COM 读回为**秒**（÷1000），比对容差 **±0.05 s**（`tests/com-animation.test.cjs` 的 `nearMs`）。
+- `TriggerDelayTime`：COM 侧读回**恒为 0**，不参与差异判定。
+- `RepeatCount`：XML 写 `N*1000`（千分之一编码），COM 读回为 **N**。
+- `Accelerate` / `Decelerate`：XML 为千分比，COM 读回为 0–1 浮点（XML ÷ 100000）。
+- `AutoReverse`：COM 读不到行为级 `autoRev`（属性写在 `<p:cBhvr>` 层 cTn），观感留人工 UAT。
+
+### 仍留 UAT / 已知缺陷
+
+- 「`duration` 不缩放整条链」是**已知缺陷**，Phase 5 未修复（D-90），不得宣称已修。
+- 加减速节奏、放映级观感、WPS / Impress 兼容性、行为级 `autoRev` 观感：**留 UAT**（机器判别不了，逐项处置见 `05-VERIFICATION.md`）。
 
 ---
 

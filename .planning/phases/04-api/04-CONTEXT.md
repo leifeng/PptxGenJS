@@ -144,6 +144,32 @@
 
 </deferred>
 
+## Phase 5 实测修订
+
+> 本节由 Phase 5（05-06）回写：Phase 5 用真实 PowerPoint（COM 自动化）实测后，这里记录扩展参数在**播放器侧**的实测口径与新基线。历史决策（D-xx）原文保留不改写。
+
+### 实测基线（2026-11-19，PowerPoint 15.0 COM）
+
+- 完整 demo：**122 页 / 134 个行为节点**（= COM `Slide.TimeLine.MainSequence` 效果条数）、triggerType **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03 入库的 42 页）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目**；旧「82 行为 / 80 条 bldP」作废。
+- COM 打开生成 deck：harness errors = []、无 `file-rewritten`、运行后无残留 POWERPNT.EXE、临时目录已删除。
+
+### 扩展参数的 COM 侧口径
+
+| 参数 | XML 写法 | COM 读回 | 实测结论 |
+| --- | --- | --- | --- |
+| `repeatCount` | `repeatCount="N*1000"`（千分之一编码） | **N** | 机器化通过：`RepeatCount ∈ [1,1000]`，配置 N=1 时读回 1 |
+| `autoReverse` | `autoRev="1"`（行为级 `<p:cBhvr>` 层 cTn） | 读不到 | COM 读不到行为级 `autoRev` ⇒ 机器不可验证，**留 UAT** |
+| `accelerate` / `decelerate` | `accel` / `decel` 千分比 | **0–1 浮点**（XML ÷ 100000） | `zoomIn` / `backInDown` / `backOutUp` 等模板带 PowerPoint 原生曲线（实测 accel = 1 / 0.5）⇒ 这类页 `accelerateMachineVerifiable=false`，跳过机器比对；**加减速观感留 UAT** |
+| `duration` | 毫秒 | 秒（÷1000） | 比对容差 ±0.05 s；「`duration` 不缩放整条链」是**已知缺陷**，Phase 5 未修复（D-90） |
+| `delay` | 毫秒 | `TriggerDelayTime` 读回**恒为 0** | 不参与差异判定 |
+| `direction`（写法 A / B） | 换效果名 / 换 presetKey | — | 落点由静态断言核对；**方向视觉一致性留 UAT** |
+
+### 结论
+
+- 扩展参数中**机器可判定**的部分（`repeatCount` 的 N 口径、时长换算与容差、`delay` 的 COM 侧恒 0）已在 `tests/com-animation.test.cjs` 的 full 用例中钉死。
+- **观感类**（加减速节奏、方向视觉一致性、`autoRev` 倒放）与**第三方播放器**（WPS / Impress）机器判别不了，**留 UAT**。
+
 ---
 
 *Phase: 4-幻灯片动画 API、写盘注入与扩展参数*

@@ -242,3 +242,28 @@ PLAN frontmatter 的 `requirements` 与 `.planning/REQUIREMENTS.md` **逐个对�
 - **代码缺口**：无。
 - **待人工验证**：6 项播放观感类（§12），属 Phase 5 范围。
 - **最终判定**：`passed`。
+
+## 15. Phase 5 实测修订（2026-11-19）
+
+> Phase 5 用真实 PowerPoint（COM 自动化）复测后回写本节：§12 的 6 项人工验证项逐项给出处置（**机器化通过** / **留 UAT** + 原因）。
+
+### 实测基线
+
+- 完整 demo：**122 页 / 134 个行为节点**（= COM `Slide.TimeLine.MainSequence` 效果条数）、triggerType **1:click=123、2:with=11、3:after=0**。旧读数 **121 页 / 132 效果作废**（D-83）。
+- 真实语料（05-03 入库的 42 页）：**42 页 / 42 个行为节点 / 0 条 `<p:bldLst>` 条目**；旧「82 行为 / 80 条 bldP」作废。
+
+### §12 六项逐项处置
+
+| # | 事项 | 处置 | 依据 / 留 UAT 的原因 |
+| --- | --- | --- | --- |
+| 1 | `repeatCount="N*1000"` 是否真的播 N 次 | 机器化通过 | XML 千分之一编码、COM 读回为 **N**（配置 N=1 读回 1）；`tests/com-animation.test.cjs` 的 `RepeatCount ∈ [1,1000]` 断言全量复测通过（exit 0） |
+| 2 | `autoRev="1"` 是否真的正放后倒放 | 留 UAT | COM 的 `AutoReverse` **读不到行为级 `autoRev`**（属性落在 `<p:cBhvr>` 层 cTn）⇒ 机器不可验证，正放后倒放的观感须人工放映确认 |
+| 3 | `accel` / `decel` 加减速观感 | 留 UAT | 数值口径已测清（XML 千分比 ⇒ COM 0–1 浮点，÷100000）；但 `zoomIn` / `backInDown` / `backOutUp` 等模板带 PowerPoint 原生曲线（实测 accel = 1 / 0.5）⇒ 这类页跳过机器比对，节奏是否等同 CSS ease-in/ease-out 只能目视 |
+| 4 | 方向变体视觉一致性（写法 A vs 写法 B） | 留 UAT | 模板落点与换模板映射已由静态断言核对（写法 A = 换效果名、写法 B = 换 presetKey）；**画面方向**须人工放映确认 |
+| 5 | 旧 `genXmlAnimation` 演示（`demos/node/demo.js` 一族）真机仍能播放 | 留 UAT | 该演示族当前不含动画配置（`demos/node/demo.js` 无 `addAnimation` 调用）⇒ 无可比对的效果条目；真机播放表现仍建议人工确认 |
+| 6 | WPS / Impress 的兼容性 | 留 UAT | 本机只有 PowerPoint（COM）一个播放器，WPS / Impress 无自动化接口 ⇒ 机器不可验证 |
+
+### 结论
+
+- §12 的 6 项中，**1 项机器化通过**（`repeatCount` 的 N 口径）、**5 项留 UAT**（观感类与第三方播放器）。
+- Phase 4 的能力判定（`status: passed`、32/32 must-haves）不受影响：这些项从一开始就不计为本阶段缺口。

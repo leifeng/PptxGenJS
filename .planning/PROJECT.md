@@ -149,7 +149,7 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 |------|------|
 | 拼接入口 | `slide.genXmlAnimation(elId, config｜config[])` → 整棵 `<p:timing>` 字符串；引擎只有「一次收全部」一个入口，不导出 append 构建器 |
 | 触发树 | `planTriggerTree` 把 `click` / `meantime` / `auto` 规划成「组拥有者 + 嵌套子效果」；`meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par，嵌进触发源中层 par 的 `<p:childTnLst>` |
-| 编号 | `<p:cTn @id>` 由单个计数器分配（页内唯一）；`<p:grpId>` 与 `<p:bldP>` 一一对应；`<p:spid>` = 对象下标 + 2 |
+| 编号 | `<p:cTn @id>` 由单个计数器分配（页内唯一）；`<p:grpId>` 页内唯一，`<p:bldLst>` 可缺省（形状级动画无 `<p:bldLst>` 时不校验一一对应），有 `<p:bldLst>` 时与 `<p:bldP>` 双向覆盖；`<p:spid>` = 对象下标 + 2 |
 | 参数面 | `duration` 必填（报错带该模板默认时长）/ `delay` / `type` 与家族一致 / `easing` 校验 / `params` 白名单 / `fill` 定点覆写 |
 | 阶段验证 | 53/57 must-haves verified；9 项须由真实 PowerPoint 确认（本机 COM 自动化不可用）⇒ 状态 `human_needed`，defer 到 Phase 5 |
 
@@ -187,7 +187,7 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 - 媒体对象的 `<p:cNvPr id>` 必须等于预览图的 `rId`，不可改动
 - 保持向后兼容：未使用自定义 ID 的 deck 生成的 XML 必须与改动前逐字节一致
 - **`<p:cTn @id>` 在同一 `<p:timing>` 内全局唯一** —— 必须由统一计数器分配，不能各效果独立从 1 开始
-- **`<p:grpId>` 在同一幻灯片内唯一，且与 `<p:bldLst>` 的 `<p:bldP>` 一一对应**
+- **`<p:grpId>` 在同一幻灯片内唯一；`<p:bldLst>` 可缺省（形状级动画无 `<p:bldLst>` 时不校验一一对应），有 `<p:bldLst>` 时与 `<p:bldP>` 双向覆盖**
 - **`<p:spTgt @spid>` 必须匹配真实存在的 `<p:cNvPr id>`**
 - **`withEffect` / `afterEffect` 不是顶层 `<p:par>`**，而是嵌进上一个效果的中层 `childTnLst` —— 结构与 `clickEffect` 不同
 - 公式引用必须带 `#` 前缀（`#ppt_x`），否则不是合法 OOXML
