@@ -229,6 +229,27 @@ effects.forEach((effect, index) => {
 await pptx.writeFile({ fileName: OUT_FILE });
 
 // ---------------------------------------------------------------------------
+// Phase 5 / VLD-01：生成之后自动跑一次整篇静态校验（基线 122 页 / 134 效果）
+// ---------------------------------------------------------------------------
+
+// 整篇静态校验：与写盘闸门走同一套规则、同一份渲染结果（口径一致，D-15）。
+// 只跑一次 —— 报告里的效果清单与逐规则状态都从这一份结果出。
+const validation = pptx.validateAnimations();
+
+/** 整篇的效果总数：每个带 presetID 的行为节点算一个效果。 */
+const effectTotal = validation.pages.reduce((sum, entry) => sum + entry.report.effects.length, 0);
+
+/** 逐规则的 pass / fail / na 计数（整篇口径）。 */
+const ruleStats = new Map();
+for (const entry of validation.pages) {
+	for (const rule of entry.report.rules) {
+		const stat = ruleStats.get(rule.rule) || { rule: rule.rule, title: rule.title, pass: 0, fail: 0, na: 0 };
+		stat[rule.status] += 1;
+		ruleStats.set(rule.rule, stat);
+	}
+}
+
+// ---------------------------------------------------------------------------
 // 自检：写出来的 slideN.xml 是不是合法、spid 是否指向真实存在的形状
 // ---------------------------------------------------------------------------
 
@@ -358,4 +379,37 @@ if (verifyProblems.length > 0) {
 
 const outBytes = fs.statSync(OUT_FILE).size;
 console.log(`\n输出：${OUT_FILE}（${outBytes} 字节，共 ${pptx.slides.length} 页，${animatedPages.size} 页带动画）`);
-console.log(`用 PowerPoint 打开后按 F5 逐页播放；控制台上的 bldP / nodeType / fill 可与 slideN.xml 对照。\n`);
+console.log(`用 PowerPoint 打开后按 F5 逐页播放；控制台上的 bldP / nodeType / fill 可与 slideN.xml 对照。`);
+
+// --- 静态校验报告（Phase 5 / VLD-01） ----------------------------------------
+console.log(`\n--- 动画静态校验（pptx.validateAnimations()，Phase 5 / VLD-01）---`);
+console.log(`页数：${validation.pages.length}（基线 122）`);
+console.log(
+	`失败规则数：${validation.failedRules.length}` +
+		(validation.failedRules.length > 0 ? `（${validation.failedRules.join(', ')}）` : '')
+);
+console.log(`效果总数：${effectTotal}（基线 134）`);
+console.log(`结论：${validation.ok ? '全部规则通过' : '存在未通过的规则'} —— ${validation.summary}`);
+console.log('逐规则状态（pass / fail / na，按页统计）：');
+for (const stat of [...ruleStats.values()].sort((a, b) => a.rule.localeCompare(b.rule))) {
+	console.log(`  ${stat.rule}  ${stat.title}  pass=${stat.pass} fail=${stat.fail} na=${stat.na}`);
+}
+
+// --- 基线断言：模板改动之后页数 / 效果数不得漂移（D-36 / D-83） --------------
+const baselineProblems = [];
+const pageCountOk = validation.pages.length === 122;
+const effectCountOk = effectTotal === 134;
+if (!pageCountOk) {
+	baselineProblems.push(`页数 ${validation.pages.length} ≠ 基线 122`);
+}
+if (!effectCountOk) {
+	baselineProblems.push(`效果总数 ${effectTotal} ≠ 基线 134`);
+}
+if (!validation.ok) {
+	baselineProblems.push(`静态校验未通过（失败规则：${validation.failedRules.join(', ') || '未知'}）`);
+}
+if (baselineProblems.length > 0) {
+	console.error(`\nDEMO-BASELINE-FAIL  ${baselineProblems.join('；')}`);
+	process.exit(1);
+}
+console.log(`基线校验通过：${validation.pages.length} 页 / ${effectTotal} 效果，与本机基线一致。\n`);
