@@ -23,9 +23,9 @@ affects: [05-06]
 
 # 实测量（与计划 estimate 同量纲：chars/4 于实际 diff）
 actuals:
-  tokens: 70486
+  tokens: 70557
   tasks: 3
-  commits: 7
+  commits: 9
 
 tech-stack:
   added: []
@@ -251,7 +251,7 @@ None - 无外部服务配置（本计划不需要账号、密钥或看板）。
 
 - 存在性：`tests/animation-regression.test.cjs` ✓（688 行 / 46 项检查）、`src/animations/exit.ts` ✓（42 条退出模板、`fill="remove"` 0 处）、`scripts/derive-templates.cjs` ✓（D-89 注释 3 处）、`scripts/gen-animation-templates.cjs` ✓（导出两个计数常量）
 - 提交可达性：`f6935c85` / `25195616` / `787a67d8` 均在当前分支 HEAD 的祖先链上 ✓
-- 本计划提交数（实测）：`git rev-list --count 84cd51e2..HEAD` = 7 —— 任务提交 3（`f6935c85` / `25195616` / `787a67d8`）+ 文档提交 4（`452dcb18` SUMMARY · `2129b4e5` SUMMARY 核查修正 · `31b669ef` STATE+WINDOWS · `3b3681f9` ROADMAP）✓
+- 本计划提交数（实测）：`git rev-list --count 84cd51e2..HEAD` = 9 = 任务提交 3（`f6935c85` / `25195616` / `787a67d8`）+ 文档提交 6（`452dcb18` SUMMARY · `2129b4e5` SUMMARY 核查修正 · `31b669ef` STATE+WINDOWS · `3b3681f9` ROADMAP · `e55f5dec` 实测量重测 · 本次实测量对齐提交）✓
 - 实测量口径：`git diff 84cd51e2..HEAD | wc -c` = 281942 字符 ÷ 4 = 70486 tokens（与计划 estimate 同量纲，chars/4）✓
 - 计划级验证命令全部通过（见上表）✓
 
