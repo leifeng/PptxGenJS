@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-04-PLAN.md
-last_updated: "2026-11-19T11:46:52.905Z"
+stopped_at: Completed 05-05-PLAN.md
+last_updated: "2026-11-19T12:38:45.000Z"
 last_activity: 2026-11-19
-last_activity_desc: Phase 05 plan 05-03 completed (real corpus + per-rule non-vacuity)
-state_head: b07d097549d6433f597a2a7b3cfb00a1df7f6e1a
+last_activity_desc: Phase 05 plan 05-05 completed (D-89 exit fill polarity + animation regression suite)
+state_head: 2129b4e549ba14f6f6bc8b70075c21d5f4643841
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 18
+  completed_plans: 19
   percent: 50
 ---
 
@@ -38,7 +38,7 @@ progress:
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
 | v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5 —— 9 项人工验证依赖真实 PowerPoint） |
 | v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
-| v1.1 Phase 5 | 🚧 3/6 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料，2026-11-19） |
+| v1.1 Phase 5 | 🚧 5/6 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件，2026-11-19） |
 
 ## 阶段进度
 
@@ -48,7 +48,7 @@ progress:
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
 | 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证闸门待 Phase 5） | 100% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
-| 5 | 静态校验、PowerPoint 实测与回归测试 | 🚧 3/6 计划完成（05-01 / 05-02 / 05-03） | 50% |
+| 5 | 静态校验、PowerPoint 实测与回归测试 | 🚧 5/6 计划完成（05-01 / 05-02 / 05-03 / 05-04 / 05-05） | 83% |
 
 > 注：v1.0 期间曾列过 5 个占位阶段（入场/退场动画、强调动画、触发和计时、测试和文档），因当时范围收缩而取消；上表为 v1.1 的实际阶段结构。
 
@@ -78,6 +78,7 @@ progress:
 - [x] 2026-11-18 Phase 4 计划 04-04：扩展参数 PRM-03/04（`pickExtension` 顶层优先、`config.extensions.*` 其次，未知键静默忽略 · `repeatCount` → 效果级 cTn 的 `repeatCount="N*1000"` · `accel` / `decel` / `autoRev` → 行为级 `<p:cBhvr>` 层 cTn · `easing` → `EASING_CURVES`（swing 取 accel+decel 50000）；extended 76/76）
 - [x] 2026-11-18 Phase 4 完成与阶段验证：code review 8 条处置 7 修 1 延后（`4bd40d8d` / `42da9973` / `66bd80b3` / `42f3c0c7`）· Nyquist validation 5 个 gap 全补齐 · verifier 32/32 must-haves、SC1–SC5 全绿 · 回归闸门 10 个先前阶段测试文件全过；全量 **13 文件 / 0 失败**，`tsc --noEmit` 干净，`gen:animations:check` 一致
 - [x] 2026-11-19 Phase 5 计划 05-03：42 页真实整页 XML 与 42 份行为片段逐字节入库（84 份 / 468475 字节，`scripts/copy-real-samples.cjs` 可复跑且自校验份数与字节）· 42 页逐页自检全绿（R1/R3/R4/R5 pass、R2/R6/R7 na、每页 1 个效果）· R1–R7 逐规则非空洞注入（每条目标规则 fail、其余六条仍 pass）；`tests/animation-validation.test.cjs` 530 → 759 行、检查项 114 → 745，`node tests/run-all.cjs` 14 文件 / 0 失败
+- [x] 2026-11-19 Phase 5 计划 05-05：退场族模板本体 `fill` 极性回正（D-89 —— 派生器不再把来源模板的 hold 改写成 remove，42 条退出模板逐条 `fill="hold"`，由 `npm run gen:animations` 产出、`--check` 逐字节幂等）· 生成器导出 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` 作为库容唯一真相源 · 新增 `tests/animation-regression.test.cjs`（688 行 / 46 项检查：库完整性 + 三种触发拼接结构 + 页内编号唯一性 + 三条非空洞反例）· prepared 黄金指纹重基线（渲染 `xml` 指纹逐字节未变）；`npm test` 16 文件 / 0 失败
 
 ## 下一步行动
 
@@ -91,7 +92,7 @@ Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并�
 
 Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status === passed`，而 Phase 3 的报告状态是 `human_needed`（9 项须由真实 PowerPoint 确认），且因 Phase 4 改动了它覆盖的源文件而变 `stale`。手工勾选等于伪造「验证通过」，故留待 `/gsd-execute-phase 03` 刷新报告。
 
-**05-03 完成后的位置：** Phase 5 已 3/6（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入）。下一计划 05-04 是 PowerShell COM harness —— 无窗口打开真实 PowerPoint 并逐效果比对；05-03 入库的 84 份夹具与「真实语料每页恰好 1 个效果」可直接当对照基线。VLD-02 的 122 页 / 134 效果基线仍待 05-04 建立。
+**05-05 完成后的位置：** Phase 5 已 5/6（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入 / 05-04 COM harness / 05-05 回归套件与 D-89 极性回正）。下一计划 05-06 是收口回写：demo 复测（122 页 / 134 效果基线已由 05-04 建立，D-36）、03/04 的 VERIFICATION 刷新、PROJECT 硬规则修订。两条 carry-over 必须带入：真实语料 42 页里零条 `<p:bldLst>` ⇒ R2 的双向覆盖仍只有合成页证据；退场模板的终态可见性仍需 COM / 人工 UAT（D-68）。VLD-01 / VLD-02 / VLD-03 的勾选留待 05-06（共享 ID 闸门：同阶段最后一个声明该 ID 的计划收口时才可标记）。
 
 ## Project Reference
 
@@ -127,6 +128,9 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 | `easing` 映射成 `accel` / `decel`（linear 不写 / easeIn 50000 / easeOut 50000 / easeInOut 25000+25000 / swing 50000+50000） | OOXML 没有 CSS inline style；`accel` ≡ CSS ease-in、`decel` ≡ CSS ease-out（ECMA-376 + VBA `Timing.Accelerate` / `Decelerate` 佐证） | ✓ 生效（Phase 4） |
 | 方向两法分别落到「换效果名」与「换 presetKey」 | 写法 A（`config.direction`）换方向专属效果名；写法 B（`params` 方向变量）换模板 presetKey；幅度类变量只校验不落地并逐条 warning | ✓ 生效（Phase 4） |
 | 未知 `extensions` 字段静默忽略 | 上游 JSON 会带 `originalEffect` / `sound` / `turningMode` 等本库不实现的键，抛错会让整页动画不可用 | ✓ 生效（Phase 4） |
+| 退场模板本体的 `fill` 极性回正为「保留」（D-89） | 派生器曾把来源模板的 `fill="hold"` 逐条改写成 `fill="remove"`，而 ST_TLTimeFillState 的 remove = 丢弃终态，与「动画结束后元素保留」的语义相悖；改动落在派生层（`scripts/derive-templates.cjs`）而不是在生成物上手改，渲染期 `rewriteInnerFill()` 仍按家族推导兜底一次 | ✓ 生效（Phase 5） |
+| 回归期望值只取「被测系统之外」的常量 | 库容取生成器导出的 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL`，效果名分族取 `.planning/PROJECT.md:124`；`listEffects()` 的长度不得当期望（自证即空转） | ✓ 生效（Phase 5） |
+| 回归断言非空洞用「检测器返回错误码」而非字符串匹配 | 少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，检测规则重构也不会因文案变化而假绿 | ✓ 生效（Phase 5） |
 
 ## 已知限制
 
@@ -147,11 +151,11 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-11-19 — Phase 05 execution started
-Last Activity Description: Phase 05 execution started
+Last activity: 2026-11-19 — Phase 05 plan 05-05 completed (D-89 + regression suite)
+Last Activity Description: Phase 05 plan 05-05 completed (exit fill polarity + animation regression suite)
 
 Progress: [█████░░░░░] 50%
 
@@ -163,8 +167,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-19T11:46:51.468Z
-**Stopped at:** Completed 05-04-PLAN.md
+**Last session:** 2026-11-19T12:38:45.000Z
+**Stopped at:** Completed 05-05-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -188,6 +192,7 @@ Progress: [█████░░░░░] 50%
 | Phase 05 P01 | 20 min | 3 tasks | 4 files |
 | Phase 05 P05-02 | 1h 17m | 3 tasks | 7 files |
 | Phase 05 P04 | 50 min | 3 tasks | 5 files |
+| Phase 05 P05 | 45 min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -256,7 +261,7 @@ Progress: [█████░░░░░] 50%
 - [Phase 03]: 嵌套片段挂在组拥有者「最后一段模板」的中层 childTnLst —— 取号顺序 = 文档顺序，cTn@id 在整棵 timing 里天然单调递增；挂第一段会打乱文档顺序与 id 顺序的一致性
 - [Phase 03]: splitParLayers 额外返回 ranges（各段在原文里的 start / end）：三层是嵌套的原文切片、拼接不等于原文，用 ranges 表达可复原关系（outer === 原文全文）
 - [Phase 03]: 配对扫描判定闭合标签按第二个字符判断（token.charAt(1) === '/'），不能按首字符 '/' —— token 形如 </p:par> 时首字符是 '<'（03-03 实踩并修正）
-- [Phase 03]: D3-13 落地：fill 的最终取值 = 显式 config.fill 优先，否则按家族推导（out / path ⇒ hold，in / attention ⇒ remove），并在带 presetID= 那个 cTn 的**开始标签**上定点覆写；模板本就没有 fill= 时不注入，子节点的 fill="hold" 一律保留
+- [Phase 03]: D3-13 落地：fill 的最终取值 = 显式 config.fill 优先，否则按家族推导（out / path ⇒ hold，in / attention ⇒ remove），并在带 presetID= 那个 cTn 的**开始标签**上定点覆写；模板本就没有 fill= 时不注入，子节点的 fill="hold" 一律保留 —— **注（05-05 / D-89）**：渲染期推导口径未变（四个家族都推 hold）；变的是模板本体：退场模板不再预置 fill="remove"，改由来源模板原样保留。
 - [Phase 03]: D3-16 落地：duration 必填且必须是 ≥ 1 的整数毫秒值，缺失时报错并给出该模板的默认时长建议（duration 必填；fadeIn 默认可用 500ms。），不静默套默认值
 - [Phase 03]: D3-18 落地：type 与家族一致 —— 效果名入口由注册表 resolveEffect 校验，presetKey 入口由引擎用 PRESET_CLASS_TO_TYPE[presetClass] 比对，不符即抛「type 与 presetKey 的家族不符」
 - [Phase 03]: D3-20 落地：效果名入口与 presetKey 入口走同一条校验与渲染路径，同一效果的 XML 逐字符相同（单测固定）
@@ -265,7 +270,7 @@ Progress: [█████░░░░░] 50%
 - [Phase 03]: 校验集中在一处：duration / delay / type / easing / params 统一由 validateAnimationConfig 校验，resolveDuration / resolveDelay 退化成取值器（同一件事不判两遍）
 - [Phase 03]: 错误契约前缀统一成引擎的：presetKey 入口的 params 校验失败时报 ERROR: genXmlAnimation() error:，注册表的原因文本逐字保留（注册表文案本身未被改写）
 - [Phase 03]: 未知顶层键一律容忍：不报错、不透传，只在配置面上被忽略（id / groupId / extensions / originalEffect 等）
-- [Phase 03]: ASSUMPTION（未验证）：fill 的推导与真实 PowerPoint 产物相反（样本 52/52 入场用 fill="hold"，42 条退场用 fill="remove"），本计划按 D3-13 实现，差异登记为 Phase 5 的 COM 实测项 —— 若实测相反，只改 deriveFillForEffect 的分支
+- [Phase 03]: ASSUMPTION（未验证）：fill 的推导与真实 PowerPoint 产物相反（样本 52/52 入场用 fill="hold"，42 条退场用 fill="remove"），本计划按 D3-13 实现，差异登记为 Phase 5 的 COM 实测项 —— 若实测相反，只改 deriveFillForEffect 的分支 —— **已由 05-05（D-89）澄清**：那 42 条退场模板是本仓派生的推导件（不是 PowerPoint 样本，样本只覆盖入场 52 + 强调 30）；「remove = 丢弃终态」与退场语义相悖，故派生器不再改写 fill，渲染期按家族推 hold。
 - [Phase 05]: 校验器的模板库查询放在 registry.ts（getEffectByPreset），校验器只依赖 registry 加自带扫描器 —— 依赖面收窄到 D-03 允许的范围，也不依赖引擎
 - [Phase 05]: 查表用 Set 快照而不是 Object.hasOwn —— 本仓库 tsconfig 的 lib 只到 es2015 / es2017.object，Object.hasOwn 编译不过（TS2550）
 - [Phase 05]: 组合体判定取「模板正文里带 presetID 的行为节点 >= 2」或「命中组合体效果名的成员模板」两条线索的或 —— 组合体的两段来自两张模板
@@ -278,3 +283,8 @@ Progress: [█████░░░░░] 50%
 - [Phase 05]: 校验上下文按每条动画配置经注册表解析，解析不了的条目只告警不抛错，组合体按 2 段计 — 校验器永不抛错（沿用 05-01 的 D-01 / D-04）；组合体 2 段与内核的展开口径一致，否则正常的 combo 会被误判成段数不符。
 - [Phase 05]: 加速/减速机读性按效果判定：combo 与 zoomIn 模板自带 PowerPoint 原生曲线（实测 accel 1 / 0.5，与配置无关），第 8/9/11/12 页关闭 accelerateMachineVerifiable 并转人工 UAT
 - [Phase 05]: repeatCount 实测口径为 N（XML 写 N*1000，COM 读回 N），expected.json 保留 [N, N*1000] 双候选，口径待 05-05/05-06 正式收敛
+- [Phase 05]: D-89 落地在派生层：scripts/derive-templates.cjs 不再把来源模板的 fill 改写成 remove（42 条退出模板逐条 fill="hold"），生成物只由 npm run gen:animations 产出、--check 逐字节幂等（D-35 不破例）。
+- [Phase 05]: 库容断言的真相源放进生成器导出（LIBRARY_COUNTS / EXPECTED_LIBRARY_TOTAL），测试不再抄第二份数字（D-19）。
+- [Phase 05]: 效果名分族期望取 .planning/PROJECT.md:124（入场 58 / 退场 46 / 强调 12 / 路径 1），不取 listEffects() 自身长度 —— 拿被测系统自己的输出当期望等于自证。
+- [Phase 05]: 回归非空洞用「检测器返回错误码 + 内存副本注入」：少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，不写仓内文件、不改生成器。
+- [Phase 05]: D-89 之后 prepareEffects 的 prepared 黄金指纹重基线（渲染 xml 指纹逐字节未变 —— 本体修好、渲染兜底没被绕过）。

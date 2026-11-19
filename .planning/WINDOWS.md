@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 2
 waived_count: 0
-fixed_count: 8
-total_count: 10
-last_updated: 2026-11-19T10:30:33.516Z
+fixed_count: 10
+total_count: 12
+last_updated: 2026-11-19T12:38:45.000Z
 ---
 
 # Broken Windows Ledger
@@ -25,6 +25,8 @@ last_updated: 2026-11-19T10:30:33.516Z
 | 8 | 05 | lint-warning | src/animations/registry.ts |  | Pre-existing lint debt (out of scope, not fixed): src/animations/registry.ts has 22 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md. | open |  | 2026-11-19T09:06:07.304Z |  |
 | 9 | 05 | lint-warning | src/gen-xml.ts |  | Pre-existing lint debt (out of scope, not fixed): src/gen-xml.ts and src/slide.ts carry 7 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md. | open |  | 2026-11-19T10:29:53.711Z |  |
 | 10 | 05 | deviation | src/core-interfaces.ts |  | Rule 3 plan-literal correction: the four public animation-validation types mirror the runtime kernel exactly (trigger nullable, targetSpid string\|null) instead of the plan text, so slide.validateAnimations() returns the public type without an unsafe cast; PresSlide.validateAnimations is required and the masterSlide literal carries a null placeholder. | fixed |  | 2026-11-19T10:30:03.064Z | 2026-11-19T10:30:33.516Z |
+| 11 | 05 | deviation | tests/animation-engine.test.cjs |  | Rule 1 bug: D-89 changed the exit template bodies (fill remove -> hold), so the three prepared golden fingerprints in the 04-01 group had to be re-baselined; the rendered xml fingerprints stayed byte-identical (no assertion was weakened or deleted). | fixed |  | 2026-11-19T12:38:45.000Z | 2026-11-19T12:38:45.000Z |
+| 12 | 05 | deviation | src/animations/MANIFEST.json |  | Rule 3 plan-literal note: the plan listed this file in files_modified but it has no in-repo generator entry point (Phase 2 one-shot export, generator lives outside the repo); verified unaffected by D-89 - the manifest stores metadata only (no template bodies) and counts are still 168 = 88/37/42/1, so it was left untouched. | fixed |  | 2026-11-19T12:38:45.000Z | 2026-11-19T12:38:45.000Z |
 
 ````json
 [
@@ -156,6 +158,32 @@ last_updated: 2026-11-19T10:30:33.516Z
     "reason": "",
     "recorded_at": "2026-11-19T10:30:03.064Z",
     "resolved_at": "2026-11-19T10:30:33.516Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 11,
+    "kind": "deviation",
+    "phase": "05",
+    "file": "tests/animation-engine.test.cjs",
+    "line": null,
+    "description": "Rule 1 bug: D-89 changed the exit template bodies (fill remove -> hold), so the three prepared golden fingerprints in the 04-01 group had to be re-baselined; the rendered xml fingerprints stayed byte-identical (no assertion was weakened or deleted).",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-19T12:38:45.000Z",
+    "resolved_at": "2026-11-19T12:38:45.000Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 12,
+    "kind": "deviation",
+    "phase": "05",
+    "file": "src/animations/MANIFEST.json",
+    "line": null,
+    "description": "Rule 3 plan-literal note: the plan listed this file in files_modified but it has no in-repo generator entry point (Phase 2 one-shot export, generator lives outside the repo); verified unaffected by D-89 - the manifest stores metadata only (no template bodies) and counts are still 168 = 88/37/42/1, so it was left untouched.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-19T12:38:45.000Z",
+    "resolved_at": "2026-11-19T12:38:45.000Z",
     "milestone": "v1.1"
   }
 ]
