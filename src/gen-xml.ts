@@ -17,6 +17,9 @@ import {
   SLIDE_OBJECT_TYPES,
 } from './core-enums';
 import type {
+  AnimationConfig,
+  AnimationDirection,
+  AnimationEntry,
   IPresentationProps,
   ISlideObject,
   ISlideRel,
@@ -44,6 +47,14 @@ import {
   valToPts,
 } from './gen-utils';
 import { buildPageAnimationTiming } from './animations/engine';
+import { getTemplateByPresetKey, resolveEffect } from './animations/registry';
+import {
+  validateAnimationTiming,
+  type AnimationValidationContext,
+  type AnimationValidationContextEffect,
+  type AnimationValidationReport,
+  type AnimationValidationRuleResult,
+} from './animations/validate';
 
 const ImageSizingXml = {
   cover: function (
@@ -1964,11 +1975,16 @@ function buildSlideTimingXml(slide: PresSlide): string {
 }
 
 /**
- * Generates XML for the slide file (`ppt/slides/slide1.xml`)
+ * 渲染一页幻灯片的 XML（**纯渲染**，不做静态校验）。
+ *
+ * 与 `makeXmlSlide()` 共用同一份拼装逻辑：静态校验只发生在写盘路径上，
+ * 页级入口（`slide.validateAnimations()`）要用同一份渲染结果得出结论，
+ * 但不能因为这一页有违规就把调用方带崩。
+ *
  * @param {PresSlide} slide - the slide object to transform into XML
  * @return {string} XML
  */
-export function makeXmlSlide(slide: PresSlide): string {
+export function renderSlideXml(slide: PresSlide): string {
   // `<p:timing>` 排在 `<p:clrMapOvr>` 之后（ECMA-376 的 CT_Slide 子元素顺序：
   // cSld → clrMapOvr → transition → timing → extLst）；没有动画时是空串。
   const timingXml = buildSlideTimingXml(slide);
@@ -1980,6 +1996,286 @@ export function makeXmlSlide(slide: PresSlide): string {
       slide,
     )}<p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>${timingXml}</p:sld>`
   );
+}
+
+/**
+ * 动画静态校验（Phase 5 / VLD-01）—— 写盘闸门。
+ *
+ * **闸门为什么放在 `makeXmlSlide()` 里**：`makeXmlSlide()` 是 `write()` /
+ * `writeFile()` / `stream()` 三条写盘路径的**唯一汇合点**（PROJECT.md 硬规则），
+ * 校验放在这里，一处覆盖三条路径，不会出现「有的路径校验了、有的路径没校验」。
+ *
+ * **错误前缀为什么固定成 `write()`**：三条路径对外暴露的写盘 api 是 `write()`
+ * （`writeFile()` / `stream()` 只是它的不同出口），校验失败发生在**写盘阶段**，
+ * 所以前缀沿用 `write()` 的既有用词 —— 和引擎里的
+ * `ERROR: addAnimation() error: …` 分开，用户按前缀就能分清是「写盘阶段的
+ * 静态校验」而不是「加动画时就报错」。
+ *
+ * **默认开启**：只有显式 `pptx.options.validateAnimations = false` 才关；开关值从
+ * 这一页的 presentation 侧读（`slide._animationValidationEnabled()`），读不到
+ * （老页面 / 测试替身）时按**默认开启**处理。
+ *
+ * **没有 `<p:timing>` 的页不参与校验**：这一页压根没有动画时序，各条规则按
+ * 「无适用数据」处理，输出**逐字节不变**。
+ */
+
+/** 这一页的页码（拿不到时用 0）。 */
+function animationValidationPageNumber(slide: PresSlide): number {
+  return typeof slide._slideNum === 'number' ? slide._slideNum : 0;
+}
+
+/** 同一条警告只记一次（写盘两次不能让 `getAnimationWarnings()` 翻倍）。 */
+function pushAnimationValidationWarning(slide: PresSlide, warning: string): void {
+  if (!slide._animationWarnings) {
+    return;
+  }
+  if (!slide._animationWarnings.includes(warning)) {
+    slide._animationWarnings.push(warning);
+  }
+}
+
+/** 读校验开关：默认开启；只有显式 false 才关闭；读不到也按默认开启处理。 */
+function readAnimationValidationSwitch(slide: PresSlide): boolean {
+  const read = slide._animationValidationEnabled;
+  if (typeof read !== 'function') {
+    return true;
+  }
+  try {
+    return read() !== false;
+  } catch (_error) {
+    return true;
+  }
+}
+
+/** 读一条配置里的方向键（顶层优先，其次 `extensions.effectOptions.direction`）。 */
+function readAnimationDirection(config: AnimationConfig): AnimationDirection | undefined {
+  const top = config.direction;
+  if (typeof top === 'string') {
+    return top.length > 0 ? top : undefined;
+  }
+  const extensions = config.extensions;
+  if (extensions && typeof extensions === 'object') {
+    const effectOptions = extensions.effectOptions as { direction?: AnimationDirection } | undefined;
+    if (effectOptions && typeof effectOptions === 'object') {
+      const nested = effectOptions.direction;
+      if (typeof nested === 'string' && nested.length > 0) {
+        return nested;
+      }
+    }
+  }
+  return undefined;
+}
+
+/**
+ * 把一条动画配置解析成校验上下文里的一项。
+ *
+ * 查表口径与引擎一致（`src/animations/engine.ts` 的 `resolveEffectConfig()`）：
+ *   - **效果名入口** → 注册表 `resolveEffect()`；命中多张模板的组合体按 **2 段**算；
+ *   - **presetKey 入口** → 注册表 `getTemplateByPresetKey()`；恒为 **1 段**。
+ *
+ * 解析不出来（未知效果名 / 未知 presetKey）时返回 `null` —— **不抛错**。
+ */
+function resolveAnimationContextEffect(entry: AnimationEntry): AnimationValidationContextEffect | null {
+  const config = entry.config;
+  if (!config) {
+    return null;
+  }
+  try {
+    if (typeof config.presetKey === 'string' && config.presetKey.length > 0) {
+      getTemplateByPresetKey(config.presetKey);
+      const parts = config.presetKey.split(':');
+      if (!parts[0] || !parts[1]) {
+        return null;
+      }
+      return {
+        presetClass: parts[0],
+        presetID: parts[1],
+        trigger: config.trigger || 'click',
+        segmentCount: 1,
+      };
+    }
+    if (typeof config.effect === 'string' && config.effect.length > 0) {
+      const resolved = resolveEffect(config.effect, {
+        type: config.type,
+        params: config.params,
+        direction: readAnimationDirection(config),
+      });
+      const presetKey = resolved.presetKeys[0];
+      if (!presetKey) {
+        return null;
+      }
+      const parts = presetKey.split(':');
+      if (!parts[0] || !parts[1]) {
+        return null;
+      }
+      return {
+        presetClass: parts[0],
+        presetID: parts[1],
+        trigger: config.trigger || 'click',
+        segmentCount: resolved.templates.length > 0 ? resolved.templates.length : 1,
+      };
+    }
+  } catch (_error) {
+    return null;
+  }
+  return null;
+}
+
+/**
+ * 把这一页的动画配置解析成校验上下文（ctx）。
+ *
+ * ctx 是**配置侧**的口径：R6（配置里的 presetClass/presetID 要在模板库里查得到）
+ * 和 R7（配置里的效果段数要和页面上渲染出来的段数相等）都拿它和**渲染结果**对照，
+ * 所以它必须独立于渲染结果地从配置算出来（否则这两条规则会变成恒真）。
+ *
+ * 有条目解析不出来时：跳过该条目、记一条 warning（不抛错），并且**整份 ctx 不参与
+ * R6/R7**（这两条规则按「无适用数据」处理）—— 拿一份残缺的 ctx 去和渲染结果对照，
+ * 只会把正常的页面判成失败。
+ */
+export function buildAnimationValidationContext(slide: PresSlide): AnimationValidationContext {
+  const pageNumber = animationValidationPageNumber(slide);
+  const entries = slide._animationEntries;
+  if (!entries || entries.length === 0) {
+    return { pageNumber };
+  }
+  const effects: AnimationValidationContextEffect[] = [];
+  let unresolved = 0;
+  for (const entry of entries) {
+    const effect = resolveAnimationContextEffect(entry);
+    if (effect) {
+      effects.push(effect);
+    } else {
+      unresolved += 1;
+    }
+  }
+  if (unresolved > 0) {
+    pushAnimationValidationWarning(
+      slide,
+      `动画静态校验：第 ${pageNumber} 页有 ${unresolved} 条动画配置无法解析，已跳过 R6/R7 的模板库与段数对照（其它规则照常校验）。`
+    );
+    return { pageNumber };
+  }
+  return { effects, pageNumber };
+}
+
+/**
+ * 把校验结论落到本页的警告列表上（**不抛错**）。
+ *
+ * - 开关关闭 → 报告与警告都写明「已跳过」，绝不报成「通过」；
+ * - 这一页没有 `<p:timing>` → 不校验、不报警（输出逐字节不变）；
+ * - 全部规则通过 → 写一条「通过」；
+ * - 有规则失败 → 逐条写「失败」（规则号 + 描述 + 修复建议）。
+ */
+export function applyAnimationValidation(
+  slide: PresSlide,
+  report: AnimationValidationReport,
+  enabled: boolean
+): AnimationValidationReport {
+  const pageNumber = animationValidationPageNumber(slide);
+  if (!enabled) {
+    const skipMessage = `动画静态校验已跳过：第 ${pageNumber} 页（pptx.options.validateAnimations = false）`;
+    pushAnimationValidationWarning(slide, skipMessage);
+    return {
+      ok: true,
+      pageNumber,
+      skipped: true,
+      skipReason: skipMessage,
+      rules: report.rules.map(
+        (rule): AnimationValidationRuleResult => ({
+          ...rule,
+          status: 'na',
+          violations: [],
+        })
+      ),
+      effects: [],
+    };
+  }
+  if (report.skipped) {
+    return report;
+  }
+  if (report.ok) {
+    pushAnimationValidationWarning(
+      slide,
+      `动画静态校验通过：第 ${pageNumber} 页 ${report.rules.length} 条规则全绿（效果 ${report.effects.length} 个）`
+    );
+    return report;
+  }
+  for (const rule of report.rules) {
+    if (rule.status !== 'fail') {
+      continue;
+    }
+    for (const violation of rule.violations) {
+      pushAnimationValidationWarning(
+        slide,
+        `动画静态校验失败：第 ${pageNumber} 页 ${rule.rule} ${violation.message}（修复建议：${violation.fixHint}）`
+      );
+    }
+  }
+  return report;
+}
+
+/** 拼写盘阶段的错误消息（**所有**违规项都列出来，不截断）。 */
+export function buildAnimationValidationError(
+  slide: PresSlide,
+  report: AnimationValidationReport
+): string {
+  const pageNumber = animationValidationPageNumber(slide);
+  const items: string[] = [];
+  for (const rule of report.rules) {
+    if (rule.status !== 'fail') {
+      continue;
+    }
+    for (const violation of rule.violations) {
+      items.push(`  - ${rule.rule} ${violation.message}（修复建议：${violation.fixHint}）`);
+    }
+  }
+  return `ERROR: write() error: 第 ${pageNumber} 页动画静态校验失败（${items.length} 项）：\n${items.join('\n')}`;
+}
+
+/**
+ * Generates XML for the slide file (`ppt/slides/slide1.xml`)
+ * @param {PresSlide} slide - the slide object to transform into XML
+ * @return {string} XML
+ */
+export function makeXmlSlide(slide: PresSlide): string {
+  const slideXml = renderSlideXml(slide);
+  // 静态校验闸门：本页 `<p:timing>` 拼好之后校验（理由见上面的注释块）。
+  const report = buildSlideValidationReport(slide, slideXml);
+  if (!report.ok) {
+    throw new Error(buildAnimationValidationError(slide, report));
+  }
+  return slideXml;
+}
+
+/**
+ * 单页动画静态校验 —— 公开入口 `slide.validateAnimations()` 的实现。
+ *
+ * 与写盘闸门走同一条渲染路径（`renderSlideXml`）和同一套规则，
+ * 所以「页级结论」与「写盘结论」永远一致（D-15）。
+ *
+ * 校验不通过**不抛错**：这里只返回报告，由调用方决定怎么处理；
+ * 抛错只发生在写盘闸门（`makeXmlSlide`）上。
+ *
+ * @param {PresSlide} slide 待校验的页
+ * @return {AnimationValidationReport} 本页的报告
+ */
+export function validateSlideAnimations(slide: PresSlide): AnimationValidationReport {
+  return buildSlideValidationReport(slide, renderSlideXml(slide));
+}
+
+/**
+ * 渲染好的页 XML → 校验报告（写盘闸门与公开入口共用这一条）。
+ *
+ * @param {PresSlide} slide 所属的页
+ * @param {string} slideXml 已经渲染好的页 XML
+ * @return {AnimationValidationReport} 本页的报告
+ */
+function buildSlideValidationReport(
+  slide: PresSlide,
+  slideXml: string
+): AnimationValidationReport {
+  const report = validateAnimationTiming(slideXml, buildAnimationValidationContext(slide));
+  return applyAnimationValidation(slide, report, readAnimationValidationSwitch(slide));
 }
 
 /**
