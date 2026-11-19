@@ -79,7 +79,9 @@ import {
 } from './core-enums';
 import type {
   AddSlideProps,
+  AnimationValidationReport,
   IPresentationProps,
+  PresentationAnimationValidationReport,
   PresentationOptions,
   PresLayout,
   PresSlide,
@@ -757,6 +759,8 @@ export default class PptxGenJS implements IPresentationProps {
       slideRId: this.slides.length + 2,
       slideNumber: this.slides.length + 1,
       slideLayout,
+      // 动画静态校验开关（05-02 / D-11）：页级入口与写盘闸门读同一个值。
+      animationValidationEnabled: () => this.options.validateAnimations !== false,
     });
 
     // A: Add slide to pres
@@ -786,6 +790,33 @@ export default class PptxGenJS implements IPresentationProps {
     }
 
     return newSlide;
+  }
+
+  /**
+   * 动画静态校验（Phase 5 / VLD-01）：整份演示文稿逐页跑一遍 7 条规则。
+   *
+   * 与写盘闸门走同一套规则和同一条渲染路径，所以整篇结论与写盘结论一致（D-15）。
+   * 校验不通过**不抛错**：`ok === false`，失败的规则号（去重）在 `failedRules` 里。
+   *
+   * @return {PresentationAnimationValidationReport} 逐页报告 + 一句话结论
+   */
+  public validateAnimations(): PresentationAnimationValidationReport {
+    const pages: Array<{ pageNumber: number; report: AnimationValidationReport }> = [];
+    const failedRules: string[] = [];
+    let effectTotal = 0;
+    for (const slide of this.slides) {
+      const report = slide.validateAnimations();
+      pages.push({ pageNumber: slide._slideNum, report });
+      effectTotal += report.effects.length;
+      for (const rule of report.rules) {
+        if (rule.status === 'fail' && !failedRules.includes(rule.rule)) {
+          failedRules.push(rule.rule);
+        }
+      }
+    }
+    const ok = pages.every((page) => page.report.ok);
+    const summary = `共 ${pages.length} 页，${failedRules.length} 条规则未通过，共 ${effectTotal} 个动画效果。`;
+    return { ok, pages, failedRules, summary };
   }
 
   /**

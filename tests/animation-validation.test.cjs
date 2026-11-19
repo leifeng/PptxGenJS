@@ -375,6 +375,156 @@ try {
 check('getEffectByPreset 对垃圾输入不抛错', registryThrew, false);
 
 // ── 收尾 ─────────────────────────────────────────────────────────
-console.log('');
-console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
-process.exit(failures === 0 ? 0 : 1);
+// ── 场景七：05-02 写盘闸门与公开入口 ─────────────────────────────
+console.log('— 场景七：写盘闸门与公开入口（05-02）—');
+
+const pptxModule = loadTsModule('src/pptxgen.ts');
+const PptxGenJS = pptxModule.default || pptxModule;
+const genXmlModule = loadTsModule('src/gen-xml.ts');
+const JSZip = require('jszip');
+
+/**
+ * 造一页「动画目标不在页面上」的坏页。
+ *
+ * 往 _slideObjects 里塞一个 gen-objects 不会渲染的类型：它占掉一个 id 槽位，
+ * 却不会产出 <p:cNvPr>；再给它挂动画，引擎算出的 spid 在页面上就找不到，
+ * R3（spid-exists）因此报 fail。做法与 tests/animation-api.test.cjs 注入假对象一致。
+ */
+function buildViolatingDeck() {
+  const pptx = new PptxGenJS();
+  const slide = pptx.addSlide();
+  slide._slideObjects.push({ _type: 'ghost', options: { id: 'ghost1' } });
+  slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
+  slide.addAnimation('ghost1', { effect: 'fadeIn', duration: 500 });
+  return { pptx, slide };
+}
+
+/** 错误文案里每条违规占一行。 */
+function violationLines(message) {
+  return String(message)
+    .split('\n')
+    .filter((line) => line.indexOf('  - R') === 0);
+}
+
+async function runGateSection() {
+  // --- 1. 默认开启：坏页在写盘闸门上抛错 ---
+  {
+    const { slide } = buildViolatingDeck();
+    let thrown = null;
+    try {
+      genXmlModule.makeXmlSlide(slide);
+    } catch (error) {
+      thrown = error;
+    }
+    checkTrue('默认开启时坏页在 makeXmlSlide 阶段报错', thrown !== null, '没有抛错');
+    checkTrue(
+      '报错前缀是 ERROR: write() error: ',
+      !!thrown && thrown.message.indexOf('ERROR: write() error: ') === 0,
+      thrown ? thrown.message : ''
+    );
+    checkTrue('报错里带页码', !!thrown && thrown.message.indexOf('第 1 页') !== -1, thrown ? thrown.message : '');
+    const lines = thrown ? violationLines(thrown.message) : [];
+    checkTrue('报错列出全部违规项（>= 2 条）', lines.length >= 2, '违规行数 ' + lines.length);
+    checkTrue(
+      '每条违规都带规则号与修复建议',
+      lines.length > 0 && lines.every((line) => /- R\d+ .+（修复建议：.+）/.test(line)),
+      JSON.stringify(lines)
+    );
+  }
+
+  // --- 2. 关掉开关：不再抛错，并且明确写「已跳过」 ---
+  {
+    const pptx = new PptxGenJS();
+    pptx.options.validateAnimations = false;
+    const slide = pptx.addSlide();
+    slide._slideObjects.push({ _type: 'ghost', options: { id: 'ghost1' } });
+    slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('ghost1', { effect: 'fadeIn', duration: 500 });
+    let thrown = null;
+    let xml = '';
+    try {
+      xml = genXmlModule.makeXmlSlide(slide);
+    } catch (error) {
+      thrown = error;
+    }
+    check('关掉开关后不抛错', thrown, null);
+    checkTrue('关掉开关后照样出 XML', xml.indexOf('<p:timing') !== -1, xml.slice(-120));
+    const report = slide.validateAnimations();
+    check('关掉开关时页级报告是 skipped', report.skipped, true);
+    checkTrue(
+      '关掉开关时报告写明「已跳过」',
+      String(report.skipReason).indexOf('已跳过') !== -1,
+      String(report.skipReason)
+    );
+    const warnings = slide.getAnimationWarnings();
+    checkTrue(
+      '关掉开关时警告写明「已跳过」',
+      warnings.some((warning) => warning.indexOf('已跳过') !== -1),
+      JSON.stringify(warnings)
+    );
+  }
+
+  // --- 3. 页级与整篇入口 ---
+  {
+    const bad = buildViolatingDeck();
+    const slideReport = bad.slide.validateAnimations();
+    check('坏页的页级报告 ok 为 false', slideReport.ok, false);
+    check('坏页的页级报告带页码', slideReport.pageNumber, 1);
+    const failed = slideReport.rules.filter((rule) => rule.status === 'fail');
+    check('坏页只有一条规则失败', failed.map((rule) => rule.rule).join(','), 'R3');
+    checkTrue('坏页的页级报告列出违规明细', failed[0].violations.length >= 2, JSON.stringify(failed[0].violations));
+
+    const deckReport = bad.pptx.validateAnimations();
+    check('坏页的整篇报告 ok 为 false', deckReport.ok, false);
+    check('坏页的整篇报告列出失败规则', deckReport.failedRules.join(','), 'R3');
+    checkTrue('坏页的整篇报告有结论', deckReport.summary.indexOf('条规则未通过') !== -1, deckReport.summary);
+  }
+
+  // --- 4. 没有 p:timing 的页：闸门前后的字节完全一致 ---
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('没有动画的一页', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
+    const gated = genXmlModule.makeXmlSlide(slide);
+    const plain = genXmlModule.renderSlideXml(slide);
+    check('没有 p:timing 的页，闸门前后的字节完全一致', gated === plain, true);
+    checkTrue('没有 p:timing 的页不会多出 <p:timing>', gated.indexOf('<p:timing') === -1, gated.slice(-160));
+
+    const buffer = await pptx.write({ outputType: 'nodebuffer' });
+    const zip = await JSZip.loadAsync(buffer);
+    const written = await zip.file('ppt/slides/slide1.xml').async('string');
+    check('整篇写盘写出的页 XML 与渲染结果一致', written === plain, true);
+
+    const deckReport = pptx.validateAnimations();
+    check('没有动画的整篇报告 ok 为 true', deckReport.ok, true);
+    check('没有动画的整篇报告逐页对应', deckReport.pages.length, 1);
+    check('没有动画的整篇报告页码正确', deckReport.pages[0].pageNumber, 1);
+  }
+
+  // --- 5. 坏页走整篇写盘：写盘失败 ---
+  {
+    const bad = buildViolatingDeck();
+    let writeError = null;
+    try {
+      await bad.pptx.write({ outputType: 'nodebuffer' });
+    } catch (error) {
+      writeError = error;
+    }
+    checkTrue(
+      '坏页让整篇写盘失败，且错误前缀不变',
+      !!writeError && writeError.message.indexOf('ERROR: write() error: ') !== -1,
+      writeError ? writeError.message : '没有报错'
+    );
+  }
+}
+
+runGateSection()
+  .catch((error) => {
+    failures++;
+    console.log('FAIL  场景七抛出异常：' + (error && error.message ? error.message : String(error)));
+  })
+  .then(() => {
+    console.log('');
+    console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
+    process.exit(failures === 0 ? 0 : 1);
+  });

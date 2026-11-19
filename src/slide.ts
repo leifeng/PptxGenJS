@@ -7,6 +7,7 @@ import type {
   AddSlideProps,
   AnimationConfig,
   AnimationEntry,
+  AnimationValidationReport,
   BackgroundProps,
   HexColor,
   IChartMulti,
@@ -30,6 +31,7 @@ import type {
   TextPropsOptions,
 } from './core-interfaces';
 import * as genObj from './gen-objects';
+import { validateSlideAnimations } from './gen-xml';
 import { buildPageAnimationTiming, preparePageEffects } from './animations/engine';
 import type { AnimationHost } from './animations/engine';
 import { escapeTemplateValue } from './animations/registry';
@@ -63,6 +65,11 @@ export default class Slide {
    * 用户用 `getAnimationWarnings()` 取。
    */
   public _animationWarnings: string[];
+  /**
+   * 动画静态校验开关（Phase 5 / VLD-01）：由 `pptxgen` 建页时注入，
+   * 返回 `pptx.options.validateAnimations`；没注入时按「开启」处理（口径 6）。
+   */
+  public _animationValidationEnabled: () => boolean;
 
   constructor(params: {
     addSlide: (options?: AddSlideProps) => PresSlide;
@@ -73,6 +80,7 @@ export default class Slide {
     slideRId: number;
     slideNumber: number;
     slideLayout?: SlideLayout;
+    animationValidationEnabled?: () => boolean;
   }) {
     this.addSlide = params.addSlide;
     this.getSlide = params.getSlide;
@@ -90,6 +98,7 @@ export default class Slide {
     this._id = undefined;
     this._animationEntries = [];
     this._animationWarnings = [];
+    this._animationValidationEnabled = params.animationValidationEnabled || (() => true);
     /** NOTE: Slide Numbers: In order for Slide Numbers to function they need to be in all 3 files: master/layout/slide
      * `defineSlideMaster` and `addNewSlide.slideNumber` will add {slideNumber} to `this.masterSlide` and `this.slideLayouts`
      * so, lastly, add to the Slide now.
@@ -370,6 +379,19 @@ export default class Slide {
    */
   public getAnimationWarnings(): string[] {
     return this._animationWarnings.slice();
+  }
+
+  /**
+   * 动画静态校验（Phase 5 / VLD-01）：本页的 `<p:timing>` 跑一遍 7 条规则。
+   *
+   * 走的是写盘同一条渲染路径（`renderSlideXml`），所以页级结论与写盘结论一致（D-15）。
+   * 校验不通过**不抛错**：报告里 `ok === false`，违规明细在 `rules` 里；
+   * 抛错只发生在写盘闸门（`makeXmlSlide`）上。
+   *
+   * @return {AnimationValidationReport} 本页的报告
+   */
+  public validateAnimations(): AnimationValidationReport {
+    return validateSlideAnimations(this);
   }
 
   /**

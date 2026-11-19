@@ -2015,10 +2015,10 @@ export interface PresSlide extends SlideBaseProps {
   /**
    * 动画静态校验（Phase 5 / VLD-01）：本页的 `<p:timing>` 跑一遍 7 条规则。
    *
-   * 可选成员：`Slide` 类在 Task 3 落地该方法之前，先按可选声明，
-   * 这样 `masterSlide` 之类的普通对象字面量仍能赋给 `PresSlide`。
+   * `Slide` 类实现了该方法；`masterSlide` 这类普通对象字面量
+   * 用 `null` 占位（它不参与动画渲染）。
    */
-  validateAnimations?: () => AnimationValidationReport;
+  validateAnimations: () => AnimationValidationReport;
 
   /**
    * Background color or image (`color` | `path` | `data`)
