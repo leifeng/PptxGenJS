@@ -197,6 +197,8 @@ status: complete
 - `run_code` 里用 JS 模板字符串承载大量 markdown 反引号会触发 `Expected a semicolon` 解析错误：改用「行数组 + `join('\n')`」写文件，一次通过。
 - `tests/com-animation.test.cjs` 的 `tasklist` 探测在非 win32 平台返回 null：已做降级（打印 INFO 并跳过该项残留检查），不影响 Windows 主路径。
 - COM 复测需要本机 Office：`C:/Program Files/Microsoft Office/Office15/POWERPNT.EXE` 存在，因此 `npm run test:com` 是**真实实跑**（202 → 206 条断言），不是 SKIPPED。
+- 03 / 04 四份文档的基线写法按计划要求的规范形式统一为「**122 页 / 134 效果 / triggerType 1:123、2:11、3:0**」与「**42 页 / 42 行为节点 / 0 条 bldP**」，并在每份里补上 D-85 的「已由 Phase 5 COM 实测修订：新口径是……」标注（原文与历史决策行全部保留）。
+- `05-VERIFICATION.md` 起初沿用 SUMMARY 风格的前置元数据（`status: complete`），GSD 的阶段状态动词要求校验报告的 `status` 只能是 `passed | gaps_found | human_needed`，遂改为 `human_needed`（本阶段仍有 5 项留 UAT），并把 `duration` 补成 `31 min`；正文内容未变。
 
 ## Known Stubs
 

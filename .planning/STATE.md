@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-05-PLAN.md
-last_updated: "2026-11-19T12:38:45.000Z"
+stopped_at: Completed 05-06-PLAN.md
+last_updated: "2026-11-19T13:12:55.870Z"
 last_activity: 2026-11-19
-last_activity_desc: Phase 05 plan 05-05 completed (D-89 exit fill polarity + animation regression suite)
-state_head: 2129b4e549ba14f6f6bc8b70075c21d5f4643841
+last_activity_desc: Phase 05 plan 05-06 completed (VLD-01/02/03 收口：demo 基线断言 + COM 复测 + 03/04 文档回写 + 05-VERIFICATION)
+state_head: ce67f844a97abf6b29b651fa73d046f68ea8aa25
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 19
+  completed_plans: 20
   percent: 50
 ---
 
@@ -151,7 +151,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 5 of 6
+Plan: 6 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-19 — Phase 05 plan 05-05 completed (D-89 + regression suite)
@@ -167,8 +167,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-19T12:38:45.000Z
-**Stopped at:** Completed 05-05-PLAN.md
+**Last session:** 2026-11-19T13:12:53.983Z
+**Stopped at:** Completed 05-06-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -193,6 +193,7 @@ Progress: [█████░░░░░] 50%
 | Phase 05 P05-02 | 1h 17m | 3 tasks | 7 files |
 | Phase 05 P04 | 50 min | 3 tasks | 5 files |
 | Phase 05 P05 | 45 min | 3 tasks | 5 files |
+| Phase 05 P06 | 31 min | 3 tasks | 9 files |
 
 ## Decisions
 
@@ -288,3 +289,8 @@ Progress: [█████░░░░░] 50%
 - [Phase 05]: 效果名分族期望取 .planning/PROJECT.md:124（入场 58 / 退场 46 / 强调 12 / 路径 1），不取 listEffects() 自身长度 —— 拿被测系统自己的输出当期望等于自证。
 - [Phase 05]: 回归非空洞用「检测器返回错误码 + 内存副本注入」：少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，不写仓内文件、不改生成器。
 - [Phase 05]: D-89 之后 prepareEffects 的 prepared 黄金指纹重基线（渲染 xml 指纹逐字节未变 —— 本体修好、渲染兜底没被绕过）。
+- [Phase 05]: 基线断言写进 demo 脚本而非文档：页数 === 122、效果总数 === 134，模板漂移即非零退出（D-36 / D-37）
+- [Phase 05]: 只改被推翻的那一条规则：PROJECT.md 仅动 grpId 硬规则两处（:190 / :152），历史原文与 :64 需求行、:106 决策表行全部保留（D-91 / T-5-12）
+- [Phase 05]: 回写一律新增 Phase 5 实测修订小节、不改写旧口径原文；旧 121/132 与 82 行为/80 条 bldP 明确作废（D-85 / D-86 / D-87）
+- [Phase 05]: 机器判不了的项一律留 UAT：放映观感、加减速节奏、行为级 autoRev 倒放、WPS / Impress 兼容性（D-88）
+- [Phase 05]: VLD-01 / VLD-02 / VLD-03 在 05-06 标记完成：这三个 ID 到本计划才同时 ready（05-04 刻意不动）

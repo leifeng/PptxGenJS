@@ -40,9 +40,9 @@ key-decisions:
 requirements-completed: [VLD-01, VLD-02, VLD-03]
 
 # Metrics
-duration: pending
+duration: 31 min
 completed: 2026-11-19
-status: complete
+status: human_needed
 ---
 
 # Phase 5: 静态校验、PowerPoint 实测与回归测试 — 收口验证
