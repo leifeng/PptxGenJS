@@ -50,6 +50,12 @@ const KNOWN_NAMES = [
   'ResolveResult',
   'AnimationConfig',
   'AnimationEntry',
+  'AnimationValidationViolation',
+  'AnimationValidationRuleResult',
+  'AnimationValidationEffect',
+  'AnimationValidationReport',
+  'PresentationOptions',
+  'PresentationAnimationValidationReport',
 ];
 
 let failures = 0;

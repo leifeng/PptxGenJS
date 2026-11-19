@@ -1979,6 +1979,13 @@ export interface PresSlide extends SlideBaseProps {
    * 用户用 `getAnimationWarnings()` 取。
    */
   _animationWarnings?: string[];
+  /**
+   * 动画静态校验开关的读取入口（Phase 5 / VLD-01）。
+   *
+   * 由 `pptxgen` 建页时注入，返回 `pptx.options.validateAnimations`；
+   * 读不到时按「默认开启」处理（口径 6）。
+   */
+  _animationValidationEnabled?: () => boolean;
 
   addChart: (
     type: CHART_NAME | IChartMulti[],
@@ -2005,6 +2012,13 @@ export interface PresSlide extends SlideBaseProps {
   addShape: (shapeName: SHAPE_NAME, options?: ShapeProps) => PresSlide;
   addTable: (tableRows: TableRow[], options?: TableProps) => PresSlide;
   addText: (text: string | TextProps[], options?: TextPropsOptions) => PresSlide;
+  /**
+   * 动画静态校验（Phase 5 / VLD-01）：本页的 `<p:timing>` 跑一遍 7 条规则。
+   *
+   * 可选成员：`Slide` 类在 Task 3 落地该方法之前，先按可选声明，
+   * 这样 `masterSlide` 之类的普通对象字面量仍能赋给 `PresSlide`。
+   */
+  validateAnimations?: () => AnimationValidationReport;
 
   /**
    * Background color or image (`color` | `path` | `data`)
@@ -2137,7 +2151,7 @@ export interface EffectMapping {
   /** Per-parameter value rules. */
   paramsRules?: Record<string, { min?: number; max?: number; step?: number; unit?: string; default: string }>;
   /** Fallback templates. */
-  alternates?: { presetKey: string; degrade: boolean; note: string }[];
+  alternates?: Array<{ presetKey: string; degrade: boolean; note: string }>;
   /** Fill behaviour after the animation ends. */
   defaultFill?: 'hold' | 'remove';
   /** Default duration in milliseconds (D-23): 1000, 700 for `fx*`, 100 for `fxAppear`. */
@@ -2236,8 +2250,92 @@ export interface AnimationEntry {
   config: AnimationConfig;
 }
 
+/* ------------------------------------------------------------------------- *
+ * Animation static validation (Phase 5 / VLD-01) — public type mirror.
+ *
+ * Field-for-field mirror of the internal types in `src/animations/validate.ts`,
+ * which stays the single source of truth. The same names are mirrored in
+ * `types/index.d.ts`; the dual-write assertion in
+ * `tests/animation-templates.test.cjs` fails the regression when one side drifts.
+ * ------------------------------------------------------------------------- */
+
+/** 一条规则违规（动画静态校验）。 */
+export interface AnimationValidationViolation {
+  /** 违规描述。 */
+  message: string;
+  /** 修复建议。 */
+  fixHint: string;
+}
+
+/** 一条规则的校验结果。 */
+export interface AnimationValidationRuleResult {
+  /** 规则号（如 `R1`）。 */
+  rule: string;
+  /** 规则标题。 */
+  title: string;
+  /** 规则状态：`pass` 通过 / `fail` 不通过 / `na` 本页无适用数据。 */
+  status: 'pass' | 'fail' | 'na';
+  /** 违规明细（`status === 'fail'` 时非空）。 */
+  violations: AnimationValidationViolation[];
+}
+
+/** 本页一个动画效果的校验摘要。 */
+export interface AnimationValidationEffect {
+  /** 效果序号（从 0 开始）。 */
+  index: number;
+  /** PowerPoint presetID。 */
+  presetID: string;
+  /** 模板家族（`entr` / `emph` / `exit` / `path`）。 */
+  presetClass: string;
+  /** 触发方式；节点上没有触发属性时为 `null`。 */
+  trigger: 'click' | 'meantime' | 'auto' | null;
+  /** 期望时长（毫秒）；读不到时为 `null`。 */
+  expectedDuration: number | null;
+  /** 目标元素的 `spid`；读不到时为 `null`。 */
+  targetSpid: string | null;
+}
+
+/** 单页的动画静态校验报告。 */
+export interface AnimationValidationReport {
+  /** 是否全部通过（`skipped` 时恒为 `true`）。 */
+  ok: boolean;
+  /** 页码；读不到时为 `null`。 */
+  pageNumber: number | null;
+  /** 是否跳过（没有可校验的数据）。 */
+  skipped: boolean;
+  /** 跳过原因；未跳过时为 `null`。 */
+  skipReason: string | null;
+  /** 逐条规则的结果。 */
+  rules: AnimationValidationRuleResult[];
+  /** 本页的效果摘要。 */
+  effects: AnimationValidationEffect[];
+}
+
+/** 演示文稿级选项（Phase 5 / VLD-01）。 */
+export interface PresentationOptions {
+  /**
+   * 是否开启动画静态校验（写盘闸门）。
+   * @default true
+   */
+  validateAnimations: boolean;
+}
+
+/** 演示文稿级的动画静态校验报告。 */
+export interface PresentationAnimationValidationReport {
+  /** 是否全部通过。 */
+  ok: boolean;
+  /** 逐页报告。 */
+  pages: Array<{ pageNumber: number; report: AnimationValidationReport }>;
+  /** 有失败的规则号（去重）。 */
+  failedRules: string[];
+  /** 一句话结论。 */
+  summary: string;
+}
+
 // PRIVATE interface
 export interface IPresentationProps extends PresentationProps {
+  /** 演示文稿级选项（Phase 5 / VLD-01）。 */
+  options: PresentationOptions;
   sections: SectionProps[];
   slideLayouts: SlideLayout[];
   slides: PresSlide[];

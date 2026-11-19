@@ -80,6 +80,7 @@ import {
 import type {
   AddSlideProps,
   IPresentationProps,
+  PresentationOptions,
   PresLayout,
   PresSlide,
   SectionProps,
@@ -311,6 +312,15 @@ export default class PptxGenJS implements IPresentationProps {
     return this._shapes;
   }
 
+  /**
+   * Presentation-level options (Phase 5 / VLD-01).
+   *
+   * `validateAnimations` gates the animation static validation on the write path.
+   * @type {PresentationOptions}
+   * @default { validateAnimations: true }
+   */
+  public options: PresentationOptions = { validateAnimations: true };
+
   constructor() {
     const layout4x3: PresLayout = { name: 'screen4x3', width: 9144000, height: 6858000 };
     const layout16x9: PresLayout = { name: 'screen16x9', width: 9144000, height: 5143500 };
@@ -364,6 +374,7 @@ export default class PptxGenJS implements IPresentationProps {
       addShape: null,
       addTable: null,
       addText: null,
+      validateAnimations: null,
       //
       _name: null,
       _presLayout: this._presLayout,

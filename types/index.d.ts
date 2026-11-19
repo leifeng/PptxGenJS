@@ -46,6 +46,14 @@ declare class PptxGenJS {
    */
   layout: string;
   /**
+   * Presentation-level options (Phase 5 / VLD-01).
+   *
+   * `validateAnimations` gates the animation static validation on write.
+   * @type {PresentationOptions}
+   * @default { validateAnimations: true }
+   */
+  options: PptxGenJS.PresentationOptions;
+  /**
    * Whether Right-to-Left (RTL) mode is enabled
    * @type {boolean}
    */
@@ -141,6 +149,12 @@ declare class PptxGenJS {
    * @param {TableToSlidesProps} props generation options
    */
   tableToSlides(eleId: string, props?: PptxGenJS.TableToSlidesProps): void;
+  /**
+   * Run the animation static validation over every slide (Phase 5 / VLD-01).
+   *
+   * @returns {PptxGenJS.PresentationAnimationValidationReport} per-page report
+   */
+  validateAnimations(): PptxGenJS.PresentationAnimationValidationReport;
 }
 
 declare namespace PptxGenJS {
@@ -2872,6 +2886,12 @@ declare namespace PptxGenJS {
      * @return {string[]} warning list (a copy — mutating it does not affect the slide)
      */
     getAnimationWarnings(): string[];
+    /**
+     * Run the animation static validation over this slide (Phase 5 / VLD-01).
+     *
+     * @returns {AnimationValidationReport} this slide's report
+     */
+    validateAnimations(): AnimationValidationReport;
   }
 
   /* ------------------------------------------------------------------------- *
@@ -3046,5 +3066,87 @@ declare namespace PptxGenJS {
     elId: string;
     /** 挂在该对象上的一条动画配置。 */
     config: AnimationConfig;
+  }
+
+  /* ------------------------------------------------------------------------- *
+   * Animation static validation (Phase 5 / VLD-01) — public type mirror.
+   *
+   * Field-for-field mirror of the internal types in `src/animations/validate.ts`,
+   * which stays the single source of truth. The same names are mirrored in
+   * `types/index.d.ts`; the dual-write assertion in
+   * `tests/animation-templates.test.cjs` fails the regression when one side drifts.
+   * ------------------------------------------------------------------------- */
+
+  /** 一条规则违规（动画静态校验）。 */
+  export interface AnimationValidationViolation {
+    /** 违规描述。 */
+    message: string;
+    /** 修复建议。 */
+    fixHint: string;
+  }
+
+  /** 一条规则的校验结果。 */
+  export interface AnimationValidationRuleResult {
+    /** 规则号（如 `R1`）。 */
+    rule: string;
+    /** 规则标题。 */
+    title: string;
+    /** 规则状态：`pass` 通过 / `fail` 不通过 / `na` 本页无适用数据。 */
+    status: 'pass' | 'fail' | 'na';
+    /** 违规明细（`status === 'fail'` 时非空）。 */
+    violations: AnimationValidationViolation[];
+  }
+
+  /** 本页一个动画效果的校验摘要。 */
+  export interface AnimationValidationEffect {
+    /** 效果序号（从 0 开始）。 */
+    index: number;
+    /** PowerPoint presetID。 */
+    presetID: string;
+    /** 模板家族（`entr` / `emph` / `exit` / `path`）。 */
+    presetClass: string;
+    /** 触发方式；节点上没有触发属性时为 `null`。 */
+    trigger: 'click' | 'meantime' | 'auto' | null;
+    /** 期望时长（毫秒）；读不到时为 `null`。 */
+    expectedDuration: number | null;
+    /** 目标元素的 `spid`；读不到时为 `null`。 */
+    targetSpid: string | null;
+  }
+
+  /** 单页的动画静态校验报告。 */
+  export interface AnimationValidationReport {
+    /** 是否全部通过（`skipped` 时恒为 `true`）。 */
+    ok: boolean;
+    /** 页码；读不到时为 `null`。 */
+    pageNumber: number | null;
+    /** 是否跳过（没有可校验的数据）。 */
+    skipped: boolean;
+    /** 跳过原因；未跳过时为 `null`。 */
+    skipReason: string | null;
+    /** 逐条规则的结果。 */
+    rules: AnimationValidationRuleResult[];
+    /** 本页的效果摘要。 */
+    effects: AnimationValidationEffect[];
+  }
+
+  /** 演示文稿级选项（Phase 5 / VLD-01）。 */
+  export interface PresentationOptions {
+    /**
+     * 是否开启动画静态校验（写盘闸门）。
+     * @default true
+     */
+    validateAnimations: boolean;
+  }
+
+  /** 演示文稿级的动画静态校验报告。 */
+  export interface PresentationAnimationValidationReport {
+    /** 是否全部通过。 */
+    ok: boolean;
+    /** 逐页报告。 */
+    pages: Array<{ pageNumber: number; report: AnimationValidationReport }>;
+    /** 有失败的规则号（去重）。 */
+    failedRules: string[];
+    /** 一句话结论。 */
+    summary: string;
   }
 }
