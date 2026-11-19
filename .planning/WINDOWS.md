@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 0
+open_count: 1
 waived_count: 0
-fixed_count: 4
-total_count: 4
-last_updated: 2026-11-16T07:44:24.764Z
+fixed_count: 7
+total_count: 8
+last_updated: 2026-11-19T09:06:36.220Z
 ---
 
 # Broken Windows Ledger
@@ -19,6 +19,10 @@ last_updated: 2026-11-16T07:44:24.764Z
 | 2 | 2 | deviation | tests/animation-templates.test.cjs |  | Rule 2 fix: test paths now come from scripts/paths.cjs instead of locally redefined constants. | fixed |  | 2026-11-16T07:43:45.840Z | 2026-11-16T07:44:18.080Z |
 | 3 | 2 | deviation | scripts/gen-animation-templates.cjs |  | Rule 2 fix: emission split across tasks - Task 1 emits entrance.ts (51), Task 3 adds the emph class -> emphasis.ts (30). | fixed |  | 2026-11-16T07:43:48.772Z | 2026-11-16T07:44:22.170Z |
 | 4 | 2 | deviation | src/animations/registry.ts |  | Rule 2 fix: Task 3 adds 'import { emphasisTemplates } from ./emphasis' so getTemplateByPresetKey merges both presetClass tables. | fixed |  | 2026-11-16T07:43:50.792Z | 2026-11-16T07:44:24.764Z |
+| 5 | 05 | deviation | src/animations/registry.ts |  | Rule 3 blocking: Object.hasOwn does not compile under this repo tsconfig (TS2550) - lookups switched to Set snapshots. | fixed |  | 2026-11-19T09:06:04.238Z | 2026-11-19T09:06:34.299Z |
+| 6 | 05 | deviation | src/animations/validate.ts |  | Rule 1 bug: expectedDuration took only the first deepest cTn, reading a 500 ms effect as 1 ms - now takes the max delay+dur over all deepest cTns. | fixed |  | 2026-11-19T09:06:05.204Z | 2026-11-19T09:06:35.333Z |
+| 7 | 05 | deviation | src/animations/registry.ts |  | Rule 3 blocking: eslint --fix rewrote 19 unrelated pre-existing lines in registry.ts - reverted to HEAD + new block (137 insertions, 0 deletions). | fixed |  | 2026-11-19T09:06:06.173Z | 2026-11-19T09:06:36.220Z |
+| 8 | 05 | lint-warning | src/animations/registry.ts |  | Pre-existing lint debt (out of scope, not fixed): src/animations/registry.ts has 22 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md. | open |  | 2026-11-19T09:06:07.304Z |  |
 
 ````json
 [
@@ -72,6 +76,58 @@ last_updated: 2026-11-16T07:44:24.764Z
     "reason": "",
     "recorded_at": "2026-11-16T07:43:50.792Z",
     "resolved_at": "2026-11-16T07:44:24.764Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 5,
+    "kind": "deviation",
+    "phase": "05",
+    "file": "src/animations/registry.ts",
+    "line": null,
+    "description": "Rule 3 blocking: Object.hasOwn does not compile under this repo tsconfig (TS2550) - lookups switched to Set snapshots.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-19T09:06:04.238Z",
+    "resolved_at": "2026-11-19T09:06:34.299Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 6,
+    "kind": "deviation",
+    "phase": "05",
+    "file": "src/animations/validate.ts",
+    "line": null,
+    "description": "Rule 1 bug: expectedDuration took only the first deepest cTn, reading a 500 ms effect as 1 ms - now takes the max delay+dur over all deepest cTns.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-19T09:06:05.204Z",
+    "resolved_at": "2026-11-19T09:06:35.333Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 7,
+    "kind": "deviation",
+    "phase": "05",
+    "file": "src/animations/registry.ts",
+    "line": null,
+    "description": "Rule 3 blocking: eslint --fix rewrote 19 unrelated pre-existing lines in registry.ts - reverted to HEAD + new block (137 insertions, 0 deletions).",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-19T09:06:06.173Z",
+    "resolved_at": "2026-11-19T09:06:36.220Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 8,
+    "kind": "lint-warning",
+    "phase": "05",
+    "file": "src/animations/registry.ts",
+    "line": null,
+    "description": "Pre-existing lint debt (out of scope, not fixed): src/animations/registry.ts has 22 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-19T09:06:07.304Z",
+    "resolved_at": null,
     "milestone": "v1.1"
   }
 ]
