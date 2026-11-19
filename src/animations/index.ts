@@ -28,6 +28,7 @@
 
 export {
   ANIMATION_REGISTRY,
+  getEffectByPreset,
   getRegistryEntry,
   resolveEffect,
   getTemplateByPresetKey,

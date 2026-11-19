@@ -2137,6 +2137,143 @@ export function getTemplateByPresetKey(presetKey: string): string {
   );
 }
 
+/** 模板库的四个 presetClass 名字（查表用，避免直接碰原型链）。 */
+const TEMPLATE_CLASS_NAMES: Set<string> = new Set<string>(Object.keys(TEMPLATE_TABLES));
+
+/**
+ * `getEffectByPreset()` 的返回值。
+ *
+ * 只读查询的快照 —— **不带模板正文**：要正文自己走
+ * `getTemplateByPresetKey()`。
+ */
+export interface EffectByPresetResult {
+  /** 是否命中：库里存在该 presetClass + presetID 的模板。 */
+  found: boolean;
+  /** 命中的 presetKey 清单（同一 presetID 的不同 subtype 各占一条）。 */
+  presetKeys: string[];
+  /** 是否是组合体（一个效果名对应多张模板，渲染成两个行为节点）。 */
+  isCombo: boolean;
+  /** 是否是路径类。 */
+  isPath: boolean;
+  /** 命中的模板张数。 */
+  templateCount: number;
+}
+
+/** 把 presetID 归一成一个整数；写法不合法时返回 null（不是 0）。 */
+function normalizePresetID(presetID: number | string): number | null {
+  if (typeof presetID === 'number') {
+    return Number.isFinite(presetID) ? presetID : null;
+  }
+  if (typeof presetID === 'string') {
+    const trimmed = presetID.trim();
+    if (!/^[0-9]+$/.test(trimmed)) {
+      return null;
+    }
+    return Number(trimmed);
+  }
+  return null;
+}
+
+/**
+ * 数模板正文里的行为节点个数。
+ *
+ * 「行为节点」= 带 `presetID` 的 `<p:cTn>` —— 渲染出来就是一个行为段。
+ * 库里的模板一张只带一个行为节点；组合体的两段来自**两张**模板
+ * （D-13：backIn* / backOut* / tada 各命中两张 presetKey）。
+ */
+function countBehaviorNodes(xml: string): number {
+  const matches = xml.match(/<p:cTn\b[^>]*\bpresetID=/g);
+  return matches ? matches.length : 0;
+}
+
+/** 组合体成员模板的 presetKey 集合（懒算：注册表在模块初始化时就填好了）。 */
+let COMBO_PRESET_KEYS: Set<string> | null = null;
+
+/**
+ * 算出「哪些 presetKey 是组合体的成员模板」。
+ *
+ * D-13：一个效果名命中两张 presetKey 就是组合体（backIn* / backOut* /
+ * tada），它渲染出来是两个行为节点。
+ */
+function comboPresetKeys(): Set<string> {
+  if (COMBO_PRESET_KEYS === null) {
+    const keys = new Set<string>();
+    for (const name of Object.keys(ANIMATION_REGISTRY)) {
+      const entry = ANIMATION_REGISTRY[name];
+      if (entry.presetKeys.length > 1) {
+        for (const presetKey of entry.presetKeys) {
+          keys.add(presetKey);
+        }
+      }
+    }
+    COMBO_PRESET_KEYS = keys;
+  }
+  return COMBO_PRESET_KEYS;
+}
+
+/**
+ * 按 (presetClass, presetID) 这一对查模板库。
+ *
+ * 粒度就是这一对 —— `presetSubtype` **不参与**匹配：同一个 presetID 下的
+ * 多个 subtype 全部命中，列在 `presetKeys` 里。
+ *
+ * 组合体的判定取两条线索的「或」：
+ *
+ *   ① 模板正文里带 `presetID` 的行为节点 ≥ 2（模板自身就是两段）；
+ *   ② 该 presetKey 是某个组合体效果名的一张成员模板（D-13）。
+ *
+ * 只读查询：不改注册表、不改模板表，也**从不抛错** —— 查不到就是查不到。
+ *
+ * @param {string} presetClass `entr` | `emph` | `exit` | `path`
+ * @param {number|string} presetID PowerPoint presetID
+ * @returns {EffectByPresetResult} 命中情况
+ */
+export function getEffectByPreset(
+  presetClass: string,
+  presetID: number | string
+): EffectByPresetResult {
+  if (
+    typeof presetClass !== 'string' ||
+    !TEMPLATE_CLASS_NAMES.has(presetClass)
+  ) {
+    return { found: false, presetKeys: [], isCombo: false, isPath: false, templateCount: 0 };
+  }
+  const wanted = normalizePresetID(presetID);
+  if (wanted === null) {
+    return { found: false, presetKeys: [], isCombo: false, isPath: false, templateCount: 0 };
+  }
+  const table = TEMPLATE_TABLES[presetClass];
+  const presetKeys: string[] = [];
+  let isCombo = false;
+  for (const key of Object.keys(table)) {
+    const template = table[key];
+    if (!template || template.presetClass !== presetClass || template.presetId !== wanted) {
+      continue;
+    }
+    presetKeys.push(template.presetKey);
+    if (countBehaviorNodes(template.xml) >= 2) {
+      isCombo = true;
+    }
+  }
+  if (presetKeys.length === 0) {
+    return { found: false, presetKeys: [], isCombo: false, isPath: false, templateCount: 0 };
+  }
+  const comboKeys = comboPresetKeys();
+  for (const presetKey of presetKeys) {
+    if (comboKeys.has(presetKey)) {
+      isCombo = true;
+      break;
+    }
+  }
+  return {
+    found: true,
+    presetKeys,
+    isCombo,
+    isPath: presetClass === 'path',
+    templateCount: presetKeys.length,
+  };
+}
+
 /**
  * 把效果名解析成模板。
  *
