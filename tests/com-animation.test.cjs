@@ -1,0 +1,455 @@
+/**
+ * tests/com-animation.test.cjs —— PowerPoint 实测回归（Phase 5 / VLD-02，计划 05-04）
+ *
+ * 这一层测的是【真 PowerPoint 读到的东西】：Node 侧生成 .pptx →
+ * scripts/com-verify.ps1 无窗口打开它 → 回读每页 TimeLine.MainSequence 的效果数
+ * 与时间属性 → 与同源产出的 tests/fixtures/com/expected.json 逐条比对。
+ *
+ * 断言范围（D-67 / D-69 / D-72）：
+ *   1. 页数一致、每页效果数一致（D-54）；
+ *   2. 逐条比对 trigger / family / Duration（±0.05s）/ TriggerDelayTime（±0.05s）
+ *      / RepeatCount / AutoReverse / Accelerate / Decelerate；
+ *   3. 再与静态校验报告交叉：效果数、expectedDuration（D-61 双向）；
+ *   4. 负例：目标形状不在页面上的坏页，必须被 PowerPoint 拒绝或修复（D-66）；
+ *   5. 本次反写的期望清单必须与仓库里那份逐字节等价（D-49：期望不是快照）。
+ *
+ * COM 读不到的属性不谎报：`*MachineVerifiable: false` 的项跳过比对，
+ * 打印「机器不可验证，转人工 UAT」（D-79 / D-84）。
+ *
+ * 运行方式：
+ *   node tests/com-animation.test.cjs          # fixture 小样（npm test 会跑到）
+ *   node tests/com-animation.test.cjs --full   # 加跑整份 demo（122 页 / 134 效果）
+ *
+ * 本机没有 Office 时打印 SKIPPED 并退出 0；设置 PPTX_TEST_COM_REQUIRED=1 则改为失败。
+ */
+
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+const REPO_ROOT = path.join(__dirname, '..');
+const PS1_PATH = path.join(REPO_ROOT, 'scripts', 'com-verify.ps1');
+const EXPECTED_PATH = path.join(REPO_ROOT, 'tests', 'fixtures', 'com', 'expected.json');
+const GENERATOR = require(path.join(REPO_ROOT, 'tests', 'fixtures', 'com', 'generate-fixture.cjs'));
+
+/** fixture 小样的超时：Windows 上首次起 PowerPoint 约 3–6s，给足余量（D-57）。 */
+const FIXTURE_TIMEOUT_MS = 120000;
+/** 整份 demo（122 页）的读数超时（D-45 / D-57）。 */
+const FULL_TIMEOUT_MS = 600000;
+
+// ── 断言层（沿用仓内其它 *.test.cjs 的写法：累计 failures + 退出码） ──────
+
+let failures = 0;
+let checks = 0;
+
+/**
+ * 记录一条断言。
+ *
+ * @param {string} label 断言名
+ * @param {any} actual 实际值
+ * @param {any} expected 期望值
+ */
+function check(label, actual, expected) {
+  checks += 1;
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures += 1;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: got ${JSON.stringify(actual)} expected ${JSON.stringify(expected)}`);
+}
+
+/**
+ * 记录一条布尔断言。
+ *
+ * @param {string} label 断言名
+ * @param {boolean} condition 条件
+ * @param {string} [detail] 失败时补充说明
+ */
+function checkTrue(label, condition, detail) {
+  checks += 1;
+  if (!condition) failures += 1;
+  console.log(`${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? `: ${detail}` : ''}`);
+}
+
+/**
+ * 记录一条「机器不可验证」的说明：不算断言、不算失败，但必须在输出里留痕。
+ *
+ * @param {string} label 说明对象
+ */
+function noteManual(label) {
+  console.log(`UAT   ${label}: 机器不可验证，转人工 UAT（D-67 / D-79）`);
+}
+
+/**
+ * 毫秒口径浮点比较：±0.05s（D-73）。
+ *
+ * @param {number} actualSeconds COM 读到的秒
+ * @param {number} expectedMs 期望毫秒
+ * @returns {boolean} 是否在容差内
+ */
+function nearMs(actualSeconds, expectedMs) {
+  return Math.abs(actualSeconds * 1000 - expectedMs) <= 50;
+}
+
+// ── COM 可用性与 harness 调用层 ───────────────────────────────────────────
+
+/**
+ * 探一次 PowerPoint COM 是否可用（起一个实例再立刻退出）。
+ *
+ * @returns {boolean} 可用为 true
+ */
+function probeCom() {
+  const script = [
+    'try {',
+    '  $app = New-Object -ComObject PowerPoint.Application',
+    '  $app.Quit()',
+    '  [System.Runtime.InteropServices.Marshal]::ReleaseComObject($app) | Out-Null',
+    "  Write-Output 'COM_OK'",
+    '} catch {',
+    "  Write-Output 'COM_MISSING'",
+    '}',
+  ].join('\n');
+  const result = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
+    { encoding: 'utf8', timeout: 60000 }
+  );
+  if (result.error) return false;
+  return result.status === 0 && String(result.stdout || '').indexOf('COM_OK') !== -1;
+}
+
+/**
+ * 清掉可能残留的 POWERPNT.EXE（超时或异常退出后）。
+ *
+ * @returns {void}
+ */
+function killResidualPowerPoint() {
+  if (process.platform !== 'win32') return;
+  try {
+    spawnSync('taskkill', ['/F', '/IM', 'POWERPNT.EXE'], { encoding: 'utf8', timeout: 30000 });
+  } catch (error) {
+    console.error(`WARN: taskkill 失败：${error && error.message}`);
+  }
+}
+
+/**
+ * 用 harness 读一份 deck，返回解析后的 JSON（D-48：stdout 是唯一数据源）。
+ *
+ * 永远用参数数组 spawn，绝不拼 shell 字符串（T-5-08）。
+ *
+ * @param {string} deckPath 被测 .pptx
+ * @param {number} timeoutMs 超时毫秒
+ * @param {string} label 出错时打印的标签
+ * @returns {{ exitCode: number|null, json: any, stderr: string }|null} 读数；失败返回 null
+ */
+function runHarness(deckPath, timeoutMs, label) {
+  const result = spawnSync(
+    'powershell.exe',
+    ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', PS1_PATH, '-PptxPath', deckPath],
+    { encoding: 'utf8', timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 }
+  );
+  const stderr = String(result.stderr || '');
+  if (result.error && String(result.error.code) === 'ETIMEDOUT') {
+    checkTrue(`${label}：harness 在 ${timeoutMs}ms 内返回`, false, '超时');
+    killResidualPowerPoint();
+    return null;
+  }
+  const stdout = String(result.stdout || '').trim();
+  let json = null;
+  try {
+    json = JSON.parse(stdout);
+  } catch (error) {
+    checkTrue(`${label}：stdout 是单个可解析 JSON`, false, `stdout 前 240 字符 ${JSON.stringify(stdout.slice(0, 240))} stderr ${JSON.stringify(stderr.slice(0, 240))}`);
+    return null;
+  }
+  return { exitCode: result.status, json, stderr };
+}
+
+// ── 比对层 ────────────────────────────────────────────────────────────────
+
+/**
+ * 把一份 COM 读数与期望清单逐页逐条比对。
+ *
+ * @param {string} label 前缀（例如 'fixture'）
+ * @param {any} json harness 输出
+ * @param {any} expected 期望清单
+ * @returns {void}
+ */
+function compareDeck(label, json, expected) {
+  check(`${label}：页数与期望一致`, json.slides.length, expected.totalSlides);
+  let comEffects = 0;
+  for (const page of expected.pages) {
+    const comPage = json.slides[page.pageNumber - 1];
+    if (!comPage) {
+      checkTrue(`${label}：第 ${page.pageNumber} 页存在`, false, 'harness 没有返回该页');
+      continue;
+    }
+    check(`${label}：第 ${page.pageNumber} 页效果数与期望一致`, comPage.effects.length, page.effectCount);
+    comEffects += comPage.effects.length;
+    for (const expectedEffect of page.effects) {
+      const actual = comPage.effects[expectedEffect.index];
+      const where = `${label} p${page.pageNumber}e${expectedEffect.index}(${expectedEffect.effect})`;
+      if (!actual) {
+        checkTrue(`${where}：COM 条目存在`, false, '条数不足');
+        continue;
+      }
+      check(`${where} trigger`, actual.trigger, expectedEffect.trigger);
+      check(`${where} family`, actual.family, expectedEffect.family);
+      checkTrue(`${where} targetShape 非空`, actual.targetShape === true, 'D-62：只判非空');
+      if (expectedEffect.durationMachineVerifiable !== false && expectedEffect.durationMs !== null) {
+        checkTrue(
+          `${where} Duration ≈ ${expectedEffect.durationMs}ms（±50ms）`,
+          nearMs(actual.timing.duration, expectedEffect.durationMs),
+          `COM ${(actual.timing.duration * 1000).toFixed(0)}ms`
+        );
+      } else {
+        noteManual(`${where} Duration（期望 ${expectedEffect.durationMs}ms）`);
+      }
+      checkTrue(
+        `${where} TriggerDelayTime ≈ ${expectedEffect.triggerDelayTimeMs}ms（±50ms）`,
+        nearMs(actual.timing.triggerDelayTime, expectedEffect.triggerDelayTimeMs),
+        `COM ${(actual.timing.triggerDelayTime * 1000).toFixed(0)}ms`
+      );
+      checkTrue(
+        `${where} RepeatCount ∈ ${JSON.stringify(expectedEffect.repeatCountComCandidates)}`,
+        expectedEffect.repeatCountComCandidates.indexOf(actual.timing.repeatCount) !== -1,
+        `COM ${actual.timing.repeatCount}`
+      );
+      if (expectedEffect.autoReverseMachineVerifiable === true) {
+        check(`${where} AutoReverse`, actual.timing.autoReverse, expectedEffect.autoReverse);
+      } else {
+        noteManual(`${where} autoReverse（配置 ${expectedEffect.autoReverse}）`);
+      }
+      if (expectedEffect.accelerateMachineVerifiable === true) {
+        check(`${where} Accelerate`, actual.timing.accelerate, expectedEffect.accelerate);
+      } else {
+        noteManual(`${where} accelerate`);
+      }
+      if (expectedEffect.decelerateMachineVerifiable === true) {
+        check(`${where} Decelerate`, actual.timing.decelerate, expectedEffect.decelerate);
+      } else {
+        noteManual(`${where} decelerate`);
+      }
+    }
+  }
+  check(`${label}：总效果数与期望一致`, comEffects, expected.totalEffects);
+}
+
+/**
+ * 把期望清单与【静态校验报告】交叉一遍（D-61：两个方向都要对得上）。
+ *
+ * @param {string} label 前缀
+ * @param {any} staticReport pptx.validateAnimations() 的结果
+ * @param {any} expected 期望清单
+ * @returns {void}
+ */
+function crossCheckStatic(label, staticReport, expected) {
+  for (const page of expected.pages) {
+    const pageReport = staticReport.pages.find((item) => item.pageNumber === page.pageNumber);
+    if (!pageReport) {
+      checkTrue(`${label}：静态报告含第 ${page.pageNumber} 页`, false);
+      continue;
+    }
+    check(`${label}：第 ${page.pageNumber} 页静态条目数与期望一致`, pageReport.report.effects.length, page.effectCount);
+    for (const expectedEffect of page.effects) {
+      const effect = pageReport.report.effects[expectedEffect.index];
+      check(
+        `${label} p${page.pageNumber}e${expectedEffect.index} durationMs 取自静态 expectedDuration`,
+        expectedEffect.durationMs,
+        effect ? effect.expectedDuration : null
+      );
+    }
+  }
+}
+
+// ── 失败取证（D-59）：把出问题那一页的 slideN.xml 落到临时目录 ────────────
+
+/**
+ * 导出指定页的 slide XML，供失败时人工定位。
+ *
+ * @param {string} deckPath 被测 .pptx
+ * @param {number} pageNumber 页码（从 1 开始）
+ * @param {string} outDir 输出目录
+ * @returns {Promise<string|null>} 落盘路径；取不到时为 null
+ */
+async function dumpSlideXml(deckPath, pageNumber, outDir) {
+  try {
+    const JSZip = require('jszip');
+    const zip = await JSZip.loadAsync(fs.readFileSync(deckPath));
+    const entry = zip.file(`ppt/slides/slide${pageNumber}.xml`);
+    if (!entry) return null;
+    const xml = await entry.async('string');
+    fs.mkdirSync(outDir, { recursive: true });
+    const target = path.join(outDir, `slide${pageNumber}.xml`);
+    fs.writeFileSync(target, xml, 'utf8');
+    return target;
+  } catch (error) {
+    console.error(`WARN: slide XML 导出失败：${error && error.message}`);
+    return null;
+  }
+}
+
+// ── 三个场景 ──────────────────────────────────────────────────────────────
+
+/**
+ * 场景一/二：fixture 正例（静态前置 + 同源期望 + COM 比对）。
+ *
+ * @param {string} tempDir 临时目录
+ * @returns {Promise<void>}
+ */
+async function runFixtureCase(tempDir) {
+  const deckPath = path.join(tempDir, 'com-fixture.pptx');
+  const built = await GENERATOR.buildFixture({ pptxPath: deckPath });
+  const expected = built.expected;
+
+  // D-53：先把静态校验跑绿，再谈得上交给 PowerPoint。
+  checkTrue('fixture 静态校验全绿（D-53 前置）', built.staticReport.ok === true, built.staticReport.summary);
+  if (built.staticReport.ok !== true) {
+    const bad = built.staticReport.pages
+      .filter((page) => !page.report.ok)
+      .map((page) => `p${page.pageNumber}:${page.report.rules.filter((rule) => rule.status === 'fail').map((rule) => rule.rule).join('/')}`);
+    checkTrue('fixture 静态校验失败页明细', false, bad.join(' '));
+    return;
+  }
+
+  // D-49：期望清单必须是生成器产物，不能是手抄的快照。
+  const repoExpected = JSON.parse(fs.readFileSync(EXPECTED_PATH, 'utf8'));
+  checkTrue(
+    'expected.json 与生成器本次产物逐字节等价（D-49）',
+    JSON.stringify(repoExpected) === JSON.stringify(expected),
+    '不一致时重跑：node tests/fixtures/com/generate-fixture.cjs --update'
+  );
+
+  crossCheckStatic('fixture', built.staticReport, expected);
+
+  const got = runHarness(deckPath, FIXTURE_TIMEOUT_MS, 'fixture');
+  if (!got) return;
+  checkTrue('fixture：harness available 为 true', got.json.available === true, `errors ${JSON.stringify(got.json.errors)}`);
+  checkTrue('fixture：harness 没有报错', (got.json.errors || []).length === 0, JSON.stringify(got.json.errors));
+  compareDeck('fixture', got.json, expected);
+
+  // 失败取证：只要这一轮有 FAIL，就把涉及页面的 XML 落盘（D-59）。
+  if (failures > 0) {
+    for (const pageNumber of [1, 6, 8, 9, 12]) {
+      const dumped = await dumpSlideXml(deckPath, pageNumber, path.join(tempDir, 'forensics'));
+      if (dumped) console.error(`INFO: 取证 XML（slide ${pageNumber}）：${dumped}`);
+    }
+  }
+}
+
+/**
+ * 场景三：负例 —— 目标形状不在页面上的坏页必须被拒绝或修复（D-66）。
+ *
+ * 用 `pptx.options.validateAnimations = false` 绕过静态闸门（D-41 key_link：这是唯一绕法）。
+ *
+ * @param {string} tempDir 临时目录
+ * @returns {Promise<void>}
+ */
+async function runNegativeCase(tempDir) {
+  const { loadTsModule } = require(path.join(REPO_ROOT, 'tests', 'load-animation-module.cjs'));
+  const pptxModule = loadTsModule('src/pptxgen.ts');
+  const PptxGenJS = pptxModule.default || pptxModule;
+  const pptx = new PptxGenJS();
+  pptx.options.validateAnimations = false;
+  const slide = pptx.addSlide();
+  slide._slideObjects.push({ _type: 'ghost', options: { id: 'ghost1' } });
+  slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
+  slide.addAnimation('ghost1', { effect: 'fadeIn', duration: 500 });
+  const badPath = path.join(tempDir, 'com-fixture-bad.pptx');
+  await pptx.writeFile({ fileName: badPath });
+
+  const got = runHarness(badPath, FIXTURE_TIMEOUT_MS, '负例');
+  if (!got) return;
+  const markers = (got.json.errors || []).join(' ');
+  const rejected = got.exitCode !== 0 || /open-failed|read-failed|repair|修复/i.test(markers);
+  const comEffects = Array.isArray(got.json.slides) && got.json.slides.length > 0 ? got.json.slides[0].effects.length : 0;
+  const repaired = comEffects < 1;
+  checkTrue(
+    '负例：坏页被 PowerPoint 拒绝或修复（D-66）',
+    rejected || repaired,
+    `exit=${got.exitCode} errors=${JSON.stringify(got.json.errors)} 残留效果数=${comEffects}`
+  );
+  if (repaired && !rejected) {
+    console.log('INFO: PowerPoint 侧重修了坏页并丢掉了坏效果（效果数 0）');
+  }
+}
+
+/**
+ * 场景四（--full）：整份 demo —— 122 页 / 134 效果 / 触发计数 1:123、2:11、3:0（D-83）。
+ *
+ * @param {string} tempDir 临时目录
+ * @returns {void}
+ */
+function runFullCase(tempDir) {
+  const deckPath = path.join(tempDir, 'PptxGenJS_Animation_Demo.pptx');
+  const generated = spawnSync(process.execPath, [path.join(REPO_ROOT, 'demos', 'node', 'demo_animation.js'), deckPath], {
+    encoding: 'utf8',
+    timeout: FULL_TIMEOUT_MS,
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  checkTrue('full：demo deck 生成成功', generated.status === 0, String(generated.stderr || '').slice(-400));
+  if (generated.status !== 0) return;
+
+  const got = runHarness(deckPath, FULL_TIMEOUT_MS, 'full');
+  if (!got) return;
+  const triggers = { click: 0, with: 0, after: 0 };
+  let effects = 0;
+  for (const page of got.json.slides) {
+    for (const effect of page.effects) {
+      effects += 1;
+      if (Object.prototype.hasOwnProperty.call(triggers, effect.trigger)) triggers[effect.trigger] += 1;
+    }
+  }
+  check('full：总页数', got.json.slides.length, 122);
+  check('full：总效果数', effects, 134);
+  check('full：triggerType 分布（1:click / 2:with / 3:after）', triggers, { click: 123, with: 11, after: 0 });
+}
+
+// ── 入口 ──────────────────────────────────────────────────────────────────
+
+/**
+ * 主流程。
+ *
+ * @returns {Promise<void>}
+ */
+async function main() {
+  const full = process.argv.slice(2).indexOf('--full') !== -1;
+
+  checkTrue('scripts/com-verify.ps1 存在', fs.existsSync(PS1_PATH), PS1_PATH);
+  if (!fs.existsSync(PS1_PATH)) process.exit(1);
+
+  if (!probeCom()) {
+    console.log('SKIPPED: PowerPoint COM 不可用（本机未安装 Office）');
+    console.log('  装好 Office 后重跑；或设置 PPTX_TEST_COM_REQUIRED=1 让本机缺 Office 时直接失败。');
+    console.log('  只跑静态回归：node tests/run-all.cjs');
+    if (process.env.PPTX_TEST_COM_REQUIRED === '1') {
+      console.log('FAIL  PPTX_TEST_COM_REQUIRED=1 但 PowerPoint COM 不可用');
+      process.exit(1);
+    }
+    process.exit(0);
+  }
+
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pptx-com-test-'));
+  try {
+    await runFixtureCase(tempDir);
+    await runNegativeCase(tempDir);
+    if (full) runFullCase(tempDir);
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+
+  console.log('');
+  console.log(`=== com-animation：${checks} 条断言，${failures} 条失败 ===`);
+  if (failures > 0) {
+    console.log('FAIL  PowerPoint 实测与期望不一致（明细见上）');
+  } else {
+    console.log('PASS  PowerPoint 实测与期望一致（COM 口径）');
+  }
+  process.exit(failures === 0 ? 0 : 1);
+}
+
+main().catch((error) => {
+  console.error(`FAIL  com-animation 抛出异常：${error && error.stack ? error.stack : error}`);
+  process.exit(1);
+});

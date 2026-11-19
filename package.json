@@ -21,6 +21,8 @@
     "ship": "gulp ship",
     "defs": "gulp reactTestDefs",
     "test": "node tests/run-all.cjs",
+    "test:com": "node tests/com-animation.test.cjs --full",
+    "test:com:ps": "powershell -ExecutionPolicy Bypass -File scripts/com-verify.ps1",
     "gen:animations": "node scripts/gen-animation-templates.cjs",
     "gen:animations:check": "node scripts/gen-animation-templates.cjs --check",
     "watch": "rollup -cw",
