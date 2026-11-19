@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-01-PLAN.md
-last_updated: "2026-11-19T09:02:44.334Z"
+stopped_at: Completed 05-02-PLAN.md
+last_updated: "2026-11-19T10:31:51.326Z"
 last_activity: 2026-11-19
 last_activity_desc: Phase 05 execution started
-state_head: 7bd5851c533b835683cf61dfa138408fe4995bbc
+state_head: 8b71ad3f2fc27bf7aa983d772e2ece8f16c51356
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 15
+  completed_plans: 16
   percent: 50
 ---
 
@@ -143,7 +143,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 2 of 6
+Plan: 3 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-19 — Phase 05 execution started
@@ -159,8 +159,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-19T09:02:20.972Z
-**Stopped at:** Completed 05-01-PLAN.md
+**Last session:** 2026-11-19T10:31:49.895Z
+**Stopped at:** Completed 05-02-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -182,6 +182,7 @@ Progress: [█████░░░░░] 50%
 | Phase 04 P03 | 31min | 4 tasks | 3 files |
 | Phase 04 P04 | 18min | 4 tasks | 4 files |
 | Phase 05 P01 | 20 min | 3 tasks | 4 files |
+| Phase 05 P05-02 | 1h 17m | 3 tasks | 7 files |
 
 ## Decisions
 
@@ -265,3 +266,8 @@ Progress: [█████░░░░░] 50%
 - [Phase 05]: 组合体判定取「模板正文里带 presetID 的行为节点 >= 2」或「命中组合体效果名的成员模板」两条线索的或 —— 组合体的两段来自两张模板
 - [Phase 05]: expectedDuration 取最深层全部 cTn 的 delay+dur 最大值 —— p:set 的辅助 cTn(dur=1) 与 p:animEffect 的 cTn(dur=500) 同深度，只取第一个会把 500 读成 1
 - [Phase 05]: 页面 XML 解析失败落成 R1 的 fail（fail-closed），其余规则 na —— 绝不把「解析不了」报成 pass 或静默跳过
+- [Phase 05]: 写盘闸门落在 makeXmlSlide()，错误前缀固定为 ERROR: write() error: — makeXmlSlide 是 write / writeFile / stream 三条写盘路径的唯一汇合点（PROJECT.md 硬规则）；写盘接口就叫 write()，沿用既有错误契约可以与引擎的 ERROR: addAnimation() error: 区分开。
+- [Phase 05]: 渲染与校验分离：页面 XML 只由 renderSlideXml() 拼一次 — 页级入口 slide.validateAnimations() 与写盘入口共用同一份渲染结果，两处结论不可能不一致（D-15）。
+- [Phase 05]: 四个公开动画校验类型照运行时产物收紧（trigger 可空、targetSpid 为 string|null） — 05-01 内核 buildEffects() 产出的 trigger 可能是 null、targetSpid 是字符串 spid；照抄计划字面量会让公开类型撒谎并在 slide.ts 里逼出一次不安全强转。
+- [Phase 05]: 关闭校验开关时规则状态一律写 na，skipReason 与警告都写明「已跳过」 — 计划禁止把「没有适用数据」报成 pass —— 「没查」与「查过且通过」必须可区分（T-5-03 的缓解口径）。
+- [Phase 05]: 校验上下文按每条动画配置经注册表解析，解析不了的条目只告警不抛错，组合体按 2 段计 — 校验器永不抛错（沿用 05-01 的 D-01 / D-04）；组合体 2 段与内核的展开口径一致，否则正常的 combo 会被误判成段数不符。
