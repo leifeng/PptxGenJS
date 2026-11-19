@@ -1,0 +1,357 @@
+'use strict';
+
+/**
+ * tests/animation-validation.test.cjs —— 05-01 的校验器测试。
+ *
+ * 覆盖四件事：
+ *
+ *   1. 正常页：七条规则全部 pass，报告的字段契约是固定的（D-07）；
+ *   2. **逐条注入一个违反项**：那条规则 fail，其余规则仍然 pass ——
+ *      这是 D-34 要求的「非空洞校验」，不是只跑一遍看个绿灯；
+ *   3. 没有适用数据时是 **na**，不是 pass（D-27）；
+ *   4. 坏 XML **不抛错**，落成 R1 的 fail（fail-closed，T-5-01）。
+ *
+ * 所有注入都在内存里的字符串副本上做，不碰仓库里的任何文件。
+ */
+
+const path = require('path');
+const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs'));
+
+const { validateAnimationTiming } = loadTsModule('src/animations/validate.ts');
+const engine = loadTsModule('src/animations/engine.ts');
+
+let failures = 0;
+let checks = 0;
+
+function check(label, actual, expected) {
+  checks++;
+  const ok = actual === expected;
+  if (!ok) {
+    failures++;
+  }
+  console.log(
+    (ok ? 'PASS' : 'FAIL') +
+      '  ' +
+      label +
+      (ok ? '' : '  —— 期望 ' + JSON.stringify(expected) + '，实际 ' + JSON.stringify(actual))
+  );
+}
+
+function checkTrue(label, condition, detail) {
+  checks++;
+  if (!condition) {
+    failures++;
+  }
+  console.log((condition ? 'PASS' : 'FAIL') + '  ' + label + (condition ? '' : '  —— ' + (detail || '')));
+}
+
+/** 一页里带一个形状（spid = 2）。 */
+const SLIDE_OPEN =
+  '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+  '<p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="shape1"/></p:nvSpPr></p:sp></p:spTree></p:cSld>';
+const SLIDE_CLOSE = '</p:sld>';
+
+/**
+ * 用引擎渲染出一页真实的动画时序（fadeIn / 500ms / click）。
+ *
+ * 走的是生产路径：preparePageEffects → renderEffectSegments →
+ * renderTimingEnvelope（「<p:bldP>」由测试自己拼 —— 引擎里那条
+ * renderBuildParagraph 是私有的）。
+ */
+function buildSlideXml() {
+  const host = { _slideObjects: [{ _type: 'shape', options: { id: 'shape1' } }] };
+  const entries = [
+    { elId: 'shape1', config: { effect: 'fadeIn', duration: 500, trigger: 'click' } }
+  ];
+  const prepared = engine.preparePageEffects(host, entries);
+  const segments = engine.renderEffectSegments(prepared, { next: 3 });
+  const bldPs = prepared.map((effect) =>
+    effect.segmentGrpIds
+      .map((grpId) => '<p:bldP spid="' + effect.spid + '" grpId="' + grpId + '" animBg="1"/>')
+      .join('')
+  );
+  return SLIDE_OPEN + engine.renderTimingEnvelope(segments, bldPs) + SLIDE_CLOSE;
+}
+
+const BASE_XML = buildSlideXml();
+
+/** 配置上下文：一条效果，模板库里查得到，段数也跟页面上对得上。 */
+const GOOD_CTX = {
+  pageNumber: 1,
+  effects: [{ presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 }]
+};
+
+/** 取某一条规则的结果。 */
+function ruleOf(report, rule) {
+  return report.rules.find((item) => item.rule === rule);
+}
+
+/** 页面上所有 cTn 的 id（文档顺序）。 */
+function cTnIds(xml) {
+  const re = /<p:cTn\b[^>]*\bid="([^"]+)"/g;
+  const ids = [];
+  let match = re.exec(xml);
+  while (match !== null) {
+    ids.push(match[1]);
+    match = re.exec(xml);
+  }
+  return ids;
+}
+
+/** 把第 n 个 cTn 的 id 改成别的值。 */
+function setCTnId(xml, position, newId) {
+  const re = /<p:cTn\b[^>]*\bid="[^"]+"[^>]*>/g;
+  let count = 0;
+  let match = re.exec(xml);
+  while (match !== null) {
+    count++;
+    if (count === position) {
+      const tag = match[0].replace(/\bid="[^"]+"/, 'id="' + newId + '"');
+      return xml.slice(0, match.index) + tag + xml.slice(match.index + match[0].length);
+    }
+    match = re.exec(xml);
+  }
+  return xml;
+}
+
+/** 把带 presetID 的那个 cTn 的 nodeType 换掉。 */
+function setBehaviorNodeType(xml, nodeType) {
+  const re = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/g;
+  const match = re.exec(xml);
+  if (match === null) {
+    return xml;
+  }
+  const tag = match[0].replace(/\bnodeType="[^"]*"/, 'nodeType="' + nodeType + '"');
+  return xml.slice(0, match.index) + tag + xml.slice(match.index + match[0].length);
+}
+
+/** 让第一个 spTgt 指向一个页面上不存在的元素。 */
+function pointSpTgtToNothing(xml) {
+  return xml.replace(/<p:spTgt\b[^>]*\bspid="[^"]*"[^>]*>/, '<p:spTgt spid="9999"/>');
+}
+
+/**
+ * 断言：只有目标规则 fail，其余规则仍然 pass。
+ *
+ * @param {string} label 用例名
+ * @param {object} report 校验报告
+ * @param {string} targetRule 目标规则号（R1..R7）
+ */
+function assertOnlyFails(label, report, targetRule) {
+  const failed = report.rules.filter((item) => item.status === 'fail').map((item) => item.rule);
+  checkTrue(
+    label + '：只有 ' + targetRule + ' 判 fail',
+    failed.length === 1 && failed[0] === targetRule,
+    '实际 fail 集合：' + JSON.stringify(failed)
+  );
+  const others = report.rules.filter((item) => item.rule !== targetRule);
+  const notPass = others
+    .filter((item) => item.status !== 'pass')
+    .map((item) => item.rule + '=' + item.status);
+  checkTrue(
+    label + '：其余规则仍然 pass',
+    notPass.length === 0,
+    '不是 pass 的规则：' + JSON.stringify(notPass)
+  );
+  const target = ruleOf(report, targetRule);
+  checkTrue(
+    label + '：' + targetRule + ' 列出了违反项',
+    target.violations.length > 0,
+    '违反项数量为 0'
+  );
+  const bare = target.violations.filter(
+    (violation) =>
+      typeof violation.message !== 'string' ||
+      violation.message.length === 0 ||
+      typeof violation.fixHint !== 'string' ||
+      violation.fixHint.length === 0
+  );
+  checkTrue(
+    label + '：每条违反项都带 message 与 fixHint',
+    bare.length === 0,
+    JSON.stringify(bare)
+  );
+  checkTrue(
+    label + '：报告整体 ok === false',
+    report.ok === false,
+    '实际 ok=' + report.ok
+  );
+}
+
+// ── 场景一：正常页 ───────────────────────────────────────────────
+console.log('— 场景一：正常页，七条规则全部 pass —');
+const good = validateAnimationTiming(BASE_XML, GOOD_CTX);
+check('正常页 ok 为 true', good.ok, true);
+check('正常页 skipped 为 false', good.skipped, false);
+check('正常页 skipReason 为 null', good.skipReason, null);
+check('正常页 pageNumber 取自上下文', good.pageNumber, 1);
+check('规则条数是 7', good.rules.length, 7);
+check(
+  '规则顺序是 R1..R7',
+  good.rules.map((item) => item.rule).join(','),
+  'R1,R2,R3,R4,R5,R6,R7'
+);
+checkTrue(
+  '七条规则全部 pass',
+  good.rules.every((item) => item.status === 'pass'),
+  JSON.stringify(good.rules.map((item) => item.rule + '=' + item.status))
+);
+check(
+  '状态取值只有 pass/fail/na',
+  good.rules.every((item) => ['pass', 'fail', 'na'].indexOf(item.status) !== -1),
+  true
+);
+const slugs = [
+  'cTn-id-unique',
+  'grpId<->bldLst',
+  'spid-exists',
+  'nodeType-valid',
+  'first-effect-not-afterEffect',
+  'presetClass-aligned',
+  'effect-count-matches'
+];
+slugs.forEach((slug, index) => {
+  checkTrue(
+    '规则 ' + good.rules[index].rule + ' 的标题含 slug「' + slug + '」',
+    good.rules[index].title.indexOf(slug) !== -1,
+    good.rules[index].title
+  );
+});
+
+console.log('— 场景一之二：报告字段契约固定 —');
+check(
+  '报告的键就是 ok/pageNumber/skipped/skipReason/rules/effects',
+  Object.keys(good).sort().join(','),
+  'effects,ok,pageNumber,rules,skipReason,skipped'
+);
+check(
+  '规则项的键就是 rule/title/status/violations',
+  Object.keys(good.rules[0]).sort().join(','),
+  'rule,status,title,violations'
+);
+check(
+  '效果项的键就是 index/presetID/presetClass/trigger/expectedDuration/targetSpid',
+  Object.keys(good.effects[0]).sort().join(','),
+  'expectedDuration,index,presetClass,presetID,targetSpid,trigger'
+);
+check('效果清单有一条', good.effects.length, 1);
+check('效果的 index 是 0', good.effects[0].index, 0);
+check('效果的 presetID 是 10', good.effects[0].presetID, '10');
+check('效果的 presetClass 是 entr', good.effects[0].presetClass, 'entr');
+check('效果的 trigger 是 click', good.effects[0].trigger, 'click');
+check('效果的 expectedDuration 是 500（毫秒）', good.effects[0].expectedDuration, 500);
+check('效果的 targetSpid 是 2', good.effects[0].targetSpid, '2');
+
+console.log('— 场景一之三：没有上下文的页面 —— R6/R7 是 na，不是 pass —');
+const noCtx = validateAnimationTiming(BASE_XML);
+check('没有上下文时 R6 是 na', ruleOf(noCtx, 'R6').status, 'na');
+check('没有上下文时 R7 是 na', ruleOf(noCtx, 'R7').status, 'na');
+check('没有上下文时其余规则仍然 pass', ruleOf(noCtx, 'R1').status, 'pass');
+
+// ── 场景二：逐条注入一个违反项 ───────────────────────────────────
+console.log('— 场景二：逐条注入违反项 —');
+
+const r1Xml = setCTnId(BASE_XML, cTnIds(BASE_XML).length, cTnIds(BASE_XML)[0]);
+const r1Report = validateAnimationTiming(r1Xml, GOOD_CTX);
+assertOnlyFails('R1 · cTn id 重复', r1Report, 'R1');
+checkTrue(
+  'R1 的违反项带节点定位（第几个 cTn）',
+  ruleOf(r1Report, 'R1').violations[0].message.indexOf('第') !== -1,
+  ruleOf(r1Report, 'R1').violations[0].message
+);
+
+const r2Xml = BASE_XML.replace(/<p:bldP\b[^>]*\/>/g, '');
+const r2Report = validateAnimationTiming(r2Xml, GOOD_CTX);
+assertOnlyFails('R2 · 有 bldLst 却没有 bldP', r2Report, 'R2');
+
+const r2NaXml = BASE_XML.replace(/<p:bldLst>[\s\S]*?<\/p:bldLst>/, '');
+const r2NaReport = validateAnimationTiming(r2NaXml, GOOD_CTX);
+check('R2 · 完全没有 bldLst 时是 na', ruleOf(r2NaReport, 'R2').status, 'na');
+check('R2 · 完全没有 bldLst 时其余规则不受影响', ruleOf(r2NaReport, 'R1').status, 'pass');
+
+const r3Report = validateAnimationTiming(pointSpTgtToNothing(BASE_XML), GOOD_CTX);
+assertOnlyFails('R3 · spid 指向不存在的元素', r3Report, 'R3');
+
+const r4Report = validateAnimationTiming(setBehaviorNodeType(BASE_XML, 'bogusNodeType'), GOOD_CTX);
+assertOnlyFails('R4 · nodeType 取值非法', r4Report, 'R4');
+
+const r5Report = validateAnimationTiming(setBehaviorNodeType(BASE_XML, 'afterEffect'), GOOD_CTX);
+assertOnlyFails('R5 · 第一个效果是 afterEffect', r5Report, 'R5');
+
+const r6Ctx = {
+  pageNumber: 1,
+  effects: [{ presetClass: 'zzz', presetID: '999999', trigger: 'click', segmentCount: 1 }]
+};
+const r6Report = validateAnimationTiming(BASE_XML, r6Ctx);
+assertOnlyFails('R6 · 配置里的 presetClass/presetID 库里没有', r6Report, 'R6');
+
+const r7Ctx = {
+  pageNumber: 1,
+  effects: [
+    { presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 },
+    { presetClass: 'entr', presetID: '11', trigger: 'click', segmentCount: 1 }
+  ]
+};
+const r7Report = validateAnimationTiming(BASE_XML, r7Ctx);
+assertOnlyFails('R7 · 配置两个效果、页面上只渲染一个', r7Report, 'R7');
+
+// ── 场景三：没有适用数据时是 na ───────────────────────────────────
+console.log('— 场景三：没有适用数据时是 na，不是 pass —');
+const bareSlide = SLIDE_OPEN + SLIDE_CLOSE;
+const bareReport = validateAnimationTiming(bareSlide);
+check(
+  '没有 cTn 时七条规则全是 na',
+  bareReport.rules.map((item) => item.status).join(','),
+  'na,na,na,na,na,na,na'
+);
+checkTrue(
+  '没有适用数据时没有一条被判 pass',
+  bareReport.rules.every((item) => item.status !== 'pass'),
+  JSON.stringify(bareReport.rules.map((item) => item.rule + '=' + item.status))
+);
+check('没有 p:timing 时 skipped 为 true', bareReport.skipped, true);
+checkTrue(
+  '没有 p:timing 时给出 skipReason',
+  typeof bareReport.skipReason === 'string' && bareReport.skipReason.length > 0,
+  String(bareReport.skipReason)
+);
+check('没有 p:timing 时 ok 仍为 true（没有 fail）', bareReport.ok, true);
+
+// ── 场景四：坏 XML 不抛错 ─────────────────────────────────────────
+console.log('— 场景四：坏 XML 不抛错，落成 R1 的 fail —');
+const truncated = BASE_XML.slice(0, BASE_XML.indexOf('<p:timing>') + 60);
+let broken = null;
+try {
+  broken = validateAnimationTiming(truncated, GOOD_CTX);
+} catch (error) {
+  broken = { threw: String(error) };
+}
+checkTrue('截断的 XML 没有抛错', broken && broken.threw === undefined, JSON.stringify(broken));
+check('截断的 XML ok 为 false', broken.ok, false);
+check('截断的 XML R1 是 fail', ruleOf(broken, 'R1').status, 'fail');
+checkTrue(
+  '截断的 XML 报出「XML 无法解析」',
+  ruleOf(broken, 'R1').violations[0].message.indexOf('XML 无法解析') !== -1,
+  ruleOf(broken, 'R1').violations[0].message
+);
+check(
+  '截断的 XML 其余规则全是 na',
+  broken.rules.slice(1).map((item) => item.status).join(','),
+  'na,na,na,na,na,na'
+);
+
+// ── 场景五：行为片段（没有 p:timing 外壳）也能校验 ─────────────────
+console.log('— 场景五：行为片段也能校验 —');
+const fragment = BASE_XML.slice(
+  BASE_XML.indexOf('<p:tnLst>'),
+  BASE_XML.indexOf('</p:tnLst>') + '</p:tnLst>'.length
+);
+const fragmentReport = validateAnimationTiming(fragment);
+checkTrue('行为片段没有抛错', fragmentReport !== undefined, 'undefined');
+check('行为片段的 R1 会真的去查（不是 na）', ruleOf(fragmentReport, 'R1').status, 'pass');
+check('行为片段的 R2 是 na（没有 bldLst）', ruleOf(fragmentReport, 'R2').status, 'na');
+
+// ── 收尾 ─────────────────────────────────────────────────────────
+console.log('');
+console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
+process.exit(failures === 0 ? 0 : 1);
