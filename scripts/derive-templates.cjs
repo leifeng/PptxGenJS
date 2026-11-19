@@ -7,7 +7,8 @@
  * 派生规则（计划 02-02 锁定）：
  *
  *   1. 内层 `<p:cTn>`：`presetClass` → `exit`，`presetSubtype` → 分配到的
- *      subtype，`fill="hold"` → `fill="remove"`（本来就是 `remove` 就保持）。
+ *      subtype；`fill` **原样保留来源模板的取值**（D-89：退场族的行为终态
+ *      也是「保留」而不是「丢弃」，不再逐条改写成 `remove`）。
  *   2. `<p:animEffect transition="in">` → `transition="out"`。
  *   3. 运动反向：`<p:anim>` 的 from/to 互换、`<p:tavLst>` 的取值序列逆序、
  *      `<p:animScale>` 的 from/to 互换、`<p:animRot>` / `<p:anim by>` 取反。
@@ -220,8 +221,8 @@ function findInnerCTn(xml) {
 }
 
 /**
- * 改写内层 `<p:cTn>`：presetClass → exit，presetSubtype → 分配值，
- * `fill="hold"` → `fill="remove"`。
+ * 改写内层 `<p:cTn>`：presetClass → exit，presetSubtype → 分配值；
+ * `fill` 原样保留（D-89）。
  *
  * @param {string} xml 模板文本
  * @param {number} presetSubtype 分配到的 subtype
@@ -236,11 +237,12 @@ function rewriteInnerCTn(xml, presetSubtype) {
   let tag = inner.tag;
   tag = tag.replace(/presetClass="[^"]*"/, 'presetClass="exit"');
   tag = tag.replace(/presetSubtype="[^"]*"/, `presetSubtype="${presetSubtype}"`);
-  if (/fill="[^"]*"/.test(tag)) {
-    tag = tag.replace(/fill="[^"]*"/, 'fill="remove"');
-  } else {
-    tag = tag.replace(/(presetSubtype="[^"]*")/, '$1 fill="remove"');
-  }
+  // D-89：fill 必须保留来源模板的取值，不再改写成 remove。
+  // 退场与入场一样是「行为终态保留」（ST_TLTimeFillState 的 hold）—— 把本体
+  // 改成 remove 会让 PowerPoint 在行为结束丢弃终态，退场就表现为「形状提前
+  // 回弹」，与真实 PowerPoint 产物不一致。渲染期 rewriteInnerFill() 仍按家族
+  // 推导覆写一次作兜底，但模板本体自己就是对的，兜底不再承担纠偏；来源模板
+  // 本来没有 fill 属性时同样不注入（与引擎「没写就不注入」的口径一致）。
 
   return xml.slice(0, inner.start) + tag + xml.slice(inner.end);
 }

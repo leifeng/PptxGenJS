@@ -715,6 +715,10 @@ if (require.main === module) {
 }
 
 module.exports = {
+  // 计数真相源（D-19 / 计划 05-05）：回归测试对着这两个常量断言库容，
+  // 而不是在测试里再抄一份数字 —— 库一改，断言的期望值跟着走。
+  LIBRARY_COUNTS,
+  EXPECTED_LIBRARY_TOTAL,
   generateAll,
   checkAll,
   extractTemplates,
