@@ -518,12 +518,145 @@ async function runGateSection() {
   }
 }
 
+/** 真实语料自检（05-03 Task 2，D-30 / D-31 / D-32）。 */
+function runRealCorpusChecks() {
+  // 42 份真实整页 XML 与 42 份真实行为片段是**逐字节**入库的夹具（scripts/copy-real-samples.cjs），
+  // 这里拿校验器一份一份地过。合格线（D-31）：规则 1/3/4/5 pass，规则 2/6/7 na（真实导出里没有
+  // <p:bldLst>、也没有配置上下文），ok === true，每页恰好 1 个效果。片段没有 <p:cNvPr>，
+  // 所以规则 3 自动 na，不该被误判失败（D-32）。
+  console.log('— 场景八：42 页 + 42 片段真实语料自检 —');
+
+  const nodeFs = require('fs');
+
+  const REAL_SAMPLES_DIR = path.join(__dirname, 'fixtures', 'real-samples');
+  const EXPECTED_SAMPLE_COUNT = 42;
+
+  /** 文件名里第一段数字 —— 与 scripts/copy-real-samples.cjs 完全同一排序规则。 */
+  function sampleOrder(name) {
+    const match = name.match(/[0-9]+/);
+    return match === null ? 0 : parseInt(match[0], 10);
+  }
+
+  /** 按前缀取夹具文件名，按「第一段数字升序」排序。 */
+  function listSamples(prefix) {
+    const pattern = new RegExp('^' + prefix + '[0-9]+[.]xml$');
+    return nodeFs
+      .readdirSync(REAL_SAMPLES_DIR)
+      .filter((name) => pattern.test(name))
+      .sort((left, right) => sampleOrder(left) - sampleOrder(right));
+  }
+
+  /**
+   * 只在失败时打印的断言。42 份 × 每份十几条，逐条打印会把输出淹掉，
+   * 所以静默通过、只在失败时喊一声 —— 仍然是逐份逐条断言，不是抽样。
+   */
+  function checkQuiet(label, actual, expected) {
+    checks++;
+    if (actual === expected) {
+      return;
+    }
+    failures++;
+    console.log('FAIL  ' + label + '  —— 期望 ' + JSON.stringify(expected) + '，实际 ' + JSON.stringify(actual));
+  }
+
+  const realSlides = listSamples('slide');
+  const realFragments = listSamples('fragment');
+  check('真实语料：整页 XML 是 42 份', realSlides.length, EXPECTED_SAMPLE_COUNT);
+  check('真实语料：行为片段是 42 份', realFragments.length, EXPECTED_SAMPLE_COUNT);
+
+  const slideRuleTally = {};
+  const fragmentRuleTally = {};
+  function bumpTally(tally, key) {
+    tally[key] = (tally[key] || 0) + 1;
+  }
+
+  /** 42 份整页 XML：一条不漏地过校验。 */
+  const failingSlides = [];
+  for (const name of realSlides) {
+    const xml = nodeFs.readFileSync(path.join(REAL_SAMPLES_DIR, name), 'utf8');
+    let report = null;
+    let thrown = null;
+    try {
+      report = validateAnimationTiming(xml);
+    } catch (error) {
+      thrown = String(error);
+    }
+    checkQuiet(name + '：解析不抛异常', thrown, null);
+    if (thrown !== null) {
+      failingSlides.push(name + ' 抛异常');
+      continue;
+    }
+    checkQuiet(name + '：ok 为 true', report.ok, true);
+    checkQuiet(
+      name + '：没有任何规则判 fail',
+      report.rules.filter((item) => item.status === 'fail').length,
+      0
+    );
+    checkQuiet(name + '：R1 pass', ruleOf(report, 'R1').status, 'pass');
+    checkQuiet(name + '：R2 是 na（真实导出没有 bldLst）', ruleOf(report, 'R2').status, 'na');
+    checkQuiet(name + '：R3 pass', ruleOf(report, 'R3').status, 'pass');
+    checkQuiet(name + '：R4 pass', ruleOf(report, 'R4').status, 'pass');
+    checkQuiet(name + '：R5 pass', ruleOf(report, 'R5').status, 'pass');
+    checkQuiet(name + '：R6 是 na（没有配置上下文）', ruleOf(report, 'R6').status, 'na');
+    checkQuiet(name + '：R7 是 na（没有配置上下文）', ruleOf(report, 'R7').status, 'na');
+    checkQuiet(name + '：效果数是 1', report.effects.length, 1);
+    for (const rule of report.rules) {
+      bumpTally(slideRuleTally, rule.rule + '=' + rule.status);
+    }
+    if (!report.ok) {
+      failingSlides.push(name + ' ok=false');
+    }
+  }
+
+  /** 42 份行为片段（没有 p:timing 外壳、没有 cNvPr）：不该被误判。 */
+  const failingFragments = [];
+  for (const name of realFragments) {
+    const xml = nodeFs.readFileSync(path.join(REAL_SAMPLES_DIR, name), 'utf8');
+    let report = null;
+    let thrown = null;
+    try {
+      report = validateAnimationTiming(xml);
+    } catch (error) {
+      thrown = String(error);
+    }
+    checkQuiet(name + '：解析不抛异常', thrown, null);
+    if (thrown !== null) {
+      failingFragments.push(name + ' 抛异常');
+      continue;
+    }
+    checkQuiet(name + '：片段没有 cNvPr，R3 自动 na', ruleOf(report, 'R3').status, 'na');
+    checkQuiet(name + '：片段 ok 为 true', report.ok, true);
+    for (const rule of report.rules) {
+      bumpTally(fragmentRuleTally, rule.rule + '=' + rule.status);
+    }
+    if (!report.ok) {
+      failingFragments.push(name + ' ok=false');
+    }
+  }
+
+  check('42 份整页 XML 全部合格', failingSlides.join(', '), '');
+  check('42 份行为片段全部合格', failingFragments.join(', '), '');
+
+  console.log(
+    '[real-samples] ' +
+      realSlides.length +
+      ' 页 + ' +
+      realFragments.length +
+      ' 片段：R1/R3/R4/R5 全 pass，R2/R6/R7 全 na，无 fail，每页 1 个效果；页面分布 ' +
+      JSON.stringify(slideRuleTally) +
+      '；片段分布 ' +
+      JSON.stringify(fragmentRuleTally)
+  );
+}
+
 runGateSection()
   .catch((error) => {
     failures++;
     console.log('FAIL  场景七抛出异常：' + (error && error.message ? error.message : String(error)));
   })
   .then(() => {
+    // 真实语料自检（05-03 Task 2）放在收尾之前，好让「合计」把它的检查数也算进去。
+    runRealCorpusChecks();
     console.log('');
     console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
     process.exit(failures === 0 ? 0 : 1);
