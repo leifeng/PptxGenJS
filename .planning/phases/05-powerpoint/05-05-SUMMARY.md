@@ -159,6 +159,7 @@ _注：Task 2（回归文件主体）与 Task 3（非空洞注入段）落在同
 - `src/animations/exit.ts` — **生成物**：42 条退出模板的 `fill="remove"` → `fill="hold"`（由 `npm run gen:animations` 产出，未手改）
 - `tests/animation-regression.test.cjs` — **新增**：库完整性 / 三种触发结构 / 编号唯一性 / 非空洞注入（46 项检查）
 - `tests/animation-engine.test.cjs` — 三个含退场效果的 `prepared` 黄金指纹随 D-89 重基线（`xml` 指纹逐字节未变）；**该文件不在本计划 `files_modified` 内**（见偏差 1）
+- `src/animations/MANIFEST.json` — **核查后未改动**：计划 `files_modified` 列了它，但仓内没有它的生成入口（Phase 2 的一次性导出产物，生成器在仓外）；清单不含模板正文、计数与改后库一致 ⇒ 不受 D-89 影响（见偏差 2）
 
 ## Decisions Made
 
@@ -179,18 +180,18 @@ _注：Task 2（回归文件主体）与 Task 3（非空洞注入段）落在同
 - **Verification:** `node tests/animation-engine.test.cjs` → `ALL PASS: 299/299 checks passed`；`npm test` → 16 files / 0 failed
 - **Committed in:** `25195616`
 
-**2. [Rule 3 - 计划字面不符] 计划 `files_modified` 里的 `src/animations/MANIFEST.json` 不存在、也不由任何生成器产出**
+**2. [Rule 3 - 计划字面不符] 计划 `files_modified` 里的 `src/animations/MANIFEST.json` 在仓内没有生成入口 —— 核查后确认不受 D-89 影响，保持原样**
 
 - **Found during:** Task 1
-- **Issue:** 计划把 `src/animations/MANIFEST.json` 列进 `files_modified`，但实测 `scripts/gen-animation-templates.cjs` 只发射 4 个 `.ts`（entrance / emphasis / exit / path），仓内也没有这个文件。
-- **Fix:** **不凭空造一份 manifest**（人工维护的清单与「生成器是唯一真相源」冲突，且 `npm run gen:animations:check` 也不会校验它）；改为在 SUMMARY 与 `.planning/WINDOWS.md` 各留一条记录，供 05-06 确认是否真需要补这个产物。
-- **Files modified:** 无（仅记录）
-- **Verification:** `npm run gen:animations:check` 只列 4 个生成文件
-- **Committed in:** 见 `.planning/WINDOWS.md` 对应条目
+- **Issue:** 计划把 `src/animations/MANIFEST.json` 列进 `files_modified`，但实测 `scripts/gen-animation-templates.cjs` 只发射 4 个 `.ts`（entrance / emphasis / exit / path）；该清单是 Phase 2 的一次性导出产物（`generator` 字段写明 `one-shot export from src/animations/{entrance,emphasis,exit,path}.ts (plan 02-05 Task 1)`），按 Phase 2 的决定**生成脚本留在仓库外、仓库只入库产物**（STATE.md「技术决策记录」第 226 行），仓内因此没有可复跑的生成入口。
+- **Fix:** **不改它**（也不凭空造一份）：核查确认该清单只登记元数据（`presetKey` / `presetClass` / `presetId` / `presetSubtype` / `source` / `hasGrpId` / `easing`），**不含模板正文**（全文 `fill="remove"` 0 处、`fill="hold"` 0 处），且 `counts` 仍是 168 = 88/37/42/1 —— D-89 只改模板正文里的 `fill` 属性、不动模板条数与分类，所以清单**没有因 D-89 变陈旧**，保持原样即可。
+- **Files modified:** 无（核查后确认无需改动）
+- **Verification:** `src/animations/MANIFEST.json` 全文 `fill="remove"` 计数 = 0、`fill="hold"` 计数 = 0、`counts.total` = 168、`counts.byPresetClass` = 88/37/42/1；`git ls-files` 确认该文件已入库（130 931 字节）
+- **Committed in:** 无（未改动）；仅在 `.planning/WINDOWS.md` 与本 SUMMARY 留痕
 
 ---
 
-**Total deviations:** 2（1 个 Rule 1 指纹重基线 + 1 个计划字面不符的记录）
+**Total deviations:** 2（1 个 Rule 1 指纹重基线 + 1 个计划字面不符的核查记录 —— 核查后确认无需改动）
 **Impact on plan:** 无范围蔓延。两条都服务于同一条红线：**回归套件必须绿，而且不能靠自证或弱化断言变绿**。
 
 ### 计划内条件动作的实际结果（无改动）
@@ -213,6 +214,7 @@ _注：Task 2（回归文件主体）与 Task 3（非空洞注入段）落在同
 | 命令 | 结果 |
 |------|------|
 | `npm run gen:animations:check` | exit 0 — `OK: 4 generated file(s) match the committed sources:` emphasis / entrance / exit / path（逐字节幂等） |
+| `src/animations/MANIFEST.json` 核查 | `fill="remove"` 0 处 / `fill="hold"` 0 处（清单不含模板正文）· `counts` = 168 = 88/37/42/1 ⇒ 不受 D-89 影响，未改动 |
 | `node -e "…fill='remove' 计数于 src/animations/exit.ts == 0"` | exit 0 — `OK fill-polarity`（原 42 → 0） |
 | `node tests/animation-regression.test.cjs` | exit 0 — `ALL ANIMATION REGRESSION TESTS PASS (46 checks)` |
 | `node tests/animation-engine.test.cjs` | exit 0 — `ALL PASS: 299/299 checks passed` |
