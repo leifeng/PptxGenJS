@@ -2,19 +2,19 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
-current_phase: 5
+current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
-status: verifying
-stopped_at: Phase 5 context gathered
-last_updated: "2026-11-19T07:17:27.017Z"
-last_activity: 2026-11-18
-last_activity_desc: Phase 5 planning complete — 6 plans ready
-state_head: ef6c2bfff1e94b71a99786416dce20055fcb9374
+status: executing
+stopped_at: Completed 05-01-PLAN.md
+last_updated: "2026-11-19T09:02:44.334Z"
+last_activity: 2026-11-19
+last_activity_desc: Phase 05 execution started
+state_head: 7bd5851c533b835683cf61dfa138408fe4995bbc
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 14
+  completed_plans: 15
   percent: 50
 ---
 
@@ -95,7 +95,7 @@ See: .planning/PROJECT.md (updated 2026-11-18)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 05 — 静态校验、PowerPoint 实测与回归测试（Phase 3 的阶段验证闸门待其收口）
+**Current focus:** Phase 05 — 静态校验、PowerPoint 实测与回归测试
 
 ---
 
@@ -142,12 +142,12 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 5 (静态校验、PowerPoint 实测与回归测试) — READY TO EXECUTE
-Plan: 4
+Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
+Plan: 2 of 6
 Total Plans in Phase: 6
-Status: 4/4 计划完成 —— 报告状态 `human_needed`（9 项人工验证 defer 到 Phase 5）；Phase 4 已完成并验证 passed
-Last activity: 2026-11-18 — Phase 4 完成并验证通过，转入 Phase 5 讨论
-Last Activity Description: Phase 5 planning complete — 6 plans ready
+Status: Ready to execute
+Last activity: 2026-11-19 — Phase 05 execution started
+Last Activity Description: Phase 05 execution started
 
 Progress: [█████░░░░░] 50%
 
@@ -159,9 +159,9 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-19T02:51:30.248Z
-**Stopped at:** Phase 5 context gathered
-**Resume file:** .planning/phases/05-powerpoint/05-CONTEXT.md
+**Last session:** 2026-11-19T09:02:20.972Z
+**Stopped at:** Completed 05-01-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -181,6 +181,7 @@ Progress: [█████░░░░░] 50%
 | Phase 04 P02 | 56min | 5 tasks | 7 files |
 | Phase 04 P03 | 31min | 4 tasks | 3 files |
 | Phase 04 P04 | 18min | 4 tasks | 4 files |
+| Phase 05 P01 | 20 min | 3 tasks | 4 files |
 
 ## Decisions
 
@@ -259,3 +260,8 @@ Progress: [█████░░░░░] 50%
 - [Phase 03]: 错误契约前缀统一成引擎的：presetKey 入口的 params 校验失败时报 ERROR: genXmlAnimation() error:，注册表的原因文本逐字保留（注册表文案本身未被改写）
 - [Phase 03]: 未知顶层键一律容忍：不报错、不透传，只在配置面上被忽略（id / groupId / extensions / originalEffect 等）
 - [Phase 03]: ASSUMPTION（未验证）：fill 的推导与真实 PowerPoint 产物相反（样本 52/52 入场用 fill="hold"，42 条退场用 fill="remove"），本计划按 D3-13 实现，差异登记为 Phase 5 的 COM 实测项 —— 若实测相反，只改 deriveFillForEffect 的分支
+- [Phase 05]: 校验器的模板库查询放在 registry.ts（getEffectByPreset），校验器只依赖 registry 加自带扫描器 —— 依赖面收窄到 D-03 允许的范围，也不依赖引擎
+- [Phase 05]: 查表用 Set 快照而不是 Object.hasOwn —— 本仓库 tsconfig 的 lib 只到 es2015 / es2017.object，Object.hasOwn 编译不过（TS2550）
+- [Phase 05]: 组合体判定取「模板正文里带 presetID 的行为节点 >= 2」或「命中组合体效果名的成员模板」两条线索的或 —— 组合体的两段来自两张模板
+- [Phase 05]: expectedDuration 取最深层全部 cTn 的 delay+dur 最大值 —— p:set 的辅助 cTn(dur=1) 与 p:animEffect 的 cTn(dur=500) 同深度，只取第一个会把 500 读成 1
+- [Phase 05]: 页面 XML 解析失败落成 R1 的 fail（fail-closed），其余规则 na —— 绝不把「解析不了」报成 pass 或静默跳过

@@ -21,7 +21,7 @@ affects: [05-02 闸门, 05-04 COM 实测, 05-06 回归套件, phase-06]
 actuals:
   tokens: 12599   # chars/4 over the realized diff of the 4 task commits
   tasks: 3
-  commits: 4
+  commits: 4       # 任务提交数（写本 SUMMARY 时的测量值：git rev-list --count plan_head_before..HEAD = 4）；此后另有 2 个 docs 提交（本 SUMMARY 提交 + 元数据提交），范围总计数为 6
 
 tech-stack:
   added: []
@@ -228,6 +228,19 @@ None —— `src/animations/validate.ts` 里没有占位实现：七条规则全
 - 05-04 的 COM 实测可以直接拿报告里的 `effects[]` 对齐 `MainSequence` 的效果数（D-26 口径：带 presetID 的行为节点个数）。
 - 05-06 的回归套件可以复用 `tests/animation-validation.test.cjs` 的「注入一个违规项」手法。
 - 阻塞：无。
+
+## Self-Check: PASSED
+
+- **产出文件全部存在**（等价的 `[ -f ]` 检查）：`src/animations/registry.ts` / `src/animations/validate.ts` / `src/animations/index.ts` / `tests/animation-validation.test.cjs` / `.planning/phases/05-powerpoint/05-01-SUMMARY.md` —— 全部 YES。
+- **提交都在 HEAD 的祖先链上**（`git merge-base --is-ancestor`）：`e9c5495e` / `4d4c4f0b` / `4523239f` / `ebb16446` / `7bd5851c` —— 全部 YES。
+- **提交范围可解析**：`gsd-tools check evaluation-scope --plan "05-01" --commits-only --raw` → `status: resolved`，列出本计划的 4 个任务提交 + 本 SUMMARY 的 docs 提交。
+- **计划级验证命令重跑全绿**：
+  - `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json` → 退出码 0
+  - `node tests/animation-validation.test.cjs` → 退出码 0（合计 90 项检查，失败 0 项）
+  - `node tests/animation-registry.test.cjs` → 退出码 0（ALL PASS: 1564/1564 checks passed）
+  - `node tests/run-all.cjs` → 退出码 0（14 files / 0 failed）
+- **需求闸门**：`requirements.ready-ids` → `ready: []` / `blocked: ["VLD-01"]` —— VLD-01 被 05-02 / 05-03 / 05-06 共用，按共享需求闸门不在本计划勾选；frontmatter 的 `requirements-completed: []` 与磁盘上的 `REQUIREMENTS.md` 状态一致。
+- **无缺项**：计划里的三个任务、七条规则、报告字段契约、`tsc` 与三个测试入口全部通过。
 
 ---
 *Phase: 05-powerpoint*
