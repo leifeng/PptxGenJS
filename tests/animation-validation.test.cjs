@@ -351,6 +351,29 @@ checkTrue('行为片段没有抛错', fragmentReport !== undefined, 'undefined')
 check('行为片段的 R1 会真的去查（不是 na）', ruleOf(fragmentReport, 'R1').status, 'pass');
 check('行为片段的 R2 是 na（没有 bldLst）', ruleOf(fragmentReport, 'R2').status, 'na');
 
+// ── 场景六：校验器依赖的注册表查询 ───────────────────────────────
+console.log('— 场景六：注册表查询 getEffectByPreset —');
+const registry = loadTsModule('src/animations/registry.ts');
+const entr10 = registry.getEffectByPreset('entr', 10);
+checkTrue('getEffectByPreset(entr, 10) 命中模板库', entr10.found === true, JSON.stringify(entr10));
+checkTrue('getEffectByPreset(entr, 10) 模板数 >= 1', entr10.templateCount >= 1, JSON.stringify(entr10));
+check('getEffectByPreset(entr, 10) isPath 为 false', entr10.isPath, false);
+check('getEffectByPreset(entr, 10) 的 presetKey 以 entr: 开头', entr10.presetKeys[0].indexOf('entr:') === 0, true);
+const missing = registry.getEffectByPreset('emph', 999999);
+check('getEffectByPreset(emph, 999999) 没命中', missing.found, false);
+check('getEffectByPreset(emph, 999999) 模板数是 0', missing.templateCount, 0);
+check('getEffectByPreset(emph, 999999) presetKeys 是空的', missing.presetKeys.length, 0);
+check('getEffectByPreset(path, 52) 命中路径模板', registry.getEffectByPreset('path', 52).found, true);
+check('getEffectByPreset(path, 52) isPath 为 true', registry.getEffectByPreset('path', 52).isPath, true);
+check('getEffectByPreset(path, 1) 没命中时 isPath 是 false', registry.getEffectByPreset('path', 1).isPath, false);
+let registryThrew = false;
+try {
+  registry.getEffectByPreset('bogus', 'not-a-number');
+} catch (error) {
+  registryThrew = true;
+}
+check('getEffectByPreset 对垃圾输入不抛错', registryThrew, false);
+
 // ── 收尾 ─────────────────────────────────────────────────────────
 console.log('');
 console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
