@@ -649,6 +649,102 @@ function runRealCorpusChecks() {
   );
 }
 
+/** 逐规则非空洞注入（05-03 Task 3，D-34）：七条规则各一个必然违规的最小场景。 */
+function runRuleInjectionChecks() {
+  // D-34：每条规则各造一个**必然违规**的最小场景，断言该规则 fail、其余六条仍然 pass。
+  // 所有注入都只作用在内存里的字符串副本或内存 ctx 对象上，不写盘、不改仓内任何文件。
+  console.log('— 场景九：逐规则非空洞注入（R1–R7）—');
+
+  const baseline = validateAnimationTiming(BASE_XML, GOOD_CTX);
+  check(
+    '注入前的基线：七条规则全 pass',
+    baseline.rules.map((item) => item.rule + '=' + item.status).join(','),
+    'R1=pass,R2=pass,R3=pass,R4=pass,R5=pass,R6=pass,R7=pass'
+  );
+
+  /**
+   * 断言：目标规则 fail，其余六条仍然 pass，违反项齐全，报告 ok 为 false。
+   *
+   * @param {string} label 用例名
+   * @param {object} report 校验报告
+   * @param {string} targetRule 目标规则号（R1..R7）
+   */
+  function assertInjectedOnly(label, report, targetRule) {
+    const target = ruleOf(report, targetRule);
+    check(label + '：' + targetRule + ' 判 fail', target.status, 'fail');
+    const notPass = report.rules
+      .filter((item) => item.rule !== targetRule && item.status !== 'pass')
+      .map((item) => item.rule + '=' + item.status);
+    check(label + '：其余六条仍然 pass', notPass.join(','), '');
+    checkTrue(label + '：' + targetRule + ' 列出了违反项', target.violations.length > 0, '违反项数量为 0');
+    const bare = target.violations.filter(
+      (violation) =>
+        typeof violation.message !== 'string' ||
+        violation.message.length === 0 ||
+        typeof violation.fixHint !== 'string' ||
+        violation.fixHint.length === 0
+    );
+    check(label + '：每条违反项都带 message 与 fixHint', bare.length, 0);
+    check(label + '：报告整体 ok 为 false', report.ok, false);
+  }
+
+  // R1 —— 把最后一个 cTn 的 id 改成第一个 cTn 的 id：页内出现重复 id。
+  const injectR1 = validateAnimationTiming(
+    setCTnId(BASE_XML, cTnIds(BASE_XML).length, cTnIds(BASE_XML)[0]),
+    GOOD_CTX
+  );
+  assertInjectedOnly('R1 注入：cTn id 重复', injectR1, 'R1');
+
+  // R2 —— 保留 <p:bldLst> 外壳，但把里面的 <p:bldP> 全删掉：grpId 失去覆盖。
+  const injectR2 = validateAnimationTiming(BASE_XML.replace(/<p:bldP\b[^>]*\/>/g, ''), GOOD_CTX);
+  assertInjectedOnly('R2 注入：有 bldLst 却没有 bldP', injectR2, 'R2');
+
+  // R3 —— 把 <p:spTgt> 的 spid 改成页面上不存在的 9999。
+  const injectR3 = validateAnimationTiming(pointSpTgtToNothing(BASE_XML), GOOD_CTX);
+  assertInjectedOnly('R3 注入：spid 指向不存在的元素', injectR3, 'R3');
+
+  // R4 —— 把行为节点的 nodeType 写成 ST_TLTimeNodeType 里没有的字面量。
+  const injectR4 = validateAnimationTiming(setBehaviorNodeType(BASE_XML, 'bogusNodeType'), GOOD_CTX);
+  assertInjectedOnly('R4 注入：nodeType 取值非法', injectR4, 'R4');
+
+  // R5 —— 首个带 presetID 的节点改成 afterEffect（合法字面量，但位置非法）。
+  const injectR5 = validateAnimationTiming(setBehaviorNodeType(BASE_XML, 'afterEffect'), GOOD_CTX);
+  assertInjectedOnly('R5 注入：第一个效果是 afterEffect', injectR5, 'R5');
+  // 不串味：afterEffect 是**合法**字面量，R4（nodeType-valid）不该跟着红。
+  check('R5 注入不串味：R4 仍然 pass', ruleOf(injectR5, 'R4').status, 'pass');
+
+  // R6 —— 上下文里的 (presetClass, presetID) 在模板库里查不到；效果条数保持 1 条。
+  const injectR6Ctx = {
+    pageNumber: 1,
+    effects: [{ presetClass: 'zzz', presetID: '999999', trigger: 'click', segmentCount: 1 }]
+  };
+  const injectR6 = validateAnimationTiming(BASE_XML, injectR6Ctx);
+  assertInjectedOnly('R6 注入：配置里的 presetClass/presetID 库里没有', injectR6, 'R6');
+  // 不串味：上下文里仍然只有 1 条效果，R7（effect-count-matches）不该跟着红。
+  check('R6 注入不串味：R7 仍然 pass', ruleOf(injectR6, 'R7').status, 'pass');
+
+  // R7 —— 配置里两条效果（两条都在库里查得到，所以 R6 仍是 pass），页面上只渲染出一段。
+  const injectR7Ctx = {
+    pageNumber: 1,
+    effects: [
+      { presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 },
+      { presetClass: 'entr', presetID: '11', trigger: 'click', segmentCount: 1 }
+    ]
+  };
+  const injectR7 = validateAnimationTiming(BASE_XML, injectR7Ctx);
+  assertInjectedOnly('R7 注入：配置两条效果、页面只渲染一段', injectR7, 'R7');
+
+  // 注入用例一条都不许写盘：夹具目录的 84 份仍然是入库时的那 84 份。
+  const fixtureDir = path.join(__dirname, 'fixtures', 'real-samples');
+  check(
+    '注入用例结束后夹具仍是 42 + 42 份',
+    require('fs')
+      .readdirSync(fixtureDir)
+      .filter((name) => /^(slide|fragment)[0-9]+[.]xml$/.test(name)).length,
+    84
+  );
+}
+
 runGateSection()
   .catch((error) => {
     failures++;
@@ -657,6 +753,7 @@ runGateSection()
   .then(() => {
     // 真实语料自检（05-03 Task 2）放在收尾之前，好让「合计」把它的检查数也算进去。
     runRealCorpusChecks();
+    runRuleInjectionChecks();
     console.log('');
     console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
     process.exit(failures === 0 ? 0 : 1);
