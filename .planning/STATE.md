@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-03-PLAN.md
-last_updated: "2026-11-19T10:49:30.000Z"
+stopped_at: Completed 05-04-PLAN.md
+last_updated: "2026-11-19T11:46:52.905Z"
 last_activity: 2026-11-19
 last_activity_desc: Phase 05 plan 05-03 completed (real corpus + per-rule non-vacuity)
-state_head: 8b71ad3f2fc27bf7aa983d772e2ece8f16c51356
+state_head: b07d097549d6433f597a2a7b3cfb00a1df7f6e1a
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 17
+  completed_plans: 18
   percent: 50
 ---
 
@@ -147,7 +147,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 3 of 6
+Plan: 4 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-19 — Phase 05 execution started
@@ -163,8 +163,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session
 
-**Last session:** 2026-11-19T10:31:49.895Z
-**Stopped at:** Completed 05-02-PLAN.md
+**Last session:** 2026-11-19T11:46:51.468Z
+**Stopped at:** Completed 05-04-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -187,6 +187,7 @@ Progress: [█████░░░░░] 50%
 | Phase 04 P04 | 18min | 4 tasks | 4 files |
 | Phase 05 P01 | 20 min | 3 tasks | 4 files |
 | Phase 05 P05-02 | 1h 17m | 3 tasks | 7 files |
+| Phase 05 P04 | 50 min | 3 tasks | 5 files |
 
 ## Decisions
 
@@ -275,3 +276,5 @@ Progress: [█████░░░░░] 50%
 - [Phase 05]: 四个公开动画校验类型照运行时产物收紧（trigger 可空、targetSpid 为 string|null） — 05-01 内核 buildEffects() 产出的 trigger 可能是 null、targetSpid 是字符串 spid；照抄计划字面量会让公开类型撒谎并在 slide.ts 里逼出一次不安全强转。
 - [Phase 05]: 关闭校验开关时规则状态一律写 na，skipReason 与警告都写明「已跳过」 — 计划禁止把「没有适用数据」报成 pass —— 「没查」与「查过且通过」必须可区分（T-5-03 的缓解口径）。
 - [Phase 05]: 校验上下文按每条动画配置经注册表解析，解析不了的条目只告警不抛错，组合体按 2 段计 — 校验器永不抛错（沿用 05-01 的 D-01 / D-04）；组合体 2 段与内核的展开口径一致，否则正常的 combo 会被误判成段数不符。
+- [Phase 05]: 加速/减速机读性按效果判定：combo 与 zoomIn 模板自带 PowerPoint 原生曲线（实测 accel 1 / 0.5，与配置无关），第 8/9/11/12 页关闭 accelerateMachineVerifiable 并转人工 UAT
+- [Phase 05]: repeatCount 实测口径为 N（XML 写 N*1000，COM 读回 N），expected.json 保留 [N, N*1000] 双候选，口径待 05-05/05-06 正式收敛
