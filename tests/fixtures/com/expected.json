@@ -1,0 +1,516 @@
+{
+  "generatedBy": "tests/fixtures/com/generate-fixture.cjs",
+  "caliberNotes": {
+    "durationMs": "静态校验报告的 expectedDuration（链总时长口径，D-77/D-78 单一来源）",
+    "trigger": "click | with | after（D-74：COM 的 1/2/3 在 harness 内翻译）",
+    "family": "静态报告 presetClass 映射：entr→in / exit→out / emph→attention / path→path（D-75）",
+    "repeatCount": "XML 配置口径；repeatCountCaliber 未收敛前按 candidates 之一命中即通过（D-80）",
+    "machineVerifiable": "false 表示该效果的相应属性 COM 读不到，比对跳过并转人工 UAT（D-67/D-79/D-84）"
+  },
+  "totalSlides": 14,
+  "totalEffects": 19,
+  "pages": [
+    {
+      "pageNumber": 1,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fadeIn",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 500,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 2,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fadeIn",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 450,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 3,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fxWipeIn",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 550,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 4,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fadeOut",
+          "family": "out",
+          "trigger": "click",
+          "durationMs": 400,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 5,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "bounce",
+          "family": "attention",
+          "trigger": "click",
+          "durationMs": 1000,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 6,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "flash",
+          "family": "attention",
+          "trigger": "click",
+          "durationMs": 600,
+          "durationMachineVerifiable": false,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": true,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        }
+      ]
+    },
+    {
+      "pageNumber": 7,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fxMotionPathLine",
+          "family": "path",
+          "trigger": "click",
+          "durationMs": 800,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 8,
+      "effectCount": 2,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "backInDown",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 700,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        },
+        {
+          "index": 1,
+          "effect": "backInDown",
+          "family": "in",
+          "trigger": "with",
+          "durationMs": 700,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        }
+      ]
+    },
+    {
+      "pageNumber": 9,
+      "effectCount": 3,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fadeIn",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 500,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        },
+        {
+          "index": 1,
+          "effect": "fadeOut",
+          "family": "out",
+          "trigger": "with",
+          "durationMs": 400,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 250,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        },
+        {
+          "index": 2,
+          "effect": "zoomIn",
+          "family": "in",
+          "trigger": "after",
+          "durationMs": 600,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 400,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        }
+      ]
+    },
+    {
+      "pageNumber": 10,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fadeIn",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 500,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 3,
+          "repeatCountComCandidates": [
+            3,
+            3000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 11,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "zoomIn",
+          "family": "in",
+          "trigger": "click",
+          "durationMs": 600,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        }
+      ]
+    },
+    {
+      "pageNumber": 12,
+      "effectCount": 2,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "backOutUp",
+          "family": "out",
+          "trigger": "click",
+          "durationMs": 2534,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        },
+        {
+          "index": 1,
+          "effect": "backOutUp",
+          "family": "out",
+          "trigger": "with",
+          "durationMs": 2534,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": false
+        }
+      ]
+    },
+    {
+      "pageNumber": 13,
+      "effectCount": 2,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "backOutLeft",
+          "family": "out",
+          "trigger": "click",
+          "durationMs": 2434,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        },
+        {
+          "index": 1,
+          "effect": "backOutLeft",
+          "family": "out",
+          "trigger": "with",
+          "durationMs": 2434,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    },
+    {
+      "pageNumber": 14,
+      "effectCount": 1,
+      "effects": [
+        {
+          "index": 0,
+          "effect": "fadeOut",
+          "family": "out",
+          "trigger": "click",
+          "durationMs": 450,
+          "durationMachineVerifiable": true,
+          "triggerDelayTimeMs": 0,
+          "repeatCount": 1,
+          "repeatCountComCandidates": [
+            1,
+            1000
+          ],
+          "repeatCountCaliber": "uncalibrated",
+          "autoReverse": false,
+          "autoReverseMachineVerifiable": false,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": true,
+          "machineVerifiable": true
+        }
+      ]
+    }
+  ]
+}
