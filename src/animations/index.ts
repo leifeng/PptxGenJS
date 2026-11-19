@@ -49,3 +49,17 @@ export {
 } from './engine';
 export type { AnimationBuildResult, AnimationHost, AnimationFamily } from './engine';
 export type { AnimationTrigger } from './trigger';
+
+// Phase 5（05-01）：校验面 —— 纯函数，只读页面 XML 与模板注册表，
+// 返回一份七条规则的清单，从不抛错（抛错的门禁是 05-02 的事）。
+export { validateAnimationTiming } from './validate';
+export type {
+  AnimationValidationContext,
+  AnimationValidationContextEffect,
+  AnimationValidationEffect,
+  AnimationValidationReport,
+  AnimationValidationRuleResult,
+  AnimationValidationStatus,
+  AnimationValidationTrigger,
+  AnimationValidationViolation,
+} from './validate';
