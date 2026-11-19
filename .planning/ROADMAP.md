@@ -119,7 +119,7 @@
   2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
   3. `npm test` 跑通回归测试，覆盖模板库完整性（82 条基线 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
-**Plans**: 4/6 plans executed
+**Plans**: 5/6 plans executed
 **Wave 1**
 - [x] 05-01-PLAN.md — 静态校验器 validateAnimationTiming（R1–R7 规则表 + 自写 XML 扫描器，永不抛错）
 
@@ -131,7 +131,7 @@
 - [x] 05-04-PLAN.md — PowerShell COM harness：无窗口打开真实 PowerPoint 并逐效果比对
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 05-05-PLAN.md — 退场族模板 fill 极性修正（D-89）+ 模板库完整性/触发结构/编号唯一性回归
+- [x] 05-05-PLAN.md — 退场族模板 fill 极性修正（D-89）+ 模板库完整性/触发结构/编号唯一性回归
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 05-06-PLAN.md — 收口回写：demo 复测、03/04 VERIFICATION 刷新、PROJECT 硬规则修订
