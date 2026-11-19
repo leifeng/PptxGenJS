@@ -1762,6 +1762,13 @@ const pageSlide = makeSlide([
 ]);
 
 // 「改动前」的黄金指纹。
+//
+// 05-05 / D-89 的重新基线：退场模板本体从 fill="remove" 回到 fill="hold" 之后，
+// `prepared` 快照里带的是**模板原文**（prepareEffects 会把它一起报出来），所以
+// 三个含退场效果（fadeOut）的用例的 prepared 指纹必须跟着换。渲染出的 `xml`
+// 指纹**一个都没变** —— 因为 reconcile 阶段的 rewriteInnerFill() 四个家族都推
+// hold，早就把模板本体的极性盖住了；这条「xml 不变、prepared 变」的对照本身
+// 就是「本体修好了、渲染兜底没被绕过」的证据。
 const GOLDEN_CASES = [
   {
     name: 'single',
@@ -1778,7 +1785,7 @@ const GOLDEN_CASES = [
       { effect: 'fadeOut', duration: 400, delay: 200, trigger: 'meantime' },
     ],
     xml: 'f8a2b699f20d0a3f145e8020ed82f8dd66360ebc1f9cb8c557ec55df89544856',
-    prepared: 'cb9664c9c6368a88ef1cdcd13fa95a8ad3d7ea4a73ec7808c6df377e30cdeccd',
+    prepared: '4c2a6c1ef85035af5004f25d629231e5e42a4651cdaa2fac6d330d88f17cd40a',
   },
   {
     name: 'combo',
@@ -1796,7 +1803,7 @@ const GOLDEN_CASES = [
       { effect: 'fadeIn', duration: 300, delay: 100, trigger: 'auto' },
     ],
     xml: 'df5ce25f3d5ad769b8158c45a761b13874f04d80d8ad9c7f617b88f4d09010ce',
-    prepared: '09f604bc5f2a94e76b292c45389eeeddc7872d0450e4b82ac2e10dc4e1464e88',
+    prepared: '831accf0a6f3c3e6c11b5e4285351ea9557755919278715083baab678fc829fe',
   },
   {
     name: 'twoTargetsSameCall',
@@ -1806,7 +1813,7 @@ const GOLDEN_CASES = [
       { effect: 'fadeOut', duration: 400, trigger: 'click' },
     ],
     xml: '6f898f4a261091307182e6a4fd34bc63ec5ec22db87c13ec5d7d1c10c32dadfe',
-    prepared: 'd3d6d24fb52090fbea410dcf8b336f2bc9dd8835b19879ebc17a36a399817937',
+    prepared: 'c6bb557409969920e2b617d8fa94d6c08b37066bb018056c81a8acd84e5be8eb',
   },
 ];
 
