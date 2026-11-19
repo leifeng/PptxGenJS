@@ -42,7 +42,7 @@
 
 ### VLD 校验与验证
 
-- [ ] **VLD-01**: 拼接结果经静态校验（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect、presetClass 与内部行为树匹配）
+- [x] **VLD-01**: 拼接结果经静态校验（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect、presetClass 与内部行为树匹配）
 - [ ] **VLD-02**: 生成的 `.pptx` 经 PowerPoint COM 实测可打开，且 `Slide.TimeLine.MainSequence` 效果数量与配置一致
 - [ ] **VLD-03**: 回归测试纳入 `npm test`，覆盖模板库完整性、三种触发方式的拼接结构、编号唯一性
 
@@ -94,7 +94,7 @@
 | PRM-02 | Phase 4 | Complete |
 | PRM-03 | Phase 4 | Complete |
 | PRM-04 | Phase 4 | Complete |
-| VLD-01 | Phase 5 | Pending |
+| VLD-01 | Phase 5 | Complete |
 | VLD-02 | Phase 5 | Pending |
 | VLD-03 | Phase 5 | Pending |
 

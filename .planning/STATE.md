@@ -5,22 +5,22 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-02-PLAN.md
-last_updated: "2026-11-19T10:31:51.326Z"
+stopped_at: Completed 05-03-PLAN.md
+last_updated: "2026-11-19T10:49:30.000Z"
 last_activity: 2026-11-19
-last_activity_desc: Phase 05 execution started
+last_activity_desc: Phase 05 plan 05-03 completed (real corpus + per-rule non-vacuity)
 state_head: 8b71ad3f2fc27bf7aa983d772e2ece8f16c51356
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 20
-  completed_plans: 16
+  completed_plans: 17
   percent: 50
 ---
 
 # 项目状态
 
-**最后更新:** 2026-11-18
+**最后更新:** 2026-11-19
 
 ## 当前状态
 
@@ -38,6 +38,7 @@ progress:
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
 | v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5 —— 9 项人工验证依赖真实 PowerPoint） |
 | v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
+| v1.1 Phase 5 | 🚧 3/6 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料，2026-11-19） |
 
 ## 阶段进度
 
@@ -47,7 +48,7 @@ progress:
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
 | 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证闸门待 Phase 5） | 100% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
-| 5 | 静态校验、PowerPoint 实测与回归测试 | ⏳ 待规划 | 0% |
+| 5 | 静态校验、PowerPoint 实测与回归测试 | 🚧 3/6 计划完成（05-01 / 05-02 / 05-03） | 50% |
 
 > 注：v1.0 期间曾列过 5 个占位阶段（入场/退场动画、强调动画、触发和计时、测试和文档），因当时范围收缩而取消；上表为 v1.1 的实际阶段结构。
 
@@ -76,11 +77,12 @@ progress:
 - [x] 2026-11-18 Phase 4 计划 04-03：方向落地 PRM-02（写法 A `config.direction` → 方向专属效果名 · 写法 B `params` 方向变量 → 换 presetKey（`DIRECTION_PRESET_MAP` + `deriveDirectionFromParams`）· `fxMotionPathLine` 的 motion path 改写成直线 · 幅度类参数只校验不落地并逐条 warning；direction 168/168、registry 1564/1564、engine 299/299）
 - [x] 2026-11-18 Phase 4 计划 04-04：扩展参数 PRM-03/04（`pickExtension` 顶层优先、`config.extensions.*` 其次，未知键静默忽略 · `repeatCount` → 效果级 cTn 的 `repeatCount="N*1000"` · `accel` / `decel` / `autoRev` → 行为级 `<p:cBhvr>` 层 cTn · `easing` → `EASING_CURVES`（swing 取 accel+decel 50000）；extended 76/76）
 - [x] 2026-11-18 Phase 4 完成与阶段验证：code review 8 条处置 7 修 1 延后（`4bd40d8d` / `42da9973` / `66bd80b3` / `42f3c0c7`）· Nyquist validation 5 个 gap 全补齐 · verifier 32/32 must-haves、SC1–SC5 全绿 · 回归闸门 10 个先前阶段测试文件全过；全量 **13 文件 / 0 失败**，`tsc --noEmit` 干净，`gen:animations:check` 一致
+- [x] 2026-11-19 Phase 5 计划 05-03：42 页真实整页 XML 与 42 份行为片段逐字节入库（84 份 / 468475 字节，`scripts/copy-real-samples.cjs` 可复跑且自校验份数与字节）· 42 页逐页自检全绿（R1/R3/R4/R5 pass、R2/R6/R7 na、每页 1 个效果）· R1–R7 逐规则非空洞注入（每条目标规则 fail、其余六条仍 pass）；`tests/animation-validation.test.cjs` 530 → 759 行、检查项 114 → 745，`node tests/run-all.cjs` 14 文件 / 0 失败
 
 ## 下一步行动
 
 ```
-/gsd-discuss-phase 5
+/gsd-execute-phase 5
 ```
 
 Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并通过阶段验证（32/32 must-haves，SC1–SC5 全绿）：`slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向两法与 repeatCount / autoReverse / accelerate / decelerate 均已落进行为树。
@@ -88,6 +90,8 @@ Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并�
 下一步进入 Phase 5「静态校验、PowerPoint 实测与回归测试」（VLD-01 / VLD-02 / VLD-03）：把静态校验清单变成「每条产物交付前必过」的闸门、在真实 PowerPoint 上 COM 实测并回读 `MainSequence` 效果数、把回归套件纳入 `npm test`。Phase 5 同时收口两批人工验证项 —— Phase 3 的 9 项（bldP 唯一性 / 触发衔接 / fill 极性 / 整体可播放性 …）与 Phase 4 的 6 项（repeatCount 实际播放次数 / autoRev 真实倒放 / accel-decel 观感 / 方向变体视觉一致性 / WPS-Impress 兼容性）。
 
 Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status === passed`，而 Phase 3 的报告状态是 `human_needed`（9 项须由真实 PowerPoint 确认），且因 Phase 4 改动了它覆盖的源文件而变 `stale`。手工勾选等于伪造「验证通过」，故留待 `/gsd-execute-phase 03` 刷新报告。
+
+**05-03 完成后的位置：** Phase 5 已 3/6（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入）。下一计划 05-04 是 PowerShell COM harness —— 无窗口打开真实 PowerPoint 并逐效果比对；05-03 入库的 84 份夹具与「真实语料每页恰好 1 个效果」可直接当对照基线。VLD-02 的 122 页 / 134 效果基线仍待 05-04 建立。
 
 ## Project Reference
 
