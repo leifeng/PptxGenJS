@@ -134,6 +134,47 @@ function killResidualPowerPoint() {
 }
 
 /**
+ * 数一下当前在跑的 POWERPNT.EXE 进程数。
+ *
+ * 只在 Windows 上有意义；其它平台返回 null（跳过残留断言）。
+ *
+ * @returns {number|null} 进程数；取不到时为 null
+ */
+function countPowerPointProcesses() {
+  if (process.platform !== 'win32') return null;
+  try {
+    const result = spawnSync('tasklist', ['/FI', 'IMAGENAME eq POWERPNT.EXE', '/NH'], {
+      encoding: 'utf8',
+      timeout: 30000,
+    });
+    if (result.error || result.status !== 0) return null;
+    const stdout = String(result.stdout || '');
+    if (/No tasks are running|没有运行的任务/i.test(stdout)) return 0;
+    return stdout.split('\n').filter((line) => line.indexOf('POWERPNT.EXE') !== -1).length;
+  } catch (error) {
+    console.error(`WARN: tasklist 失败：${error && error.message}`);
+    return null;
+  }
+}
+
+/**
+ * 等 PowerPoint 进程数回落到基线（给 PowerPoint.Quit 一点收尾时间）。
+ *
+ * @param {number} baseline 本轮开始前的基线进程数
+ * @param {number} timeoutMs 最长等待毫秒
+ * @returns {Promise<number|null>} 最终进程数；取不到时为 null
+ */
+async function waitForPowerPointProcesses(baseline, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  let current = countPowerPointProcesses();
+  while (current !== null && current > baseline && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    current = countPowerPointProcesses();
+  }
+  return current;
+}
+
+/**
  * 用 harness 读一份 deck，返回解析后的 JSON（D-48：stdout 是唯一数据源）。
  *
  * 永远用参数数组 spawn，绝不拼 shell 字符串（T-5-08）。
@@ -393,6 +434,14 @@ function runFullCase(tempDir) {
 
   const got = runHarness(deckPath, FULL_TIMEOUT_MS, 'full');
   if (!got) return;
+  // harness 的 errors 里出现 file-rewritten ⇒ PowerPoint 在回读时改写了被测文件（D-45 / 计划 05-06 验收项）。
+  const fullErrors = got.json.errors || [];
+  checkTrue('full：harness 没有报错', fullErrors.length === 0, JSON.stringify(fullErrors));
+  checkTrue(
+    'full：PowerPoint 没有改写被测文件（errors 里无 file-rewritten）',
+    !fullErrors.some((error) => String(error).indexOf('file-rewritten') !== -1),
+    JSON.stringify(fullErrors)
+  );
   const triggers = { click: 0, with: 0, after: 0 };
   let effects = 0;
   for (const page of got.json.slides) {
@@ -430,6 +479,9 @@ async function main() {
     process.exit(0);
   }
 
+  // 残留检查的基线：必须在本轮启动任何 PowerPoint 之前取（计划 05-06 验收项）。
+  const powerPointBaseline = countPowerPointProcesses();
+
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pptx-com-test-'));
   try {
     await runFixtureCase(tempDir);
@@ -437,6 +489,25 @@ async function main() {
     if (full) runFullCase(tempDir);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
+  }
+
+  // 临时目录必须已删除（finally 清理）。
+  checkTrue('临时目录已删除（无残留）', fs.existsSync(tempDir) === false, tempDir);
+
+  // 进程列表里不得残留 POWERPNT.EXE（超时兜底 taskkill 之外，正常路径也必须干净）。
+  if (powerPointBaseline === null) {
+    console.log('INFO: 跳过 POWERPNT.EXE 残留检查（tasklist 不可用，取不到基线）');
+  } else {
+    const powerPointAfter = await waitForPowerPointProcesses(powerPointBaseline, 15000);
+    if (powerPointAfter === null) {
+      console.log('INFO: 跳过 POWERPNT.EXE 残留检查（tasklist 不可用）');
+    } else {
+      checkTrue(
+        `运行结束后没有残留的 POWERPNT.EXE（基线 ${powerPointBaseline}）`,
+        powerPointAfter <= powerPointBaseline,
+        `残留 ${powerPointAfter} 个`
+      );
+    }
   }
 
   console.log('');
