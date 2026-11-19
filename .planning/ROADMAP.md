@@ -119,7 +119,27 @@
   2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
   3. `npm test` 跑通回归测试，覆盖模板库完整性（82 条基线 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
-**Plans**: TBD
+**Plans**: 6 plans
+**Wave 1**
+- [ ] 05-01-PLAN.md — 静态校验器 validateAnimationTiming（R1–R7 规则表 + 自写 XML 扫描器，永不抛错）
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-02-PLAN.md — 写盘闸门（makeXmlSlide 内）+ 公开类型双写 + slide/pptx 两个校验入口
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-03-PLAN.md — 42 页真实语料逐字节入库 + 逐页自检 + 逐规则非空洞注入用例
+- [ ] 05-04-PLAN.md — PowerShell COM harness：无窗口打开真实 PowerPoint 并逐效果比对
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-05-PLAN.md — 退场族模板 fill 极性修正（D-89）+ 模板库完整性/触发结构/编号唯一性回归
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 05-06-PLAN.md — 收口回写：demo 复测、03/04 VERIFICATION 刷新、PROJECT 硬规则修订
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- VLD-01：拼接结果可跑一次静态校验并返回清单 —— 清单恒含 ROADMAP SC1 的 6 条规则（cTn@id 唯一 / grpId↔bldLst 双向覆盖 / spid 指向真实存在的元素 / nodeType 合法 / 首个效果非 afterEffect / presetClass 与内部行为树匹配）+ 第 7 条（配置效果数 == 渲染行为段数），每条一行 status（pass|fail|na）与具体违规项；任一项不满足即判不通过并指出具体项。证据：tests/animation-validation.test.cjs 全绿 + 42 页真实语料自检全绿（语料在 05-03 落地）。
+- VLD-02：生成的 .pptx 能被本机真实 PowerPoint（COM，Office 15，POWERPNT.EXE 位于 C:/Program Files/Microsoft Office/Office15/）无窗口打开，且 Slide.TimeLine.MainSequence 的效果条数与配置的效果条数一致（逐条属性按 D-69..D-74 比对：Duration ±0.05 s、TriggerDelayTime ±0.05 s、RepeatCount / AutoReverse / trigger 类别精确相等）。证据：tests/com-animation.test.cjs 绿 + npm run test:com 全量复测基线 122 页 / 134 效果 / triggerType 1:123、2:11、3:0。
+- VLD-03：模板库完整性（168 条模板 = 入场 88 + 强调 37 + 退场 42 + 路径 1；117 个效果名全部可查，分族计数按需求文档 .planning/PROJECT.md:124 = 入场 58 / 退场 46 / 强调 12 / 路径 1）、三种触发方式的拼接结构、编号唯一性进入 npm test 回归套件，且断言非空洞（少一条模板 / 触发结构写错 / 编号出现重复 ⇒ npm test 必须失败）。证据：npm test 全绿 + tests/animation-regression.test.cjs 的注入式反例全绿。
 
 ## Progress
 
