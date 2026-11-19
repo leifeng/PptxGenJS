@@ -1,0 +1,88 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<!-- 源: ppt/slides/slide32.xml | 动画 #32 | 效果: 跷跷板 | presetID=32 presetClass=emph presetSubtype=0 nodeType=clickEffect -->
+<p:timing xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">
+<p:par>
+  <p:cTn id="5" presetID="32" presetClass="emph" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">
+    <p:stCondLst>
+      <p:cond delay="0"/>
+    </p:stCondLst>
+    <p:childTnLst>
+      <p:animRot by="120000">
+        <p:cBhvr>
+          <p:cTn id="6" dur="70" fill="hold">
+            <p:stCondLst>
+              <p:cond delay="0"/>
+            </p:stCondLst>
+          </p:cTn>
+          <p:tgtEl>
+            <p:spTgt spid="10"/>
+          </p:tgtEl>
+          <p:attrNameLst>
+            <p:attrName>r</p:attrName>
+          </p:attrNameLst>
+        </p:cBhvr>
+      </p:animRot>
+      <p:animRot by="-240000">
+        <p:cBhvr>
+          <p:cTn id="7" dur="140" fill="hold">
+            <p:stCondLst>
+              <p:cond delay="140"/>
+            </p:stCondLst>
+          </p:cTn>
+          <p:tgtEl>
+            <p:spTgt spid="10"/>
+          </p:tgtEl>
+          <p:attrNameLst>
+            <p:attrName>r</p:attrName>
+          </p:attrNameLst>
+        </p:cBhvr>
+      </p:animRot>
+      <p:animRot by="240000">
+        <p:cBhvr>
+          <p:cTn id="8" dur="140" fill="hold">
+            <p:stCondLst>
+              <p:cond delay="280"/>
+            </p:stCondLst>
+          </p:cTn>
+          <p:tgtEl>
+            <p:spTgt spid="10"/>
+          </p:tgtEl>
+          <p:attrNameLst>
+            <p:attrName>r</p:attrName>
+          </p:attrNameLst>
+        </p:cBhvr>
+      </p:animRot>
+      <p:animRot by="-240000">
+        <p:cBhvr>
+          <p:cTn id="9" dur="140" fill="hold">
+            <p:stCondLst>
+              <p:cond delay="420"/>
+            </p:stCondLst>
+          </p:cTn>
+          <p:tgtEl>
+            <p:spTgt spid="10"/>
+          </p:tgtEl>
+          <p:attrNameLst>
+            <p:attrName>r</p:attrName>
+          </p:attrNameLst>
+        </p:cBhvr>
+      </p:animRot>
+      <p:animRot by="120000">
+        <p:cBhvr>
+          <p:cTn id="10" dur="140" fill="hold">
+            <p:stCondLst>
+              <p:cond delay="560"/>
+            </p:stCondLst>
+          </p:cTn>
+          <p:tgtEl>
+            <p:spTgt spid="10"/>
+          </p:tgtEl>
+          <p:attrNameLst>
+            <p:attrName>r</p:attrName>
+          </p:attrNameLst>
+        </p:cBhvr>
+      </p:animRot>
+    </p:childTnLst>
+  </p:cTn>
+</p:par>
+</p:timing>

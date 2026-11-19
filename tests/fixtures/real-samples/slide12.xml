@@ -1,0 +1,53 @@
+<?xml version='1.0' encoding='utf-8'?>
+<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main"><p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val="0B1220" /></a:solidFill><a:effectLst /></p:bgPr></p:bg><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name="" /><p:cNvGrpSpPr /><p:nvPr /></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0" /><a:ext cx="0" cy="0" /><a:chOff x="0" y="0" /><a:chExt cx="0" cy="0" /></a:xfrm></p:grpSpPr><p:grpSp>
+<p:nvGrpSpPr>
+<p:cNvPr id="3" name="page-title" />
+<p:cNvGrpSpPr />
+<p:nvPr />
+</p:nvGrpSpPr>
+<p:grpSpPr>
+<a:xfrm>
+<a:off x="745998" y="685800" />
+<a:ext cx="10668000" cy="484537" />
+<a:chOff x="745998" y="685800" />
+<a:chExt cx="10668000" cy="484537" />
+</a:xfrm>
+
+</p:grpSpPr>
+<p:sp>
+<p:nvSpPr>
+<p:cNvPr id="2" name="TextBox 2" />
+<p:cNvSpPr /><p:nvPr />
+</p:nvSpPr>
+<p:spPr>
+<a:xfrm><a:off x="745998" y="685800" /><a:ext cx="10668000" cy="484537" /></a:xfrm>
+<a:prstGeom prst="rect"><a:avLst /></a:prstGeom>
+<a:noFill />
+<a:ln><a:noFill /></a:ln>
+
+</p:spPr>
+
+<p:txBody>
+<a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0">
+<a:noAutofit />
+</a:bodyPr>
+<a:lstStyle />
+<a:p>
+<a:pPr algn="l" />
+<a:r>
+<a:rPr lang="zh-CN" sz="3150" b="1" dirty="0">
+
+<a:solidFill><a:srgbClr val="F3F6FC" /></a:solidFill>
+
+<a:latin typeface="Arial" />
+<a:ea typeface="Microsoft YaHei" />
+<a:cs typeface="Arial" />
+
+</a:rPr>
+<a:t>动画效果测试：盒状（内）12/34</a:t>
+</a:r>
+</a:p>
+</p:txBody>
+</p:sp>
+</p:grpSp>
+<p:grpSp><p:nvGrpSpPr><p:cNvPr id="5" name="wps-name" /><p:cNvGrpSpPr /><p:nvPr /></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="749808" y="1898650" /><a:ext cx="2522855" cy="368935" /><a:chOff x="749808" y="1898650" /><a:chExt cx="2522855" cy="368935" /></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="4" name="TextBox 4" /><p:cNvSpPr txBox="1" /><p:nvPr /></p:nvSpPr><p:spPr><a:xfrm><a:off x="749808" y="1898650" /><a:ext cx="2522855" cy="368935" /></a:xfrm><a:prstGeom prst="rect"><a:avLst /></a:prstGeom><a:noFill /><a:ln><a:noFill /></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit /></a:bodyPr><a:lstStyle /><a:p><a:pPr algn="l" /><a:r><a:rPr lang="zh-CN" sz="2400" dirty="0"><a:solidFill><a:srgbClr val="63D3C6" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:rPr><a:t>WPS：盒状（</a:t></a:r><a:r><a:rPr lang="zh-CN" sz="2400" dirty="0"><a:solidFill><a:srgbClr val="63D3C6" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:rPr><a:t>内）</a:t></a:r><a:endParaRPr lang="zh-CN" sz="2400" dirty="0"><a:solidFill><a:srgbClr val="63D3C6" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:endParaRPr></a:p></p:txBody></p:sp></p:grpSp><p:grpSp><p:nvGrpSpPr><p:cNvPr id="7" name="office-name" /><p:cNvGrpSpPr /><p:nvPr /></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="750570" y="2816225" /><a:ext cx="1656116" cy="440055" /><a:chOff x="750570" y="2816225" /><a:chExt cx="1656116" cy="440055" /></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="6" name="TextBox 6" /><p:cNvSpPr txBox="1" /><p:nvPr /></p:nvSpPr><p:spPr><a:xfrm><a:off x="750570" y="2816225" /><a:ext cx="1656116" cy="440055" /></a:xfrm><a:prstGeom prst="rect"><a:avLst /></a:prstGeom><a:noFill /><a:ln><a:noFill /></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit /></a:bodyPr><a:lstStyle /><a:p><a:pPr algn="l" /><a:r><a:rPr lang="zh-CN" sz="2250" dirty="0"><a:solidFill><a:srgbClr val="F3F6FC" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:rPr><a:t>Office：Box</a:t></a:r><a:endParaRPr lang="zh-CN" sz="2250" dirty="0"><a:solidFill><a:srgbClr val="F3F6FC" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:endParaRPr></a:p></p:txBody></p:sp></p:grpSp><p:grpSp><p:nvGrpSpPr><p:cNvPr id="10" name="sample-object" /><p:cNvGrpSpPr /><p:nvPr /></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="3714750" y="3810000" /><a:ext cx="4762500" cy="1238250" /><a:chOff x="3714750" y="3810000" /><a:chExt cx="4762500" cy="1238250" /></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="8" name="Rectangle 8" /><p:cNvSpPr /><p:nvPr /></p:nvSpPr><p:spPr><a:xfrm><a:off x="3714750" y="3810000" /><a:ext cx="4762500" cy="1238250" /></a:xfrm><a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val 16923" /></a:avLst></a:prstGeom><a:solidFill><a:srgbClr val="6C5CE7" /></a:solidFill><a:ln><a:noFill /></a:ln></p:spPr></p:sp><p:sp><p:nvSpPr><p:cNvPr id="9" name="TextBox 9" /><p:cNvSpPr txBox="1" /><p:nvPr /></p:nvSpPr><p:spPr><a:xfrm><a:off x="5157869" y="4254500" /><a:ext cx="1876261" cy="498729" /></a:xfrm><a:prstGeom prst="rect"><a:avLst /></a:prstGeom><a:noFill /><a:ln><a:noFill /></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit /></a:bodyPr><a:lstStyle /><a:p><a:pPr algn="ctr" /><a:r><a:rPr lang="zh-CN" sz="2550" b="1" dirty="0"><a:solidFill><a:srgbClr val="FFFFFF" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:rPr><a:t>测试对象 13</a:t></a:r><a:endParaRPr lang="zh-CN" sz="2550" b="1" dirty="0"><a:solidFill><a:srgbClr val="FFFFFF" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:endParaRPr></a:p></p:txBody></p:sp></p:grpSp><p:grpSp><p:nvGrpSpPr><p:cNvPr id="12" name="note" /><p:cNvGrpSpPr /><p:nvPr /></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="753618" y="5940425" /><a:ext cx="4493342" cy="322707" /><a:chOff x="753618" y="5940425" /><a:chExt cx="4493342" cy="322707" /></a:xfrm></p:grpSpPr><p:sp><p:nvSpPr><p:cNvPr id="11" name="TextBox 11" /><p:cNvSpPr txBox="1" /><p:nvPr /></p:nvSpPr><p:spPr><a:xfrm><a:off x="753618" y="5940425" /><a:ext cx="4493342" cy="322707" /></a:xfrm><a:prstGeom prst="rect"><a:avLst /></a:prstGeom><a:noFill /><a:ln><a:noFill /></a:ln></p:spPr><p:txBody><a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="t" anchorCtr="0"><a:spAutoFit /></a:bodyPr><a:lstStyle /><a:p><a:pPr algn="l" /><a:r><a:rPr lang="zh-CN" sz="1650" dirty="0"><a:solidFill><a:srgbClr val="9EACC2" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:rPr><a:t>单击播放 / 对照效果　|　动画：entrance_box</a:t></a:r><a:endParaRPr lang="zh-CN" sz="1650" dirty="0"><a:solidFill><a:srgbClr val="9EACC2" /></a:solidFill><a:latin typeface="+mn-lt" /><a:ea typeface="+mn-ea" /><a:cs typeface="+mn-cs" /></a:endParaRPr></a:p></p:txBody></p:sp></p:grpSp></p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping /></p:clrMapOvr><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" Requires="p14"><p:transition p14:dur="400"><p:fade/></p:transition></mc:Choice><mc:Fallback><p:transition><p:fade/></p:transition></mc:Fallback></mc:AlternateContent><p:timing><p:tnLst><p:par><p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot"><p:childTnLst><p:seq concurrent="1" nextAc="seek"><p:cTn id="2" dur="indefinite" nodeType="mainSeq"><p:childTnLst><p:par><p:cTn id="3" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="4" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="5" presetID="4" presetClass="entr" presetSubtype="16" fill="hold" grpId="0" nodeType="clickEffect"><p:stCondLst><p:cond delay="0"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="6" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="10"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="box(in)"><p:cBhvr><p:cTn id="7" dur="700"/><p:tgtEl><p:spTgt spid="10"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn><p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst><p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst></p:seq></p:childTnLst></p:cTn></p:par></p:tnLst></p:timing></p:sld>

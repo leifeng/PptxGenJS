@@ -1,0 +1,36 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes'?>
+<!-- 源: ppt/slides/slide33.xml | 动画 #33 | 效果: 闪烁 | presetID=35 presetClass=emph presetSubtype=0 nodeType=clickEffect -->
+<p:timing xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main">
+<p:par>
+  <p:cTn id="5" presetID="35" presetClass="emph" presetSubtype="0" fill="hold" grpId="0" nodeType="clickEffect">
+    <p:stCondLst>
+      <p:cond delay="0"/>
+    </p:stCondLst>
+    <p:childTnLst>
+      <p:anim calcmode="discrete" valueType="str">
+        <p:cBhvr>
+          <p:cTn id="6" dur="1000" fill="hold"/>
+          <p:tgtEl>
+            <p:spTgt spid="10"/>
+          </p:tgtEl>
+          <p:attrNameLst>
+            <p:attrName>style.visibility</p:attrName>
+          </p:attrNameLst>
+        </p:cBhvr>
+        <p:tavLst>
+          <p:tav tm="0">
+            <p:val>
+              <p:strVal val="hidden"/>
+            </p:val>
+          </p:tav>
+          <p:tav tm="50000">
+            <p:val>
+              <p:strVal val="visible"/>
+            </p:val>
+          </p:tav>
+        </p:tavLst>
+      </p:anim>
+    </p:childTnLst>
+  </p:cTn>
+</p:par>
+</p:timing>
