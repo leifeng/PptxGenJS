@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 1
+open_count: 2
 waived_count: 0
-fixed_count: 7
-total_count: 8
-last_updated: 2026-11-19T09:06:36.220Z
+fixed_count: 8
+total_count: 10
+last_updated: 2026-11-19T10:30:33.516Z
 ---
 
 # Broken Windows Ledger
@@ -23,6 +23,8 @@ last_updated: 2026-11-19T09:06:36.220Z
 | 6 | 05 | deviation | src/animations/validate.ts |  | Rule 1 bug: expectedDuration took only the first deepest cTn, reading a 500 ms effect as 1 ms - now takes the max delay+dur over all deepest cTns. | fixed |  | 2026-11-19T09:06:05.204Z | 2026-11-19T09:06:35.333Z |
 | 7 | 05 | deviation | src/animations/registry.ts |  | Rule 3 blocking: eslint --fix rewrote 19 unrelated pre-existing lines in registry.ts - reverted to HEAD + new block (137 insertions, 0 deletions). | fixed |  | 2026-11-19T09:06:06.173Z | 2026-11-19T09:06:36.220Z |
 | 8 | 05 | lint-warning | src/animations/registry.ts |  | Pre-existing lint debt (out of scope, not fixed): src/animations/registry.ts has 22 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md. | open |  | 2026-11-19T09:06:07.304Z |  |
+| 9 | 05 | lint-warning | src/gen-xml.ts |  | Pre-existing lint debt (out of scope, not fixed): src/gen-xml.ts and src/slide.ts carry 7 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md. | open |  | 2026-11-19T10:29:53.711Z |  |
+| 10 | 05 | deviation | src/core-interfaces.ts |  | Rule 3 plan-literal correction: the four public animation-validation types mirror the runtime kernel exactly (trigger nullable, targetSpid string\|null) instead of the plan text, so slide.validateAnimations() returns the public type without an unsafe cast; PresSlide.validateAnimations is required and the masterSlide literal carries a null placeholder. | fixed |  | 2026-11-19T10:30:03.064Z | 2026-11-19T10:30:33.516Z |
 
 ````json
 [
@@ -128,6 +130,32 @@ last_updated: 2026-11-19T09:06:36.220Z
     "reason": "",
     "recorded_at": "2026-11-19T09:06:07.304Z",
     "resolved_at": null,
+    "milestone": "v1.1"
+  },
+  {
+    "id": 9,
+    "kind": "lint-warning",
+    "phase": "05",
+    "file": "src/gen-xml.ts",
+    "line": null,
+    "description": "Pre-existing lint debt (out of scope, not fixed): src/gen-xml.ts and src/slide.ts carry 7 eslint errors at HEAD; logged in .planning/phases/05-powerpoint/deferred-items.md.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-11-19T10:29:53.711Z",
+    "resolved_at": null,
+    "milestone": "v1.1"
+  },
+  {
+    "id": 10,
+    "kind": "deviation",
+    "phase": "05",
+    "file": "src/core-interfaces.ts",
+    "line": null,
+    "description": "Rule 3 plan-literal correction: the four public animation-validation types mirror the runtime kernel exactly (trigger nullable, targetSpid string|null) instead of the plan text, so slide.validateAnimations() returns the public type without an unsafe cast; PresSlide.validateAnimations is required and the masterSlide literal carries a null placeholder.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-19T10:30:03.064Z",
+    "resolved_at": "2026-11-19T10:30:33.516Z",
     "milestone": "v1.1"
   }
 ]
