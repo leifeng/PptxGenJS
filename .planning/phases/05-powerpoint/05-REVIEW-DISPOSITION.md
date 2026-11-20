@@ -3,22 +3,18 @@ phase: 05
 review: 05-REVIEW.md
 titles: json
 findings:
-  - id: CR-01
-    severity: critical
-    disposition: open
-    title: "库内 `emph:1:2` / `emph:7:2` 模板缺 `grpId`，R2 双向规则判 fail，默认开启的闸门让 `write()` 对合法配置抛错"
   - id: WR-01
     severity: warning
     disposition: open
-    title: "公开的 `validateAnimations()` 会把引擎异常抛给调用方，违背自身文档「校验不通过不抛错」"
+    title: "05-08 新增的写盘 catch 把**所有**渲染异常（含与动画无关的）改写成「动画时序渲染失败」，并配一条只谈 `addAnimation()` 的修复建议"
   - id: WR-02
     severity: warning
     disposition: open
-    title: "写盘路径上的引擎异常带 `addAnimation()` 前缀，与本阶段写定的 `write()` 前缀契约相反"
+    title: "闸门关闭时渲染失败被折算成 `ok=true`，summary 也不报错误计数，而 `write()` 仍会抛错——预检结论与写盘结果相反"
   - id: WR-03
     severity: warning
     disposition: open
-    title: "关闭闸门后 pptx 级汇总报告不标「已跳过」，summary 读起来像「全部通过」"
+    title: "校验上下文与引擎渲染口径不一致：方向参数（写法 B）下 R6/R7 对照的不是实际渲染的那张模板，`gen-xml.ts:2119-2121` 的「与引擎一致」注释不成立"
   - id: IN-01
     severity: info
     disposition: open
@@ -35,16 +31,31 @@ findings:
     severity: info
     disposition: open
     title: "`getTemplateByPresetKey()` 的返回值被丢弃，查表结果不参与判定"
-open: 8
-total: 8
-recorded: 2026-11-20T02:11:46.102Z
+  - id: IN-05
+    severity: info
+    disposition: open
+    title: "R6 在公开 API 路径上恒为 pass（不可能状态守卫）"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "`engine.ts` 的不变式注释在 05-07 之后已过期，与同文件后续注释矛盾"
+  - id: IN-07
+    severity: info
+    disposition: open
+    title: "`MANIFEST.json` 在 05-07 被手改，与自身「never hand-edit」的抬头冲突，且仓内没有任何生成/校验入口"
+  - id: CR-01
+    severity: critical
+    disposition: open
+    title: "库内 `emph:1:2` / `emph:7:2` 模板缺 `grpId`，R2 双向规则判 fail，默认开启的闸门让 `write()` 对合法配置抛错"
+open: 11
+total: 11
+recorded: 2026-11-20T09:35:28.576Z
 ---
 
 # Phase 05: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
 | WR-01 | warning | open | - |
 | WR-02 | warning | open | - |
 | WR-03 | warning | open | - |
@@ -52,6 +63,10 @@ recorded: 2026-11-20T02:11:46.102Z
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
 | IN-04 | info | open | - |
+| IN-05 | info | open | - |
+| IN-06 | info | open | - |
+| IN-07 | info | open | - |
+| CR-01 | critical | open | - (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
