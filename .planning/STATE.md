@@ -5,16 +5,16 @@ milestone_name: 库内动画支持
 current_phase: 05
 status: completed
 stopped_at: Phase 05 complete — all phases complete
-last_updated: "2026-11-20T09:36:35.817Z"
+last_updated: "2026-11-20T09:38:56.975Z"
 last_activity: 2026-11-20
 last_activity_desc: Phase 05 complete
 state_head: 08db49dfbdb544f8d4060b941c939db7102f8ec9
 progress:
   total_phases: 4
-  completed_phases: 2
+  completed_phases: 4
   total_plans: 22
   completed_plans: 22
-  percent: 50
+  percent: 100
 ---
 
 # 项目状态
@@ -35,7 +35,7 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
-| v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5 —— 9 项人工验证依赖真实 PowerPoint） |
+| v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证报告仍为 human_needed / stale —— 9 项人工验证待 `/gsd-verify-work 5` 一并签核） |
 | v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
 | v1.1 Phase 5 | ✅ 8/8 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件 / 05-06 收口回写 / 05-07 G-1 闭合 / 05-08 错误契约与 G-2 回填，2026-11-20；阶段 UAT 待 `/gsd-verify-work 5`） |
 
@@ -45,7 +45,7 @@ progress:
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
-| 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证闸门待 Phase 5） | 100% |
+| 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证报告 human_needed / stale，待 verify-work 复签） | 100% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ✅ 8/8 计划完成（05-01 … 05-08，阶段 UAT 待 verify-work） | 100% |
 
@@ -96,13 +96,15 @@ Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status
 
 **05-08 完成后的位置：** Phase 5 计划 8/8 全绿，本阶段计划面已收口。05-08 闭合了三处错误契约偏差：写盘前缀统一为 `ERROR: write() error: ` + 页码 + 原始原因（WR-02）；`slide.validateAnimations()` / `pptx.validateAnimations()` 不再冒泡引擎异常，错误落进报告 `errors` 字段（WR-01）；册级报告补 `skipped` / `skipReason`，关闸门时显式写「已跳过」而不会读成「全部通过」（WR-03）；同时按 G-2 补齐 ROADMAP 的 Phase 3 完成标记（日期取 git log 有据的 2026-11-17）。证据：`npm test` 17 文件 / 0 失败、`node tests/animation-validation.test.cjs` 782 项 0 失败、`tsc --noEmit` 干净、类型双写比对一致。剩余：阶段级 UAT（放映观感 / WPS-Impress 兼容 / Phase 3 的 9 项人工验证）须 `/gsd-verify-work 5`，计划面不再有待办。
 
+**Phase 5 阶段验证已通过（32/33 must-haves，2026-11-20）：** `05-VERIFICATION.md` 状态 `passed`，回归闸门 17 个测试文件 / 0 失败，COM 真机 206 断言 0 失败。v1.1 的计划面到此全部收口（4 个阶段 / 22 个计划），剩下的是阶段级 UAT 与里程碑归档：`/gsd-verify-work 5` → `/gsd-complete-milestone v1.1`。
+
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-18)
+See: .planning/PROJECT.md (updated 2026-11-20)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 05 — 静态校验、PowerPoint 实测与回归测试
+**Current focus:** v1.1 里程碑收口 —— 阶段 UAT（`/gsd-verify-work 5`）与里程碑归档（`/gsd-complete-milestone v1.1`）
 
 ---
 
@@ -134,6 +136,10 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 | 回归期望值只取「被测系统之外」的常量 | 库容取生成器导出的 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL`，效果名分族取 `.planning/PROJECT.md:124`；`listEffects()` 的长度不得当期望（自证即空转） | ✓ 生效（Phase 5） |
 | 回归断言非空洞用「检测器返回错误码」而非字符串匹配 | 少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，检测规则重构也不会因文案变化而假绿 | ✓ 生效（Phase 5） |
 | G-1 修复选方向 A（模板侧补 grpId 占位符），不选方向 B（引擎不发 bldP） | D-35 明写「违规来自库内模板本体时一并修模板、改动必须走唯一真相源」；计划 objective 是「闸门是对的，要修的是库内模板本体」；方向 B 会让 `<p:bldLst>` 变成空表而空表本身就是 R2 的 fail（等于用另一条规则堵洞）；且计划要求的非空洞反例「改坏模板 ⇒ 库级断言翻红」只在方向 A 下成立 | ✓ 生效（Phase 5，05-07） |
+| 校验内核与引擎解耦：纯函数 + 自带扫描器 + 只依赖注册表 | 校验器永不抛错、零第三方依赖、不 import 引擎（避免循环依赖）⇒ 同一份页面 XML 在写盘前与对外 API 上得到同一结论 | ✓ 生效（Phase 5） |
+| 写盘闸门落在 makeXmlSlide()，渲染与校验共用一次渲染结果 | makeXmlSlide 是 write / writeFile / stream 的唯一汇合点；页级入口与写盘入口共用 renderSlideXml()，杜绝两处结论不一致（D-15） | ✓ 生效（Phase 5） |
+| 关闭闸门时规则一律记 na 并写明「已跳过」 | 「没查」与「查过且通过」必须可区分 —— 禁止把「无适用数据」报成 pass | ✓ 生效（Phase 5） |
+| 写盘错误契约统一为 ERROR: write() error: + 页码 + 剥掉引擎前缀的原因 | 渲染 / 配置失败进报告 errors 字段，只在写盘出口抛；公开校验入口不冒泡引擎异常 | ✓ 生效（Phase 5，05-08） |
 
 ## 已知限制
 
@@ -141,7 +147,10 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 - 媒体（音 / 视频）不支持自定义 ID（`@id` 锁定在预览图 `rId`）→ 媒体元素暂无法作为动画目标
 - 表格 `<p:cNvPr @id>` 与形状 `idx + 2` 方案冲突（既有问题）
 - `types/index.d.ts` 的 `ObjectOptions` 存在既有 TS2320
-- 样本只覆盖入场 52 + 强调 30：其余 87 条（退场 42 / 变体入场 30 / fx 7 / 强调 7 / 路径 1）已按传入文档派生或新写，但都是推导件，未经 PowerPoint 实测（退场终态隐藏时机、flipInX / flipInY 近似、新写件视觉保真待 Phase 5 COM 校验）
+- 样本只覆盖入场 52 + 强调 30：其余 87 条（退场 42 / 变体入场 30 / fx 7 / 强调 7 / 路径 1）都是按传入文档派生或新写的推导件 —— COM 已实测覆盖库内 109/168 条模板（其余 59 条为方向变体，只过静态闸门），但放映观感 / 退场终态隐藏时机 / flipInX·flipInY 近似 / WPS-Impress 兼容性仍是人工 UAT 项
+- ⚠️ [Phase 5] 写盘前校验的整页渲染异常都被改写成「动画时序渲染失败」（非动画原因如非法超链接也会套用这条文案）—— code review 第 2 轮 WR-01，已登记 deferred-items.md，未修
+- ⚠️ [Phase 5] 关闸门时的预检报告在渲染失败时仍记 ok=true，与写盘时的抛错不一致 —— code review 第 2 轮 WR-02，已登记 deferred-items.md，未修
+- ⚠️ [Phase 5] 预检上下文未套用引擎的方向落地（DIRECTION_LANDINGS），与实际渲染的方向变体可能不一致 —— code review 第 2 轮 WR-03，已登记 deferred-items.md，未修
 
 ## 关键技术债
 
@@ -160,18 +169,19 @@ Status: All phases complete
 Last activity: 2026-11-20 — Phase 05 complete
 Last Activity Description: Phase 05 complete
 
-Progress: [█████░░░░░] 50%
+Progress: [████████████████████] 22/22 plans (100%)
 
 ## Operator Next Steps
 
 - `/gsd-verify-work 5` — Phase 5 计划已 8/8 完成，下一步是阶段 UAT：放映观感、WPS / Impress 兼容性、以及 Phase 3 遗留的 9 项人工验证（需真实 PowerPoint）
 - `/gsd-execute-phase 03` — 刷新 Phase 3 的阶段验证报告：它因 Phase 4 改动源文件而变 `stale`；重跑 verifier 会重新签核 53/57 must-haves，剩余 9 项人工验证仍需 Phase 5 的 COM 环境
 - `/gsd-execute-phase 4` — 已完成，无需再跑（4/4 计划、验证 passed 32/32）
+- `/gsd-complete-milestone v1.1` — v1.1 四个阶段全部完成（22/22 计划，Phase 5 验证 passed），可归档里程碑并准备下一个版本
 
 ## Session
 
-**Last session:** 2026-11-20T07:32:00.000Z
-**Stopped at:** Phase 05 complete — all phases complete
+**Last session:** 2026-11-20T09:38:56.975Z
+**Stopped at:** Phase 05 complete — all phases complete（v1.1 计划面收口，待阶段 UAT 与里程碑归档）
 **Resume file:** None
 
 ## Performance Metrics

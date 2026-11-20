@@ -1,7 +1,7 @@
 # PptxGenJS 动画支持
 
 **创建日期:** 2026-06-10
-**项目状态:** v1.1 进行中
+**项目状态:** v1.1 计划面已收口（Phase 2-5 全部计划完成并通过阶段验证；阶段 UAT 与里程碑归档待办）
 **团队:** 个人开发
 
 ---
@@ -11,6 +11,8 @@
 PptxGenJS 的**动画支持**能力：用户为幻灯片上的对象（形状 / 文本 / 图片 / 图表）设置一个字符串自定义 ID，再用动画配置描述该对象要播放的效果（传入参数说明文档里的 `fadeIn` / `zoomOut` 等 117 个命名，或 PowerPoint 的 `presetKey`），库负责把它渲染成合法的 OOXML `<p:timing>` 行为树，直接产出**能被 PowerPoint 正常放映**的 `.pptx`。
 
 v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本身交给后端实现；**v1.1 把动画实现收回库内** —— 自定义 ID 从"后端的定位手段"变成"库自身的查表键"。
+
+Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸门**（七条规则，不合规直接拒写并给出定位与修复提示），每条产物都被**真实 PowerPoint 打开并回读 `MainSequence`** 验证过，回归套件已纳入 `npm test`。
 
 ---
 
@@ -58,10 +60,12 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 - ✓ 扩展参数渲染：duration / delay / type / fill —— Phase 3
 - ✓ `slide.addAnimation(elementId, config)` 与写盘自动注入（`<p:timing>` 写进 `slideX.xml`，同页多次调用合并成一棵）—— Phase 4
 - ✓ 扩展参数渲染：easing（→ `accel` / `decel`）/ direction（§5.2 两种写法）/ repeatCount / autoReverse / accelerate / decelerate —— Phase 4
+- ✓ 静态校验清单成为「每条产物交付前必过」的写盘闸门（cTn id 唯一 / grpId↔bldLst 双向覆盖 / spid 存在 / nodeType 合法 / 首个效果非 afterEffect / 效果数==行为段数 / 模板可查）—— Phase 5（VLD-01）
+- ✓ 真实 PowerPoint COM 实测：可打开 + `MainSequence` 效果计数回读（基线 122 页 / 134 效果 / triggerType 1:123、2:11、3:0）—— Phase 5（VLD-02）
+- ✓ 模板库完整性回归套件纳入 `npm test`（168 条模板 / 117 个效果名分族计数 / 三种触发结构 / 页内编号唯一性 + 非空洞反例）—— Phase 5（VLD-03）
 
 ### Active
 
-- [ ] 静态校验清单（cTn id 唯一、grpId↔bldLst 对应、spid 存在、nodeType 合法、首个效果非 afterEffect）—— 规则已在引擎与测试里落地，Phase 5 把它变成「每条产物交付前必过」的闸门（VLD-01）
 - [ ] 表格单元格级定位方案 —— 表格整体只有一个 `<p:cNvPr>`，单元格级锚点需另设机制（如 `descr` 或行列索引）
 - [ ] 媒体（音/视频）自定义 ID —— 其 `@id` 锁定在预览图 `rId` 上，需在不破坏该绑定的前提下另寻落点
 
@@ -107,6 +111,11 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | 扩展参数落层：`repeatCount` 落效果级 cTn（写 `N*1000`），`accel` / `decel` / `autoRev` 落行为节点的 `<p:cBhvr>` 层 cTn | 行为级 cTn 没有 `dur`，百分比无从取基准；样本里 `autoRev="1"` 22/22 都在 cBhvr 层、效果级 0 次；`repeatCount` 的语义是「子树重复 N 次」，须落效果级 | ✓ Good（Phase 4） |
 | `easing` 映射成 `accel` / `decel`（linear 不写 / easeIn 50000 / easeOut 50000 / easeInOut 25000+25000 / swing 50000+50000） | OOXML 没有 CSS inline style，缓动只能用时间节点的加速减速属性表达；`accel` ≡ CSS ease-in、`decel` ≡ CSS ease-out（ECMA-376 语义 + VBA `Timing.Accelerate` / `Decelerate` 佐证） | ✓ Good（Phase 4） |
 | 方向两法分别落到「换效果名」与「换 presetKey」 | 写法 A（`config.direction`）换方向专属效果名；写法 B（`params` 方向变量）换模板 presetKey（`DIRECTION_PRESET_MAP`）；幅度类变量只校验不落地并逐条 warning，绝不静默丢弃 | ✓ Good（Phase 4） |
+| 校验内核做成纯函数，依赖面只留 `registry.ts` + 自带 XML 扫描器 | `validateAnimationTiming(slideXml, ctx)` 不 import 引擎（避免循环依赖）、不引第三方依赖、永不抛错（解析失败落 R1 fail + 其余 na）⇒ 同一份页面 XML 在写盘前与对外 API 上得到同一结论 | ✓ Good（Phase 5） |
+| 写盘闸门落在 `makeXmlSlide()`，渲染与校验共用一次渲染结果 | `makeXmlSlide` 是 write / writeFile / stream 三条写盘路径的唯一汇合点；`renderSlideXml()` 渲染一次、页级入口与写盘入口共用，杜绝两处结论不一致（D-15） | ✓ Good（Phase 5） |
+| 「没查」与「查过且通过」必须可区分 | 关闭闸门时七条规则一律记 `na` 并写明「已跳过」，绝不把「无适用数据」报成 pass；册级报告补 `skipped` / `skipReason` | ✓ Good（Phase 5） |
+| 库内容错从模板本体修，不改引擎产出逻辑 | 违例来自库内 168 条模板本体时，按 D-35 走唯一真相源修模板本体（生成器注入 `grpId="__GRPID__"`），而不是让引擎少发 `<p:bldP>` —— 空表本身就是 R2 的 fail | ✓ Good（Phase 5，05-07） |
+| 写盘错误契约统一为 `ERROR: write() error: ` + 页码 + 原因 | 引擎内部前缀在写盘出口剥掉；渲染 / 配置失败进报告 `errors` 字段，只在写盘出口抛；公开校验入口永不冒泡引擎异常 | ✓ Good（Phase 5，05-08） |
 
 ---
 
@@ -164,6 +173,18 @@ v1.0 只交付了"可编程定位的稳定锚点"（自定义 ID），动画本�
 | 未知 `extensions` 字段 | 静默忽略、不抛错、不影响动画（PRM-04） |
 | 代码量 | 13 文件 +3244 / −136（引擎 +1018、`slide.ts` +210、测试 +1840） |
 | 未验证 | `repeatCount` 实际播放次数、`autoRev` 真实倒放、accel/decel 观感、方向变体视觉一致性、旧 `genXmlAnimation` 演示真机可播、WPS / Impress 兼容性 ⇒ 全部交 Phase 5 的 COM 实测 |
+
+**Phase 5 交付（2026-11-20，8 个计划 / 8 个 wave，验证 passed 32/33 must-haves）：**
+
+| 事实 | 数值 |
+|------|------|
+| 静态校验内核 | `src/animations/validate.ts`：七条规则（R1 cTn id 唯一 / R2 grpId↔bldLst 双向覆盖 / R3 spid 存在 / R4 nodeType 合法 / R5 首个效果非 afterEffect / R6 模板可查 / R7 效果数==行为段数），纯函数、零第三方依赖、永不抛错 |
+| 写盘闸门 | `makeXmlSlide()` 内默认开启，唯一开关 `pptx.options.validateAnimations === false`；不通过即抛 `ERROR: write() error: 第 N 页动画静态校验失败（K 项）`；无 `<p:timing>` 的页输出逐字节不变 |
+| 真实语料 | 42 页整页 XML + 42 份行为片段逐字节入库（84 份 / 468475 字节，`scripts/copy-real-samples.cjs` 可复跑）；42 页逐页 R1/R3/R4/R5 pass、R2/R6/R7 na，每页恰好 1 个效果 |
+| COM 实测 | `scripts/com-verify.ps1` + `tests/com-animation.test.cjs`：真实 PowerPoint 15.0 打开并回读 `MainSequence`，206 断言 0 失败；基线 122 页 / 134 效果 / triggerType 1:123、2:11、3:0 |
+| 回归套件 | `tests/animation-regression.test.cjs`（库完整性 168 条 / 三种触发结构 / 页内编号唯一性 + 非空洞反例）；`npm test` 17 个测试文件 / 0 失败 |
+| 库内容错修正 | `emph:1:2` / `emph:7:2` 补 `grpId="__GRPID__"`（方向 A，模板侧）⇒ 168/168 模板过默认闸门，整库 write 1308066 字节不抛错 |
+| 机器不可验证 | 放映观感 / 行为级 autoRev 反向 / accel-decel 观感 / WPS-Impress 兼容性 4 项留人工 UAT；COM 只打开过 109/168 条库内模板（其余 59 条为方向变体） |
 
 **上游 JSON 契约**（`animation-in-generated-json.md` / `a.json`，以及 `E:\test\ppt\analysis\传入参数说明文档`）：`slides[].animations[]`，每项含 `elId`（元素 id）/ `effect`（效果名，取自传入目录的 117 个）/ `type`（`in`｜`out`｜`attention`｜`path`）/ `duration`（毫秒）/ `trigger`（`click`｜`meantime`｜`auto`）/ `params`（方向与幅度变量）/ `extensions`（`repeatCount`、`autoReverse`、`accelerate`、`decelerate` 等）。
 
@@ -226,4 +247,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-11-18 after Phase 4「幻灯片动画 API、写盘注入与扩展参数」（`addAnimation` 公开入口 + 写盘注入 + 方向与扩展参数落地，验证 passed 32/32 must-haves）*
+*Last updated: 2026-11-20 after Phase 5「静态校验、PowerPoint 实测与回归测试」（写盘前静态校验闸门 + 真实 PowerPoint COM 实测 + 回归套件，验证 passed 32/33 must-haves；剩余 4 项机器不可验证项待 `/gsd-verify-work 5`）*
