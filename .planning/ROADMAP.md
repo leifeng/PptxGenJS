@@ -119,9 +119,9 @@
   2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
   3. `npm test` 跑通回归测试，覆盖模板库完整性（168 条模板 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
-**Plans**: 7/8 plans executed
+**Plans**: 8/8 plans executed
 - [x] 05-07-PLAN.md
-- [ ] 05-08-PLAN.md
+- [x] 05-08-PLAN.md
 **Wave 1**
 - [x] 05-01-PLAN.md — 静态校验器 validateAnimationTiming（R1–R7 规则表 + 自写 XML 扫描器，永不抛错）
 
@@ -153,7 +153,7 @@
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete    | 2026-11-16 |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 4/4 | Complete    | 2026-11-19 |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | Complete    | 2026-11-18 |
-| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 7/8 | In Progress | - |
+| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
 
 ---
 
