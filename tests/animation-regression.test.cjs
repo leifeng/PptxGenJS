@@ -12,6 +12,9 @@
  *      顶层 / 制造重复编号），逐个断言**检测器**报了错。注入只改内存里的字符串，
  *      不写盘、不动生成器（D-35 的写盘闸门只管 `src/animations/*.ts`）。
  *
+ *   4. 库级写盘闸门 —— 库内每条模板各铺一页，过**默认开启**的写盘闸门；并在
+ *      内存副本里改坏一条模板，证明这条断言会翻红（计划 05-07 / G-1）。
+
  * 期望值的来源（PATTERNS 口径：不要在测试里重抄数字）：
  *   - 库容 88 / 37 / 42 / 1、总数 168 —— 取自 scripts/gen-animation-templates.cjs
  *     导出的 LIBRARY_COUNTS / EXPECTED_LIBRARY_TOTAL（D-19 的唯一真相源）；
@@ -681,8 +684,204 @@ if (engine && typeof engine.buildPageAnimationTiming === 'function') {
   }
 }
 
+// ── 7. 库级写盘闸门（计划 05-07 Task 2 / G-1） ─────────────────────────────
+//
+// 这一层回答的是 G-1 那一类问题：**库内模板本体**能不能过默认开启的写盘闸门。
+//
+//   - 真库：库内每条模板各铺一页（每页一个效果），走**默认开启**的写盘闸门
+//     （绝不关 validateAnimations），每页 report.ok 必须是 true、没有任何 fail
+//     规则；期望条数只从生成器常量 EXPECTED_LIBRARY_TOTAL / LIBRARY_COUNTS 取，
+//     测试里不重抄 168（PATTERNS 共享模式 9）。
+//   - 非空洞：把库内模板在**内存副本**里改坏（摘掉 grpId 占位符 / 把占位符换成
+//     对不上的固定 grpId），同一个库级检查必须报错 —— 证明这条断言不是恒真。
+//     注入只改内存里的字符串，不写盘、不改生成器、不动仓内任何文件。
+
+// ── 7.1 写盘闸门三件套 ─────────────────────────────────────────────────────
+
+let pptxModule = null;
+let genXml = null;
+let validator = null;
+try {
+  pptxModule = loadTsModule('src/pptxgen.ts');
+} catch (error) {
+  console.log('NOTE  src/pptxgen.ts 加载失败：' + (error && error.message));
+}
+try {
+  genXml = loadTsModule('src/gen-xml.ts');
+} catch (error) {
+  console.log('NOTE  src/gen-xml.ts 加载失败：' + (error && error.message));
+}
+try {
+  validator = loadTsModule('src/animations/validate.ts');
+} catch (error) {
+  console.log('NOTE  src/animations/validate.ts 加载失败：' + (error && error.message));
+}
+
+const PptxGenJS = pptxModule ? pptxModule.default || pptxModule : null;
+
+checkTrue(
+  '写盘闸门三件套已就位（pptxgen / gen-xml / validate）',
+  Boolean(PptxGenJS && genXml && validator && typeof validator.validateAnimationTiming === 'function'),
+  'PptxGenJS=' + (PptxGenJS ? 'ok' : 'null') +
+    ' genXml=' + (genXml ? 'ok' : 'null') +
+    ' validator=' + (validator ? 'ok' : 'null')
+);
+
+/**
+ * 库级写盘闸门检测器：把给定的库逐条铺成页，每页走**默认开启**的写盘闸门。
+ *
+ * overrides 里给出被改坏的模板正文（key → xml）时，检测器把该模板的正文换成
+ * 内存里的副本，再走引擎自己的渲染路径 —— 注入只发生在内存里，仓内文件不动。
+ *
+ * @param {Record<string, Record<string, Object>>} sourceLibrary 四族模板表
+ * @param {Record<string, string>} [overrides] 被改坏的模板正文（key → xml）
+ * @returns {{errors: Array<{code: string, message: string}>, deck: any}} 错误列表 + 一页一模板的 deck
+ */
+function detectLibraryGate(sourceLibrary, overrides) {
+  const errors = [];
+  const deck = PptxGenJS ? new PptxGenJS() : null;
+  const overrideMap = overrides || {};
+  for (const family of Object.keys(sourceLibrary)) {
+    const table = sourceLibrary[family] || {};
+    for (const key of Object.keys(table)) {
+      const template = table[key];
+      if (!deck) {
+        errors.push({ code: 'E-GATE-NO-DECK', message: 'PptxGenJS 没加载出来，库级写盘闸门跑不了' });
+        break;
+      }
+      const duration = Math.max(1, Math.round(Number(template.defaultDuration) || 0));
+      const slide = deck.addSlide();
+      slide.addText('body', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
+      slide.addAnimation('body1', { presetKey: key, duration: duration });
+      const hasOverride = Object.prototype.hasOwnProperty.call(overrideMap, key);
+      let report = null;
+      try {
+        if (!hasOverride) {
+          // 真实写盘闸门：makeXmlSlide() 不过就抛错（write() 里走的是同一条）。
+          genXml.makeXmlSlide(slide);
+          report = genXml.validateSlideAnimations(slide);
+        } else {
+          // 只改内存里的模板正文，其余照旧走引擎自己的渲染路径。
+          const host = { _slideObjects: slide._slideObjects };
+          const prepared = engine.preparePageEffects(host, slide._animationEntries, 'addAnimation');
+          prepared[0].templates[0] = overrideMap[key];
+          const segments = engine.renderEffectSegments(prepared, { next: 3 }, 'addAnimation');
+          const realXml = engine.buildPageAnimationTiming(host, slide._animationEntries, 'addAnimation').xml;
+          const bldMatch = /<p:bldLst>([\s\S]*?)<\/p:bldLst>/.exec(realXml);
+          const pageXml = engine.renderTimingEnvelope(segments, [bldMatch ? bldMatch[1] : '']);
+          report = validator.validateAnimationTiming(pageXml, genXml.buildAnimationValidationContext(slide));
+        }
+      } catch (error) {
+        errors.push({ code: 'E-GATE-THROW', message: '模板 ' + key + ' 写盘闸门抛错：' + (error && error.message) });
+        continue;
+      }
+      if (!report.ok) {
+        const failed = report.rules
+          .filter((rule) => rule.status === 'fail')
+          .map((rule) => rule.rule + '×' + rule.violations.length);
+        errors.push({ code: 'E-GATE-FAIL', message: '模板 ' + key + ' 的页面没过写盘闸门：' + failed.join(', ') });
+      }
+    }
+  }
+  return { errors: errors, deck: deck };
+}
+
+/** 把某一条模板的正文换成给定副本（只改内存，不写盘）。 */
+function copyLibraryWithBody(sourceLibrary, family, key, xml) {
+  const copy = Object.assign({}, sourceLibrary);
+  copy[family] = Object.assign({}, sourceLibrary[family]);
+  copy[family][key] = Object.assign({}, sourceLibrary[family][key], { xml: xml });
+  return copy;
+}
+
+/** 真库与副本之间的差异（key → 被改坏的正文）。 */
+function corruptionOverrides(pristine, corrupted) {
+  const overrides = {};
+  for (const family of Object.keys(corrupted)) {
+    for (const key of Object.keys(corrupted[family] || {})) {
+      const before = pristine[family] && pristine[family][key];
+      const after = corrupted[family][key];
+      if (before && after && before.xml !== after.xml) {
+        overrides[key] = after.xml;
+      }
+    }
+  }
+  return overrides;
+}
+
+/** 库里带 grpId 占位符的模板（反例夹具的素材）。 */
+function templatesWithGrpIdPlaceholder(sourceLibrary) {
+  const found = [];
+  for (const family of Object.keys(sourceLibrary)) {
+    for (const key of Object.keys(sourceLibrary[family] || {})) {
+      const xml = String(sourceLibrary[family][key].xml);
+      if (xml.indexOf('grpId="__GRPID__"') !== -1) {
+        found.push({ family: family, key: key, xml: xml });
+      }
+    }
+  }
+  return found;
+}
+
+// ── 7.2 真库：每条模板铺一页，逐条过默认开启的写盘闸门 ─────────────────────
+
+const libraryTemplateTotal = Object.keys(LIBRARY_COUNTS).reduce(
+  (sum, family) => sum + Object.keys(library[family] || {}).length,
+  0
+);
+check('真库：逐条铺页的模板条数 == EXPECTED_LIBRARY_TOTAL（不重抄数字）', libraryTemplateTotal, EXPECTED_LIBRARY_TOTAL);
+
+const greenGate = detectLibraryGate(library, {});
+check('真库：每条模板逐条过默认开启的写盘闸门 ⇒ 无错误', greenGate.errors, []);
+
+// ── 7.3 非空洞：内存副本改坏一条模板 ⇒ 库级检查必须翻红 ─────────────────────
+
+const grpIdTemplates = templatesWithGrpIdPlaceholder(library);
+checkTrue('库里有带 grpId 占位符的模板（反例夹具有素材）', grpIdTemplates.length > 0, grpIdTemplates.length + ' 条');
+
+const emphasisSourceBefore = fs.readFileSync(path.join(ANIMATIONS_DIR, 'emphasis.ts'), 'utf8');
+
+// 反例 1：摘掉 grpId 占位符 —— 行为节点不再带 grpId，<p:bldP> 照发 ⇒ R2 双向覆盖失败。
+const dropTarget = grpIdTemplates[0];
+const droppedXml = dropTarget.xml.replace(/ grpId="__GRPID__"/g, '');
+const dropLibrary = copyLibraryWithBody(library, dropTarget.family, dropTarget.key, droppedXml);
+const dropErrors = detectLibraryGate(dropLibrary, corruptionOverrides(library, dropLibrary)).errors;
+checkTrue('注入「摘掉库内模板的 grpId 占位符」⇒ 库级写盘闸门检查报错', dropErrors.length > 0, brief(dropErrors.map((one) => one.code)));
+checkTrue('注入「摘掉 grpId 占位符」⇒ 报错指向被改坏的那条模板', dropErrors.some((one) => one.message.indexOf(dropTarget.key) !== -1), brief(dropErrors.map((one) => one.message)));
+checkTrue('注入用的副本确实与真库不同（夹具真的改了东西）', droppedXml !== dropTarget.xml, '真模板 ' + dropTarget.xml.length + ' 字符 / 注入版 ' + droppedXml.length + ' 字符');
+
+// 反例 2：把占位符换成对不上的固定 grpId —— 行为节点与 <p:bldP> 对不上 ⇒ R2 失败。
+const wrongTarget = grpIdTemplates[1] || grpIdTemplates[0];
+const wrongXml = wrongTarget.xml.replace(/grpId="__GRPID__"/g, 'grpId="999"');
+const wrongLibrary = copyLibraryWithBody(library, wrongTarget.family, wrongTarget.key, wrongXml);
+const wrongErrors = detectLibraryGate(wrongLibrary, corruptionOverrides(library, wrongLibrary)).errors;
+checkTrue('注入「占位符换成对不上的固定 grpId」⇒ 库级写盘闸门检查报错', wrongErrors.length > 0, brief(wrongErrors.map((one) => one.code)));
+checkTrue('注入「固定 grpId」⇒ 报错指向被改坏的那条模板', wrongErrors.some((one) => one.message.indexOf(wrongTarget.key) !== -1), brief(wrongErrors.map((one) => one.message)));
+checkTrue('注入用的副本确实与真库不同（夹具真的改了东西）', wrongXml !== wrongTarget.xml, '真模板 ' + wrongTarget.xml.length + ' 字符 / 注入版 ' + wrongXml.length + ' 字符');
+
+// 注入只改内存：仓内文件一个字节都没动。
+const emphasisSourceAfter = fs.readFileSync(path.join(ANIMATIONS_DIR, 'emphasis.ts'), 'utf8');
+checkTrue('注入只改内存副本：仓内 src/animations/emphasis.ts 没被动过', emphasisSourceAfter === emphasisSourceBefore, '');
 // ── 收尾 ──────────────────────────────────────────────────────────────────
 
-console.log('');
-console.log(failures === 0 ? `ALL ANIMATION REGRESSION TESTS PASS (${checks} checks)` : `${failures} of ${checks} checks FAILED`);
-process.exit(failures === 0 ? 0 : 1);
+(async () => {
+  // 整库写盘：一页一模板，write() 内部逐页过默认开启的写盘闸门（makeXmlSlide）。
+  let writeError = null;
+  let writeBytes = 0;
+  try {
+    const buffer = await greenGate.deck.write({ outputType: 'nodebuffer' });
+    writeBytes = buffer ? buffer.length : 0;
+  } catch (error) {
+    writeError = error;
+  }
+  checkTrue(
+    '真库：整库 write() 过默认开启的写盘闸门（不抛错）',
+    writeError === null,
+    writeError ? writeError.message : writeBytes + ' bytes'
+  );
+
+  console.log('');
+  console.log(failures === 0 ? `ALL ANIMATION REGRESSION TESTS PASS (${checks} checks)` : `${failures} of ${checks} checks FAILED`);
+  process.exit(failures === 0 ? 0 : 1);
+})();
+
