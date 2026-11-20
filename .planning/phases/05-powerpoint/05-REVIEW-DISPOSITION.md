@@ -45,9 +45,9 @@ findings:
     title: "`MANIFEST.json` 在 05-07 被手改，与自身「never hand-edit」的抬头冲突，且仓内没有任何生成/校验入口"
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "库内 `emph:1:2` / `emph:7:2` 模板缺 `grpId`，R2 双向规则判 fail，默认开启的闸门让 `write()` 对合法配置抛错"
-open: 11
+open: 10
 total: 11
 recorded: 2026-11-20T09:35:28.576Z
 ---
@@ -66,7 +66,7 @@ recorded: 2026-11-20T09:35:28.576Z
 | IN-05 | info | open | - |
 | IN-06 | info | open | - |
 | IN-07 | info | open | - |
-| CR-01 | critical | open | - (not in the current review) |
+| CR-01 | critical | fixed | fixed in 05-07 (commit 0fca4622); re-verified in 05-REVIEW.md (round 2) and 05-VERIFICATION.md (round 2) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
