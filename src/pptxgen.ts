@@ -80,6 +80,7 @@ import {
 import type {
   AddSlideProps,
   AnimationValidationReport,
+  AnimationValidationViolation,
   IPresentationProps,
   PresentationAnimationValidationReport,
   PresentationOptions,
@@ -803,11 +804,37 @@ export default class PptxGenJS implements IPresentationProps {
   public validateAnimations(): PresentationAnimationValidationReport {
     const pages: Array<{ pageNumber: number; report: AnimationValidationReport }> = [];
     const failedRules: string[] = [];
+    const errors: AnimationValidationViolation[] = [];
     let effectTotal = 0;
     for (const slide of this.slides) {
-      const report = slide.validateAnimations();
-      pages.push({ pageNumber: slide._slideNum, report });
+      const pageNumber = slide._slideNum;
+      let report: AnimationValidationReport;
+      try {
+        report = slide.validateAnimations();
+      } catch (error) {
+        // 双保险（WR-01）：页级入口已经保证不抛错，这里再兜一层 ——
+        // 一页出问题只让这一页失败，不能让整份报告中断。
+        const message = error instanceof Error ? error.message : String(error);
+        report = {
+          ok: false,
+          pageNumber,
+          skipped: false,
+          skipReason: null,
+          rules: [],
+          effects: [],
+          errors: [
+            {
+              message: `第 ${pageNumber} 页动画静态校验失败：${message}`,
+              fixHint: '检查本页的动画配置与页面元素，修正后重新校验。',
+            },
+          ],
+        };
+      }
+      pages.push({ pageNumber, report });
       effectTotal += report.effects.length;
+      for (const item of report.errors) {
+        errors.push(item);
+      }
       for (const rule of report.rules) {
         if (rule.status === 'fail' && !failedRules.includes(rule.rule)) {
           failedRules.push(rule.rule);
@@ -815,8 +842,12 @@ export default class PptxGenJS implements IPresentationProps {
       }
     }
     const ok = pages.every((page) => page.report.ok);
-    const summary = `共 ${pages.length} 页，${failedRules.length} 条规则未通过，共 ${effectTotal} 个动画效果。`;
-    return { ok, pages, failedRules, summary };
+    const baseSummary = `共 ${pages.length} 页，${failedRules.length} 条规则未通过，共 ${effectTotal} 个动画效果。`;
+    const summary =
+      errors.length > 0
+        ? `共 ${pages.length} 页，${failedRules.length} 条规则未通过，${errors.length} 项渲染错误，共 ${effectTotal} 个动画效果。`
+        : baseSummary;
+    return { ok, pages, failedRules, errors, summary };
   }
 
   /**

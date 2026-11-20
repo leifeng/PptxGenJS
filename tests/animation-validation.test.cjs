@@ -220,9 +220,9 @@ slugs.forEach((slug, index) => {
 
 console.log('— 场景一之二：报告字段契约固定 —');
 check(
-  '报告的键就是 ok/pageNumber/skipped/skipReason/rules/effects',
+  '报告的键就是 ok/pageNumber/skipped/skipReason/rules/effects/errors',
   Object.keys(good).sort().join(','),
-  'effects,ok,pageNumber,rules,skipReason,skipped'
+  'effects,errors,ok,pageNumber,rules,skipReason,skipped'
 );
 check(
   '规则项的键就是 rule/title/status/violations',
@@ -745,10 +745,131 @@ function runRuleInjectionChecks() {
   );
 }
 
+
+// ── 场景八：错误契约（05-08 WR-01 / WR-02） ─────────────────────
+console.log('— 场景八：公开入口不抛错 + 写盘前缀统一（05-08）—');
+
+/** 一页「动画目标 ID 在页面上根本不存在」的页：渲染期一定会抛引擎异常。 */
+function buildMissingTargetDeck() {
+  const pptx = new PptxGenJS();
+  const slide = pptx.addSlide();
+  slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
+  slide.addAnimation('ghost', { presetKey: 'emph:1:2', duration: 2000 });
+  return { pptx, slide };
+}
+
+/** 写盘一次，返回抛出来的异常（没抛就是 null）。 */
+async function captureWriteError(pptx) {
+  try {
+    await pptx.write({ outputType: 'nodebuffer' });
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+async function runErrorContractSection() {
+  // --- 1. 页级公开入口：不抛错，原因落进 errors（WR-01） ---
+  {
+    const { slide } = buildMissingTargetDeck();
+    let thrown = null;
+    let report = null;
+    try {
+      report = slide.validateAnimations();
+    } catch (error) {
+      thrown = error;
+    }
+    checkTrue('slide.validateAnimations 不抛错', thrown === null, thrown && thrown.message);
+    checkTrue('页级报告存在', report !== null, '没有报告');
+    check('页级报告 ok 是 false', report.ok, false);
+    check('页级报告 skipped 是 false', report.skipped, false);
+    check('页级报告 errors 有 1 条', report.errors.length, 1);
+    checkTrue(
+      '页级 errors[0].message 带页码与原始原因',
+      report.errors[0].message.indexOf('第 1 页') !== -1 &&
+        report.errors[0].message.indexOf('页面上找不到自定义 ID "ghost"') !== -1,
+      report.errors[0].message
+    );
+    checkTrue('页级 errors[0].fixHint 非空', report.errors[0].fixHint.length > 0, report.errors[0].fixHint);
+    check('页级规则仍是 7 条', report.rules.length, 7);
+    checkTrue(
+      '渲染失败时 7 条规则一律 na（不编造违规）',
+      report.rules.every((rule) => rule.status === 'na'),
+      JSON.stringify(report.rules.map((rule) => rule.status))
+    );
+  }
+
+  // --- 2. 文稿级公开入口：一页坏掉不中断整份报告（WR-01） ---
+  {
+    const pptx = new PptxGenJS();
+    const bad = pptx.addSlide();
+    bad.addText('坏页正文', { id: 'bad-body', x: 1, y: 1, w: 2, h: 1 });
+    bad.addAnimation('ghost', { presetKey: 'emph:1:2', duration: 2000 });
+    const good = pptx.addSlide();
+    good.addText('好页正文', { id: 'good-body', x: 1, y: 1, w: 2, h: 1 });
+    good.addAnimation('good-body', { effect: 'fadeIn', duration: 500 });
+    let thrown = null;
+    let report = null;
+    try {
+      report = pptx.validateAnimations();
+    } catch (error) {
+      thrown = error;
+    }
+    checkTrue('pptx.validateAnimations 不抛错', thrown === null, thrown && thrown.message);
+    check('文稿级报告仍有 2 页', report.pages.length, 2);
+    check('坏页 pageNumber 是 1', report.pages[0].pageNumber, 1);
+    check('坏页报告 ok 是 false', report.pages[0].report.ok, false);
+    check('好页报告 ok 是 true', report.pages[1].report.ok, true);
+    check('文稿级 ok 是 false', report.ok, false);
+    check('failedRules 不因渲染失败被编造', report.failedRules.length, 0);
+    check('文稿级 errors 汇总了坏页的错误', report.errors.length, report.pages[0].report.errors.length);
+    checkTrue('summary 提到渲染错误', report.summary.indexOf('渲染错误') !== -1, report.summary);
+  }
+
+  // --- 3. 写盘路径前缀统一（WR-02） ---
+  {
+    const { pptx } = buildMissingTargetDeck();
+    const thrown = await captureWriteError(pptx);
+    const message = thrown ? thrown.message : '';
+    checkTrue('写盘路径仍然抛错', thrown !== null, '没有抛错');
+    checkTrue('写盘前缀是 ERROR: write() error: ', message.indexOf('ERROR: write() error: ') === 0, message);
+    checkTrue('写盘错误带页码', message.indexOf('第 1 页') !== -1, message);
+    checkTrue(
+      '写盘错误带原始原因',
+      message.indexOf('页面上找不到自定义 ID "ghost"') !== -1,
+      message
+    );
+    checkTrue(
+      '写盘错误里不再出现引擎内部前缀',
+      message.indexOf('addAnimation() error:') === -1,
+      message
+    );
+  }
+
+  // --- 4. 闸门关闭时写盘前缀同样是 write()（WR-02 与开关无关） ---
+  {
+    const { pptx } = buildMissingTargetDeck();
+    pptx.options.validateAnimations = false;
+    const thrown = await captureWriteError(pptx);
+    const message = thrown ? thrown.message : '';
+    checkTrue('闸门关闭时写盘仍抛错', thrown !== null, '没有抛错');
+    checkTrue('闸门关闭时前缀仍是 ERROR: write() error: ', message.indexOf('ERROR: write() error: ') === 0, message);
+    checkTrue(
+      '闸门关闭时也不出现引擎内部前缀',
+      message.indexOf('addAnimation() error:') === -1,
+      message
+    );
+  }
+}
 runGateSection()
   .catch((error) => {
     failures++;
     console.log('FAIL  场景七抛出异常：' + (error && error.message ? error.message : String(error)));
+  })
+  .then(() => runErrorContractSection())
+  .catch((error) => {
+    failures++;
+    console.log('FAIL  场景八抛出异常：' + (error && error.message ? error.message : String(error)));
   })
   .then(() => {
     // 真实语料自检（05-03 Task 2）放在收尾之前，好让「合计」把它的检查数也算进去。

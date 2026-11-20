@@ -2006,10 +2006,10 @@ export function renderSlideXml(slide: PresSlide): string {
  * 校验放在这里，一处覆盖三条路径，不会出现「有的路径校验了、有的路径没校验」。
  *
  * **错误前缀为什么固定成 `write()`**：三条路径对外暴露的写盘 api 是 `write()`
- * （`writeFile()` / `stream()` 只是它的不同出口），校验失败发生在**写盘阶段**，
- * 所以前缀沿用 `write()` 的既有用词 —— 和引擎里的
- * `ERROR: addAnimation() error: …` 分开，用户按前缀就能分清是「写盘阶段的
- * 静态校验」而不是「加动画时就报错」。
+ * （`writeFile()` / `stream()` 只是它的不同出口），异常发生在**写盘阶段**，
+ * 所以前缀一律是 `ERROR: write() error: <页码> <原始原因>` —— 静态校验失败如此，
+ * 渲染期抛出的引擎异常（`makeXmlSlide()` 里 catch 后改写）也是如此。
+ * 引擎内部的 `ERROR: addAnimation() error: …` 只留在 `addAnimation()` 自身。
  *
  * **默认开启**：只有显式 `pptx.options.validateAnimations = false` 才关；开关值从
  * 这一页的 presentation 侧读（`slide._animationValidationEnabled()`），读不到
@@ -2022,6 +2022,53 @@ export function renderSlideXml(slide: PresSlide): string {
 /** 这一页的页码（拿不到时用 0）。 */
 function animationValidationPageNumber(slide: PresSlide): number {
   return typeof slide._slideNum === 'number' ? slide._slideNum : 0;
+}
+
+/** 渲染失败时给调用方的修复建议（页级 `errors[].fixHint` 与写盘错误共用）。 */
+const ANIMATION_RENDER_FAILURE_FIX_HINT =
+  '检查本页动画配置：addAnimation 的目标 ID 必须对应页面上带相同 id 的元素，presetKey / effect 必须能在模板库里解析。';
+
+/** 渲染异常 → 原始原因（去掉引擎内部的 `ERROR: addAnimation() error: ` 前缀）。 */
+function animationRenderCause(error: unknown): string {
+  let message = '未知错误';
+  if (error instanceof Error) {
+    message = error.message;
+  } else if (typeof error === 'string') {
+    message = error;
+  }
+  return message.replace(/^ERROR: \w+\(\) error: /u, '');
+}
+
+/**
+ * 渲染失败时的页级报告（**不抛错**，WR-01）。
+ *
+ * 渲染根本没跑起来时 7 条规则都**没有适用数据**（一律 `na`，不编造违规），
+ * 原因写进 `errors`，`ok` 恒为 `false` —— 调用方一眼能分清「校验不通过」
+ * 与「根本没渲染出来」。
+ *
+ * @param {PresSlide} slide 待校验的页
+ * @param {string} cause 原始原因（已去掉引擎内部前缀）
+ * @return {AnimationValidationReport} 本页的报告
+ */
+function buildRenderFailureReport(slide: PresSlide, cause: string): AnimationValidationReport {
+  const pageNumber = animationValidationPageNumber(slide);
+  const message = `第 ${pageNumber} 页动画时序渲染失败：${cause}`;
+  const base = validateAnimationTiming('', buildAnimationValidationContext(slide));
+  pushAnimationValidationWarning(
+    slide,
+    `动画静态校验失败：${message}（修复建议：${ANIMATION_RENDER_FAILURE_FIX_HINT}）`
+  );
+  return {
+    ok: false,
+    pageNumber,
+    skipped: false,
+    skipReason: null,
+    rules: base.rules.map(
+      (rule): AnimationValidationRuleResult => ({ ...rule, status: 'na', violations: [] })
+    ),
+    effects: [],
+    errors: [{ message, fixHint: ANIMATION_RENDER_FAILURE_FIX_HINT }],
+  };
 }
 
 /** 同一条警告只记一次（写盘两次不能让 `getAnimationWarnings()` 翻倍）。 */
@@ -2188,6 +2235,7 @@ export function applyAnimationValidation(
         })
       ),
       effects: [],
+      errors: report.errors,
     };
   }
   if (report.skipped) {
@@ -2238,7 +2286,19 @@ export function buildAnimationValidationError(
  * @return {string} XML
  */
 export function makeXmlSlide(slide: PresSlide): string {
-  const slideXml = renderSlideXml(slide);
+  const pageNumber = animationValidationPageNumber(slide);
+  let slideXml: string;
+  try {
+    slideXml = renderSlideXml(slide);
+  } catch (error) {
+    // WR-02：写盘路径上抛出的异常一律以 `ERROR: write() error: ` 开头，
+    // 引擎内部的 `ERROR: addAnimation() error: ` 前缀只留在 addAnimation() 本身。
+    // 原始原因已经写进 message，`ErrorOptions.cause` 需要 ES2022 lib（本仓库 lib 不含）。
+    // eslint-disable-next-line preserve-caught-error
+    throw new Error(
+      `ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`
+    );
+  }
   // 静态校验闸门：本页 `<p:timing>` 拼好之后校验（理由见上面的注释块）。
   const report = buildSlideValidationReport(slide, slideXml);
   if (!report.ok) {
@@ -2260,7 +2320,15 @@ export function makeXmlSlide(slide: PresSlide): string {
  * @return {AnimationValidationReport} 本页的报告
  */
 export function validateSlideAnimations(slide: PresSlide): AnimationValidationReport {
-  return buildSlideValidationReport(slide, renderSlideXml(slide));
+  const enabled = readAnimationValidationSwitch(slide);
+  let slideXml: string;
+  try {
+    slideXml = renderSlideXml(slide);
+  } catch (error) {
+    // WR-01：渲染失败也必须返回报告（原因进 `errors`），绝不把异常抛给调用方。
+    return applyAnimationValidation(slide, buildRenderFailureReport(slide, animationRenderCause(error)), enabled);
+  }
+  return buildSlideValidationReport(slide, slideXml);
 }
 
 /**

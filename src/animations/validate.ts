@@ -126,6 +126,12 @@ export interface AnimationValidationReport {
   rules: AnimationValidationRuleResult[];
   /** 页面上渲染出来的效果清单。 */
   effects: AnimationValidationEffect[];
+  /** 渲染 / 配置侧的错误（**不抛错**，落在这里）。
+   *
+   * 校验本身只回答「页面渲染出来的时序合不合规」；渲染根本没跑起来时
+   * （例如动画目标 ID 在页面上找不到），原因记在这里，`ok` 恒为 `false`。
+   */
+  errors: AnimationValidationViolation[];
 }
 
 /** 规则定义（文件内常量，不导出）。 */
@@ -1061,7 +1067,7 @@ export function validateAnimationTiming(
           : [],
       });
     }
-    return { ok: false, pageNumber, skipped: false, skipReason: null, rules, effects: [] };
+    return { ok: false, pageNumber, skipped: false, skipReason: null, rules, effects: [], errors: [] };
   }
 
   const root = scanned.root;
@@ -1093,5 +1099,6 @@ export function validateAnimationTiming(
     skipReason,
     rules,
     effects: buildEffects(effectNodes, bldPs),
+    errors: [],
   };
 }

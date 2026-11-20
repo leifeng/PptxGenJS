@@ -724,12 +724,18 @@ async function writeTimeChecks() {
       writeError = error;
     }
     checkTrue('D-06：写盘时目标 ID 找不到会抛错', writeError !== null);
+    const writeMessage = messageOf(writeError);
     checkTrue(
-      'D-06：错误前缀是 addAnimation()，原因文案与 Phase 3 一致',
-      messageOf(writeError).indexOf(
-        'ERROR: addAnimation() error: 页面上找不到自定义 ID "not-here" 对应的对象。'
-      ) === 0,
-      messageOf(writeError)
+      'D-06：错误前缀是 write()，带页码与原始原因（05-08 WR-02）',
+      writeMessage.indexOf('ERROR: write() error: ') === 0 &&
+        writeMessage.indexOf('第 1 页') !== -1 &&
+        writeMessage.indexOf('页面上找不到自定义 ID "not-here" 对应的对象。') !== -1,
+      writeMessage
+    );
+    checkTrue(
+      'D-06：写盘错误不再出现引擎内部前缀 addAnimation()',
+      writeMessage.indexOf('addAnimation() error:') === -1,
+      writeMessage
     );
   }
 

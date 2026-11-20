@@ -2309,6 +2309,12 @@ export interface AnimationValidationReport {
   rules: AnimationValidationRuleResult[];
   /** 本页的效果摘要。 */
   effects: AnimationValidationEffect[];
+  /** 渲染 / 配置侧的错误（**不抛错**，落在这里）。
+   *
+   * 校验本身只回答「页面渲染出来的时序合不合规」；渲染根本没跑起来时
+   * （例如动画目标 ID 在页面上找不到），原因记在这里，`ok` 恒为 `false`。
+   */
+  errors: AnimationValidationViolation[];
 }
 
 /** 演示文稿级选项（Phase 5 / VLD-01）。 */
@@ -2328,6 +2334,8 @@ export interface PresentationAnimationValidationReport {
   pages: Array<{ pageNumber: number; report: AnimationValidationReport }>;
   /** 有失败的规则号（去重）。 */
   failedRules: string[];
+  /** 逐页报告里的渲染 / 配置错误（原样汇总，顺序与 `pages` 一致）。 */
+  errors: AnimationValidationViolation[];
   /** 一句话结论。 */
   summary: string;
 }
