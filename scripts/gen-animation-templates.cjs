@@ -119,6 +119,20 @@ const LIBRARY_COUNTS = { entr: 88, emph: 37, exit: 42, path: 1 };
 const EXPECTED_LIBRARY_TOTAL = 168;
 
 /**
+ * 需要补 grpId 占位符的模板（计划 05-07 · 方向 A · D-35）。
+ *
+ * 背景：样本里 `emph:1:2` / `emph:7:2` 这两条容器的行为节点**没有** grpId，
+ * 而引擎的 `<p:bldP>` 按 segmentGrpIds 产出 —— 缺 grpId 的行为节点会让 R2
+ * 「grpId ↔ bldP 双向覆盖」判 fail，默认开启的写盘闸门因此对这两条模板抛错。
+ *
+ * D-35 要求「违规来自库内 168 条模板本体就在本阶段一并修模板」，所以这里给
+ * 这两条模板的内层 `<p:cTn>` 补上 grpId 占位符：属性位置与真实样本一致
+ * （fill 与 nodeType 之间），其他内容一个字都不动。这是全库**唯一**一处
+ * 偏离「模板与样本逐字节一致」的地方。
+ */
+const GRPID_INJECTION_KEYS = new Set(['emph:1:2', 'emph:7:2']);
+
+/**
  * 读入只读样本。
  *
  * @returns {string} 样本全文
@@ -306,6 +320,32 @@ function placeholderize(slice) {
 }
 
 /**
+ * 给模板的内层行为 `<p:cTn>` 补上 grpId 占位符。
+ *
+ * 只用于源切片本身没有 grpId 的那两条模板（GRPID_INJECTION_KEYS）：
+ * 占位符插在 `fill` 与 `nodeType` 之间 —— 与真实样本的属性顺序一致。
+ *
+ * @param {string} xml 占位符化后的模板
+ * @returns {string} 补上 grpId 占位符的模板
+ */
+function injectGrpIdPlaceholder(xml) {
+  const behaviourRe = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/g;
+  const match = behaviourRe.exec(xml);
+  if (!match) {
+    throw new Error('ERROR: no behaviour <p:cTn> found — cannot inject the grpId placeholder');
+  }
+  const tag = match[0];
+  if (tag.indexOf('grpId=') !== -1) {
+    return xml;
+  }
+  const injected =
+    tag.indexOf(' nodeType=') !== -1
+      ? tag.replace(' nodeType=', ' grpId="__GRPID__" nodeType=')
+      : tag.replace(/>$/, ' grpId="__GRPID__">');
+  return xml.slice(0, match.index) + injected + xml.slice(match.index + tag.length);
+}
+
+/**
  * 算出模板的默认时长。
  *
  * 取样本自身的时长：第一个非 `<p:set>` 行为节点的有限 `dur`；
@@ -359,7 +399,15 @@ function extractTemplates() {
     }
     seen[presetKey] = true;
 
-    const template = placeholderize(slice);
+    let template = placeholderize(slice);
+
+    // D-35 / 计划 05-07 方向 A：源切片没有 grpId 的那两条模板，生成器在这里
+    // 给它们补上占位符（唯一真相源，不手改生成物）。
+    const injectGrpId = GRPID_INJECTION_KEYS.has(presetKey);
+    if (injectGrpId) {
+      template = injectGrpIdPlaceholder(template);
+    }
+    const hasGrpId = meta.hasGrpId || injectGrpId;
 
     // 共享 harness 说了算：任何一条不变量被违反都拦下这条模板。
     //
@@ -368,7 +416,7 @@ function extractTemplates() {
     // 于是「82 个容器 ⇒ 81 条入库」是断言跑出来的结果，
     // 抽取器里没有任何针对某个 presetKey 的跳过名单。
     try {
-      assertTemplate(template, { key: presetKey, hasGrpId: meta.hasGrpId });
+      assertTemplate(template, { key: presetKey, hasGrpId });
     } catch (error) {
       if (error && error.code === 'E-ANIM-005B') {
         continue;
@@ -381,7 +429,7 @@ function extractTemplates() {
       presetClass: meta.presetClass,
       presetId: meta.presetId,
       presetSubtype: meta.presetSubtype,
-      hasGrpId: meta.hasGrpId,
+      hasGrpId,
       xml: template,
       source: 'sample',
       defaultDuration: computeDefaultDuration(slice),
@@ -440,11 +488,17 @@ function buildModuleText(options) {
   }
   lines.push(' *   __ID__       每个 `<p:cTn>` 的 id');
   lines.push(' *   __SPID__     每个 `<p:spTgt>` 的 spid');
-  lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符）');
+  lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符；');
+  lines.push(' *                emph:1:2 / emph:7:2 由生成器按 D-35 补齐）');
   lines.push(' *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType');
   lines.push(' *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /');
   lines.push(' *                p:animClr / p:animMotion）的时长');
   lines.push(' *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`');
+  if (options.templates.some((one) => GRPID_INJECTION_KEYS.has(one.presetKey))) {
+    lines.push(' *');
+    lines.push(' * 唯一一处偏离「与样本逐字节一致」的地方：D-35 要求给本模块的');
+    lines.push(' * emph:1:2 / emph:7:2 补 grpId 占位符 —— 属性位置与样本一致，只多这一个属性。');
+  }
   lines.push(' *');
   if (options.origin === 'derived') {
     lines.push(' * `defaultDuration` 取自效果目录（D-23）：animate.css 家族 1000ms，fx* 家族 700ms。');
@@ -719,6 +773,9 @@ module.exports = {
   // 而不是在测试里再抄一份数字 —— 库一改，断言的期望值跟着走。
   LIBRARY_COUNTS,
   EXPECTED_LIBRARY_TOTAL,
+  // D-35 补 grpId 占位符的那两条模板（计划 05-07 方向 A）——
+  // 测试对着这一个常量断言，不在测试里再抄一份名单。
+  GRPID_INJECTION_KEYS,
   generateAll,
   checkAll,
   extractTemplates,

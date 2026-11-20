@@ -10,7 +10,8 @@
  *      返回同一段 XML；
  *   2. 排除规则可复现：从样本重新切容器、套用同一条规则，得到同一个排除集合；
  *   3. 模板形态：占位符齐全、样本里没有的硬编码值一个都不许残留；
- *   4. 逐字节可还原：把占位符换回样本原值，得到的字符串与样本片段完全相同；
+ *   4. 逐字节可还原：把占位符换回样本原值，得到的字符串与样本片段完全相同
+ *      （D-35 补进 grpId 占位符的那两条：先摘掉这一个属性再还原）；
  *   5. 共享 harness：把 `scripts/assert-animation-templates.cjs` 的不变量逐条跑一遍；
  *   6. 幂等：重新生成的产物与已入库的源文件逐字节相同，`checkAll()` 不写盘；
  *   7. 浏览器安全：`src/animations/` 里没有 fs / path 依赖；
@@ -29,7 +30,12 @@ const path = require('path');
 
 const { loadTsModule } = require('./load-animation-module.cjs');
 const { assertTemplate, countOf } = require('../scripts/assert-animation-templates.cjs');
-const { generateAll, checkAll, placeholderize } = require('../scripts/gen-animation-templates.cjs');
+const {
+  generateAll,
+  checkAll,
+  placeholderize,
+  GRPID_INJECTION_KEYS,
+} = require('../scripts/gen-animation-templates.cjs');
 const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR } = require('../scripts/paths.cjs');
 
 /** 本测试用到的占位符字面量。 */
@@ -237,9 +243,13 @@ function isUnusable(slice) {
  *
  * @param {string} template 占位符化后的模板
  * @param {string} raw 样本原始片段
+ * @param {Object} [options] 还原选项
+ * @param {boolean} [options.injectableGrpId] 允许还原前摘掉生成器补进去的
+ *   grpId 占位符（D-35：它不是样本里的属性）
  * @returns {string} 还原后的模板
  */
-function restoreTemplate(template, raw) {
+function restoreTemplate(template, raw, options) {
+  const opts = options || {};
   const rawAttrs = [];
   const rawRe = /([A-Za-z_:][\w:.-]*)="([^"]*)"/g;
   let rawMatch = rawRe.exec(raw);
@@ -248,9 +258,17 @@ function restoreTemplate(template, raw) {
     rawMatch = rawRe.exec(raw);
   }
 
+  // D-35 补进去的那一个 grpId 占位符不是样本里的属性：还原时先摘掉它，
+  // 其余属性仍然按位置与样本逐字对齐。
+  const rawHasGrpId = rawAttrs.some((entry) => entry[0] === 'grpId');
+
   let index = 0;
   const problems = [];
-  const restored = template.replace(/([A-Za-z_:][\w:.-]*)="([^"]*)"/g, (full, name, value) => {
+  const restored = template.replace(/(\s*)([A-Za-z_:][\w:.-]*)="([^"]*)"/g, (full, lead, name, value) => {
+    if (opts.injectableGrpId && !rawHasGrpId && name === 'grpId' && value === '__GRPID__') {
+      // 连同前面的空白一起摘掉，还原出来的文本与样本切片逐字相同。
+      return '';
+    }
     const source = rawAttrs[index++];
     if (!source) {
       problems.push(`template carries an extra attribute "${name}"`);
@@ -261,7 +279,7 @@ function restoreTemplate(template, raw) {
       return full;
     }
     if (PLACEHOLDERS.indexOf(value) !== -1) {
-      return `${name}="${source[1]}"`;
+      return `${lead}${name}="${source[1]}"`;
     }
     if (value !== source[1]) {
       problems.push(`literal value drift on "${name}"`);
@@ -284,17 +302,26 @@ function restoreTemplate(template, raw) {
  * 抽取件看样本本身；派生件看它的来源模板；手写件按计划 02-03 的要求必须带
  * （harness 会反过来检查占位符确实在模板里）。
  *
+ * 例外（D-35 / 计划 05-07 方向 A）：emph:1:2 / emph:7:2 的样本切片本身没有
+ * grpId，生成器给它们补了占位符 —— 这两条必须带（名单取自生成器常量）。
+ *
  * @param {string} key 模板的 presetKey
  * @param {Object} template 模板
  * @param {Map<string,Object>} slices 样本切片表
  * @returns {boolean} 是否应当带 grpId
  */
 function expectsGrpId(key, template, slices) {
+  if (GRPID_INJECTION_KEYS.has(key)) {
+    return true;
+  }
   if (template.source === 'sample') {
     const source = slices.get(key);
     return source ? source.info.hasGrpId : false;
   }
   if (template.source === 'derived') {
+    if (GRPID_INJECTION_KEYS.has(template.sourcePresetKey)) {
+      return true;
+    }
     const source = slices.get(template.sourcePresetKey);
     return source ? source.info.hasGrpId : false;
   }
@@ -688,7 +715,9 @@ function main() {
       continue;
     }
     try {
-      const restored = restoreTemplate(storedTemplates[key].xml, source.slice);
+      const restored = restoreTemplate(storedTemplates[key].xml, source.slice, {
+        injectableGrpId: GRPID_INJECTION_KEYS.has(key),
+      });
       if (restored !== source.slice) {
         restoreProblems.push(`${key}: restored text differs from the sample slice`);
       }
@@ -740,7 +769,8 @@ function main() {
     grpIdError !== null && grpIdError.message.indexOf('grpId') !== -1
   );
 
-  // 样本里那两条没有 grpId 的容器（emph:1:2 / emph:7:2）走「无 grpId」分支。
+  // 样本里那两条没有 grpId 的容器（emph:1:2 / emph:7:2）走「无 grpId」分支 ——
+  // 说的是**样本原文**：库里的模板已由生成器按 D-35 补上占位符（见下面第 8 组）。
   const grpIdlessProblems = [];
   for (const key of ['emph:1:2', 'emph:7:2']) {
     const source = slices.get(key);
@@ -764,7 +794,7 @@ function main() {
       grpIdlessProblems.push(`${key}: the harness did not demand a grpId placeholder`);
     }
   }
-  check('the grpId-less templates take the "no grpId" branch', grpIdlessProblems, []);
+  check('the grpId-less sample slices take the "no grpId" branch', grpIdlessProblems, []);
 
   // --- 6. 幂等：重新生成一遍 == 已入库的源文件；--check 不写盘 ------------
   const generated = generateAll();
@@ -812,8 +842,18 @@ function main() {
       Object.prototype.hasOwnProperty.call(emphasisTemplates, key)
     );
   }
-  check('emph:1:2 carries no grpId at all', emphasisTemplates['emph:1:2'].xml.indexOf('grpId='), -1);
-  check('emph:7:2 carries no grpId at all', emphasisTemplates['emph:7:2'].xml.indexOf('grpId='), -1);
+  // D-35 / 计划 05-07 方向 A：这两条模板的源切片没有 grpId，生成器给它们补了
+  // 占位符 —— 引擎照占位符回填 grpId，行为节点与 <p:bldP> 一一对应（R2）。
+  check(
+    'emph:1:2 carries the grpId placeholder (D-35 injection)',
+    emphasisTemplates['emph:1:2'].xml.indexOf('grpId="__GRPID__"') !== -1,
+    true
+  );
+  check(
+    'emph:7:2 carries the grpId placeholder (D-35 injection)',
+    emphasisTemplates['emph:7:2'].xml.indexOf('grpId="__GRPID__"') !== -1,
+    true
+  );
   checkTrue(
     'emph:1:2 and emph:7:2 carry no <p:iterate type="lt">',
     emphasisTemplates['emph:1:2'].xml.indexOf('<p:iterate type="lt">') === -1 &&

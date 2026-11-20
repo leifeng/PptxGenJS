@@ -8,7 +8,8 @@
  * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：
  *   __ID__       每个 `<p:cTn>` 的 id
  *   __SPID__     每个 `<p:spTgt>` 的 spid
- *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符）
+ *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符；
+ *                emph:1:2 / emph:7:2 由生成器按 D-35 补齐）
  *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType
  *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /
  *                p:animClr / p:animMotion）的时长

@@ -1559,7 +1559,9 @@ function renderTemplate(
 
   xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
   // `__GRPID__` 只在模板自己写了占位符时才替换：模板没有这个占位符
-  // （如 emph:1:2 / emph:7:2）就**不注入** grpId 属性 —— 引擎不改写模板结构。
+  // 就**不注入** grpId 属性 —— 引擎不改写模板结构。
+  // 库内 168 条模板现在都带这个占位符（emph:1:2 / emph:7:2 由生成器按
+  // D-35 补齐），所以每个行为节点都有 grpId，与 <p:bldP> 双向对应（R2）。
   xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
   xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
   xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));

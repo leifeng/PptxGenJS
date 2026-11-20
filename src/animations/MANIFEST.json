@@ -6,7 +6,7 @@
     "effectNames 只列「resolveEffect 的 presetKeys 里含本条」的效果名；alternateFor 单列「作为降级候选被引用」的效果名，两者都不含方向落地（方向按 resolveEffect 的入参在运行时查表落地）。",
     "source：sample = 从样本 XML 抽出的 81 条容器；derived = 由某条样本按预设类/子类型推导出来的新模板（sourcePresetKey 指向来源）；handwritten = 手写或机械变换得到的模板（sourcePresetKey 为 null）。新写模板共 87 条 = 42 条退场（全部推导）+ 45 条新增（入场 37 条：28 条推导 / 9 条手写；强调 7 条手写；路径 1 条推导）。所以按来源标注是 sample 81 / derived 71 / handwritten 16 —— 退场那 42 条是推导出来的，不是实测得到；「推导」这个口径在清单与文档里都不许改写。",
     "easing 取自模板正文里 <p:cTn> 的 accel / decel 属性（OOXML 的缓动百分比，100000 = 100%，这里归一成 0–1 的小数并按升序去重）；没有这两个属性的模板 easing 为 null。Phase 2 的 API 面不开放 easing 覆盖（D-23），这里只登记模板里已经写死的取值，供 Phase 5 的 COM 验证核对。",
-    "hasGrpId 表示模板里带 grpId=\"__GRPID__\" 占位符（Phase 3 回填）；幻灯片级 <p:bldLst> 不属模板正文，本清单不含幻灯片级构建信息。"
+    "hasGrpId 表示模板里带 grpId=\"__GRPID__\" 占位符（Phase 3 回填）；emph:1:2 / emph:7:2 由生成器按 D-35（计划 05-07 方向 A）补齐；幻灯片级 <p:bldLst> 不属模板正文，本清单不含幻灯片级构建信息。"
   ],
   "counts": {
     "total": 168,
@@ -249,7 +249,7 @@
       "defaultDuration": 2000,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": false,
+      "hasGrpId": true,
       "spidPlaceholder": true,
       "nodeTypeParam": true,
       "noXmlns": true,
@@ -962,7 +962,7 @@
       "defaultDuration": 2000,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": false,
+      "hasGrpId": true,
       "spidPlaceholder": true,
       "nodeTypeParam": true,
       "noXmlns": true,

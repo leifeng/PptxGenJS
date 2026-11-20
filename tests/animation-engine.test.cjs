@@ -761,7 +761,9 @@ if (slide && engine) {
   ]);
   check('ASSUMPTION：两条 bldP 的 grpId 不同（0 / 1）', bldPs.map((one) => one.grpId), ['0', '1']);
 
-  // 模板没有 `__GRPID__` 时不注入 grpId 属性（emph:1:2），但 bldLst 里仍有它那条 bldP。
+  // 模板带 `__GRPID__` 时行为节点才带 grpId 属性（emph:1:2 的源切片本来没有
+  // grpId，生成器已按 D-35 给它补上占位符），bldLst 里也有它那条 bldP ——
+  // 两处 grpId 相同，R2 的双向规则成立。
   //
   // 注册表里没有任何效果名映射到 emph:1:2 / emph:7:2，所以这条断言走
   // presetKey 入口；等 03-04 补齐效果名映射后，这条断言继续有效。
@@ -769,17 +771,17 @@ if (slide && engine) {
     { presetKey: 'emph:1:2', duration: 2000 },
   ]);
   checkTrue(
-    'SC3（无 grpId 模板）：emph:1:2 渲染不抛错',
+    'SC3（强调模板）：emph:1:2 渲染不抛错',
     emphResult.error === null,
     emphResult.error ? emphResult.error.message : ''
   );
   const emphTnLst = sliceBetween(emphResult.xml, '<p:tnLst>', '</p:tnLst>');
-  check('SC3（无 grpId 模板）：emph:1:2 的 <p:tnLst> 里没有 grpId 属性', countMatches(emphTnLst, /grpId=/g), 0);
+  check('SC3（强调模板）：emph:1:2 的 <p:tnLst> 里带 grpId 属性', countMatches(emphTnLst, /grpId=/g), 1);
   checkTrue(
-    'SC3（无 grpId 模板）：emph:1:2 在 bldLst 里仍有它那条 bldP',
+    'SC3（强调模板）：emph:1:2 在 bldLst 里仍有它那条 bldP',
     emphResult.xml.indexOf('<p:bldP spid="2" grpId="0" animBg="1"/>') !== -1
   );
-  check('SC3（无 grpId 模板）：emph:1:2 只产生一条 bldP', countMatches(emphResult.xml, /<p:bldP\b/g), 1);
+  check('SC3（强调模板）：emph:1:2 只产生一条 bldP', countMatches(emphResult.xml, /<p:bldP\b/g), 1);
 
   // ── 03-02 / SC5：combo 的两段是**同一个点击组里的兄弟行为 par** ─────
   //
@@ -1449,15 +1451,21 @@ if (slide && engine) {
   );
 
   // ── 模板缺省占位符：模板没有的属性不注入（D3-13 / T-03-19）────────────
+  //
+  // emph:1:2 的源切片本来没有 grpId，生成器已按 D-35 给它补上占位符，
+  // 所以现在内层段带 grpId，且与 <p:bldP> 的 grpId 一致。
+  // 「模板没有占位符就不注入属性」这条引擎规则仍由下面 entr:11:0 的 dur
+  // 断言覆盖；grpId 那一支由 tests/animation-regression.test.cjs 的库级
+  // 反例覆盖（把某条模板的 grpId 占位符去掉 ⇒ 库级闸门必须翻红）。
   const emphPreset = generate(slide, 'card-a', { presetKey: 'emph:1:2', duration: 2000 });
   const emphLayer = behaviorLayer(emphPreset.xml);
   checkTrue(
-    'PRM-01：模板没有 grpId 时，内层段也不带 grpId',
-    emphLayer.attrs.grpId === undefined,
+    'PRM-01：模板带 grpId 占位符时，内层段带 grpId（与 <p:bldP> 同号）',
+    emphLayer.attrs.grpId === '0',
     `attrs=${brief(emphLayer.attrs)}`
   );
   checkTrue(
-    'PRM-01：模板没有 grpId 时，<p:bldLst> 里仍有且仅有一条 <p:bldP>',
+    'PRM-01：模板带 grpId 占位符时，<p:bldLst> 里仍有且仅有一条 <p:bldP>',
     countOccurrences(emphPreset.xml, '<p:bldP ') === 1
   );
   const entrPreset = generate(slide, 'card-a', { presetKey: 'entr:11:0', duration: 1000 });
