@@ -5,22 +5,22 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-06-PLAN.md
-last_updated: "2026-11-20T03:02:05.896Z"
-last_activity: 2026-11-19
-last_activity_desc: Phase 05 planning complete — 8 plans ready
-state_head: 5377e6e3c4ba4048f380bbe54110ef59eb70fe5c
+stopped_at: Completed 05-07-SUMMARY.md
+last_updated: "2026-11-20T04:35:25.000Z"
+last_activity: 2026-11-20
+last_activity_desc: Phase 05 plan 05-07 completed — G-1 闭合（方向 A：生成器补 grpId 占位符）
+state_head: 72c3d526278bdd5755ed139fc43aae3b3aefbaf0
 progress:
   total_phases: 4
   completed_phases: 2
   total_plans: 22
-  completed_plans: 20
+  completed_plans: 21
   percent: 50
 ---
 
 # 项目状态
 
-**最后更新:** 2026-11-19
+**最后更新:** 2026-11-20
 
 ## 当前状态
 
@@ -38,7 +38,7 @@ progress:
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
 | v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证闸门待 Phase 5 —— 9 项人工验证依赖真实 PowerPoint） |
 | v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
-| v1.1 Phase 5 | 🚧 5/6 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件，2026-11-19） |
+| v1.1 Phase 5 | 🚧 7/8 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件 / 05-06 收口回写 / 05-07 G-1 闭合，2026-11-20；仅剩 05-08 错误契约） |
 
 ## 阶段进度
 
@@ -48,7 +48,7 @@ progress:
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
 | 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证闸门待 Phase 5） | 100% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
-| 5 | 静态校验、PowerPoint 实测与回归测试 | 🚧 5/6 计划完成（05-01 / 05-02 / 05-03 / 05-04 / 05-05） | 83% |
+| 5 | 静态校验、PowerPoint 实测与回归测试 | 🚧 7/8 计划完成（05-01 … 05-07） | 88% |
 
 > 注：v1.0 期间曾列过 5 个占位阶段（入场/退场动画、强调动画、触发和计时、测试和文档），因当时范围收缩而取消；上表为 v1.1 的实际阶段结构。
 
@@ -79,6 +79,7 @@ progress:
 - [x] 2026-11-18 Phase 4 完成与阶段验证：code review 8 条处置 7 修 1 延后（`4bd40d8d` / `42da9973` / `66bd80b3` / `42f3c0c7`）· Nyquist validation 5 个 gap 全补齐 · verifier 32/32 must-haves、SC1–SC5 全绿 · 回归闸门 10 个先前阶段测试文件全过；全量 **13 文件 / 0 失败**，`tsc --noEmit` 干净，`gen:animations:check` 一致
 - [x] 2026-11-19 Phase 5 计划 05-03：42 页真实整页 XML 与 42 份行为片段逐字节入库（84 份 / 468475 字节，`scripts/copy-real-samples.cjs` 可复跑且自校验份数与字节）· 42 页逐页自检全绿（R1/R3/R4/R5 pass、R2/R6/R7 na、每页 1 个效果）· R1–R7 逐规则非空洞注入（每条目标规则 fail、其余六条仍 pass）；`tests/animation-validation.test.cjs` 530 → 759 行、检查项 114 → 745，`node tests/run-all.cjs` 14 文件 / 0 失败
 - [x] 2026-11-19 Phase 5 计划 05-05：退场族模板本体 `fill` 极性回正（D-89 —— 派生器不再把来源模板的 hold 改写成 remove，42 条退出模板逐条 `fill="hold"`，由 `npm run gen:animations` 产出、`--check` 逐字节幂等）· 生成器导出 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` 作为库容唯一真相源 · 新增 `tests/animation-regression.test.cjs`（688 行 / 46 项检查：库完整性 + 三种触发拼接结构 + 页内编号唯一性 + 三条非空洞反例）· prepared 黄金指纹重基线（渲染 `xml` 指纹逐字节未变）；`npm test` 16 文件 / 0 失败
+- [x] 2026-11-20 Phase 5 计划 05-07：G-1 闭合 —— 库内 emph:1:2 / emph:7:2 缺 grpId 占位符 ⇒ 默认开启写盘闸门 R2 fail（修复前探针 166/168，第 9 / 35 页报 `ERROR: write() error: 第 9 页动画静态校验失败（1 项）`）；选方向 A（模板侧），由 `scripts/gen-animation-templates.cjs` 注入 `grpId="__GRPID__"` 后经 `npm run gen:animations` 重新生成（生成物零手改 · `gen:animations:check` 逐字节幂等 · 168 与族计数 88/37/42/1 不变 · `validate.ts` 的 R2 语义与文案未动）· 新增库级写盘闸门断言（真库 168/168 全绿 + 两条内存注入反例翻红、整库 write 1308066 bytes 不抛错）· 真机复测 `npm run test:com` 206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移、残留 POWERPNT.EXE 0；`npm test` 17 文件 / 0 失败
 
 ## 下一步行动
 
@@ -92,7 +93,7 @@ Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并�
 
 Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status === passed`，而 Phase 3 的报告状态是 `human_needed`（9 项须由真实 PowerPoint 确认），且因 Phase 4 改动了它覆盖的源文件而变 `stale`。手工勾选等于伪造「验证通过」，故留待 `/gsd-execute-phase 03` 刷新报告。
 
-**05-05 完成后的位置：** Phase 5 已 5/6（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入 / 05-04 COM harness / 05-05 回归套件与 D-89 极性回正）。下一计划 05-06 是收口回写：demo 复测（122 页 / 134 效果基线已由 05-04 建立，D-36）、03/04 的 VERIFICATION 刷新、PROJECT 硬规则修订。两条 carry-over 必须带入：真实语料 42 页里零条 `<p:bldLst>` ⇒ R2 的双向覆盖仍只有合成页证据；退场模板的终态可见性仍需 COM / 人工 UAT（D-68）。VLD-01 / VLD-02 / VLD-03 的勾选留待 05-06（共享 ID 闸门：同阶段最后一个声明该 ID 的计划收口时才可标记）。
+**05-07 完成后的位置：** Phase 5 已 7/8（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入 / 05-04 COM harness / 05-05 回归套件与 D-89 极性回正 / 05-06 收口回写 / 05-07 G-1 闭合）。下一计划 05-08 是错误契约（write 错误前缀 / 公开校验入口 / 关闸门的汇总标注）。05-07 选定**方向 A（模板侧）**：由生成器给 emph:1:2 / emph:7:2 补 `grpId="__GRPID__"`，不改引擎产出逻辑 —— 依据是 D-35「违规来自库内模板本体时一并修模板、改动走唯一真相源」+ 计划 objective「闸门是对的，要修的是库内模板本体」+ 计划要求的「改坏模板 ⇒ 库级断言翻红」反例只在方向 A 下成立（方向 B 会让 `<p:bldLst>` 变空表，而空表本身就是 R2 的 fail）。输出形态与真实语料（42 页 / 0 条 bldP）不同，已按计划用 `npm run test:com` 真机复测兜底：206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移。carry-over：真实语料 42 页零条 `<p:bldLst>` ⇒ R2 双向覆盖仍只有合成页证据；退场模板终态可见性（D-68）、强调族段落构建观感、库内模板带 grpId 后与真实语料的形态差异均留人工 UAT。VLD-01 / VLD-02 / VLD-03 已在 05-06 标记完成。
 
 ## Project Reference
 
@@ -131,6 +132,7 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 | 退场模板本体的 `fill` 极性回正为「保留」（D-89） | 派生器曾把来源模板的 `fill="hold"` 逐条改写成 `fill="remove"`，而 ST_TLTimeFillState 的 remove = 丢弃终态，与「动画结束后元素保留」的语义相悖；改动落在派生层（`scripts/derive-templates.cjs`）而不是在生成物上手改，渲染期 `rewriteInnerFill()` 仍按家族推导兜底一次 | ✓ 生效（Phase 5） |
 | 回归期望值只取「被测系统之外」的常量 | 库容取生成器导出的 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL`，效果名分族取 `.planning/PROJECT.md:124`；`listEffects()` 的长度不得当期望（自证即空转） | ✓ 生效（Phase 5） |
 | 回归断言非空洞用「检测器返回错误码」而非字符串匹配 | 少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，检测规则重构也不会因文案变化而假绿 | ✓ 生效（Phase 5） |
+| G-1 修复选方向 A（模板侧补 grpId 占位符），不选方向 B（引擎不发 bldP） | D-35 明写「违规来自库内模板本体时一并修模板、改动必须走唯一真相源」；计划 objective 是「闸门是对的，要修的是库内模板本体」；方向 B 会让 `<p:bldLst>` 变成空表而空表本身就是 R2 的 fail（等于用另一条规则堵洞）；且计划要求的非空洞反例「改坏模板 ⇒ 库级断言翻红」只在方向 A 下成立 | ✓ 生效（Phase 5，05-07） |
 
 ## 已知限制
 
@@ -150,25 +152,25 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 05 (静态校验、PowerPoint 实测与回归测试) — READY TO EXECUTE
-Plan: 6 of 6
+Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
+Plan: 7 of 8
 Total Plans in Phase: 8
-Status: Ready to execute
-Last activity: 2026-11-19 — Phase 05 plan 05-05 completed (D-89 + regression suite)
-Last Activity Description: Phase 05 planning complete — 8 plans ready
+Status: Ready to execute (next: 05-08 错误契约)
+Last activity: 2026-11-20 — Phase 05 plan 05-07 completed (G-1 闭合，方向 A)
+Last Activity Description: G-1 closed — generator-side grpId placeholder fix + library write-gate assertion + COM re-verified
 
 Progress: [█████░░░░░] 50%
 
 ## Operator Next Steps
 
-- `/gsd-discuss-phase 5` — 规划 Phase 5「静态校验、PowerPoint 实测与回归测试」（VLD-01 静态校验闸门 / VLD-02 PowerPoint COM 实测 / VLD-03 回归纳入 `npm test`）；Phase 5 目录尚无 CONTEXT.md，需先讨论
+- `/gsd-execute-phase 5` — 继续 Phase 5 剩余计划 05-08（错误契约：write 错误前缀 / 公开校验入口 / 关闸门的汇总标注）；完成后 `/gsd-verify-work 5` 收阶段 UAT（放映观感、WPS / Impress 兼容性需人）
 - `/gsd-execute-phase 03` — 刷新 Phase 3 的阶段验证报告：它因 Phase 4 改动源文件而变 `stale`；重跑 verifier 会重新签核 53/57 must-haves，剩余 9 项人工验证仍需 Phase 5 的 COM 环境
 - `/gsd-execute-phase 4` — 已完成，无需再跑（4/4 计划、验证 passed 32/32）
 
 ## Session
 
-**Last session:** 2026-11-19T13:12:53.983Z
-**Stopped at:** Completed 05-06-PLAN.md
+**Last session:** 2026-11-20T04:35:25.000Z
+**Stopped at:** Completed 05-07-SUMMARY.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -294,3 +296,5 @@ Progress: [█████░░░░░] 50%
 - [Phase 05]: 回写一律新增 Phase 5 实测修订小节、不改写旧口径原文；旧 121/132 与 82 行为/80 条 bldP 明确作废（D-85 / D-86 / D-87）
 - [Phase 05]: 机器判不了的项一律留 UAT：放映观感、加减速节奏、行为级 autoRev 倒放、WPS / Impress 兼容性（D-88）
 - [Phase 05]: VLD-01 / VLD-02 / VLD-03 在 05-06 标记完成：这三个 ID 到本计划才同时 ready（05-04 刻意不动）
+- [Phase 05]: 05-07 之后库内 168 条模板全部带 `grpId="__GRPID__"` ⇒ 用到强调模板的页面会产出 `<p:bldP animBg="1"/>`，与真实语料（42 页 / 0 条 bldP）形态不同；差异与强调族段落构建观感留人工 UAT，R2 判据一字未动（05-07）
+- [Phase 05]: 生成物只由 `npm run gen:animations` 产出、`gen:animations:check` 逐字节幂等兜底；`src/animations/MANIFEST.json` 是一次性导出产物、仓内无生成入口，其 `hasGrpId` 需随生成结果手工同步（05-07）
