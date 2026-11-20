@@ -842,12 +842,24 @@ export default class PptxGenJS implements IPresentationProps {
       }
     }
     const ok = pages.every((page) => page.report.ok);
-    const baseSummary = `共 ${pages.length} 页，${failedRules.length} 条规则未通过，共 ${effectTotal} 个动画效果。`;
-    const summary =
-      errors.length > 0
-        ? `共 ${pages.length} 页，${failedRules.length} 条规则未通过，${errors.length} 项渲染错误，共 ${effectTotal} 个动画效果。`
-        : baseSummary;
-    return { ok, pages, failedRules, errors, summary };
+    const skippedPages = pages.filter((page) => page.report.skipped).length;
+    const skipped = pages.length > 0 && skippedPages === pages.length;
+    const skipReason = skipped
+      ? this.options.validateAnimations === false
+        ? `动画静态校验已跳过：共 ${pages.length} 页（pptx.options.validateAnimations = false）`
+        : `动画静态校验已跳过：共 ${pages.length} 页都没有可校验的 <p:timing>`
+      : null;
+    let summary: string;
+    if (pages.length === 0) {
+      summary = '共 0 页，没有可校验的内容。';
+    } else if (skipReason !== null) {
+      summary = `${skipReason}，未执行任何规则，共 ${effectTotal} 个动画效果。`;
+    } else {
+      const skippedNote = skippedPages > 0 ? `（其中 ${skippedPages} 页已跳过校验）` : '';
+      const errorNote = errors.length > 0 ? `，${errors.length} 项渲染错误` : '';
+      summary = `共 ${pages.length} 页${skippedNote}，${failedRules.length} 条规则未通过${errorNote}，共 ${effectTotal} 个动画效果。`;
+    }
+    return { ok, skipped, skipReason, pages, failedRules, errors, summary };
   }
 
   /**

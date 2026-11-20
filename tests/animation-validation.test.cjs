@@ -860,6 +860,62 @@ async function runErrorContractSection() {
       message
     );
   }
+
+  // --- 5. 闸门关闭：册级汇总必须显式写「已跳过」（WR-03） ---
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('闸门关闭页', { id: 'gate-off-body', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('gate-off-body', { effect: 'fadeIn', duration: 500 });
+    pptx.options.validateAnimations = false;
+    const report = pptx.validateAnimations();
+    check('闸门关闭时册级 skipped 是 true', report.skipped, true);
+    checkTrue(
+      '闸门关闭时 skipReason 写「已跳过」并点明开关',
+      report.skipReason.indexOf('已跳过') !== -1 &&
+        report.skipReason.indexOf('validateAnimations = false') !== -1,
+      report.skipReason
+    );
+    checkTrue(
+      '闸门关闭时 summary 不读成「全部通过」',
+      report.summary.indexOf('已跳过') !== -1 &&
+        report.summary.indexOf('未执行任何规则') !== -1,
+      report.summary
+    );
+    check('闸门关闭时逐页报告也标了跳过', report.pages[0].report.skipped, true);
+    check('闸门关闭时逐页封面上是已跳过文案', report.pages[0].report.skipReason.indexOf('已跳过') !== -1, true);
+  }
+
+  // --- 6. 闸门开启：册级汇总不许出现跳过标记 ---
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('闸门开启页', { id: 'gate-on-body', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('gate-on-body', { effect: 'fadeIn', duration: 500 });
+    const report = pptx.validateAnimations();
+    check('闸门开启时册级 skipped 是 false', report.skipped, false);
+    check('闸门开启时 skipReason 是 null', report.skipReason, null);
+    checkTrue('闸门开启时 summary 不含「已跳过」', report.summary.indexOf('已跳过') === -1, report.summary);
+  }
+
+  // --- 7. 闸门开启但整份文稿都没有 <p:timing>：也是跳过，不是「全部通过」 ---
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('没有动画', { x: 1, y: 1, w: 2, h: 1 });
+    const report = pptx.validateAnimations();
+    check('没有可校验时序时册级 skipped 是 true', report.skipped, true);
+    checkTrue(
+      '此时 skipReason 说明没有可校验的时序',
+      report.skipReason.indexOf('<p:timing>') !== -1,
+      report.skipReason
+    );
+    checkTrue(
+      '此时 summary 仍标明已跳过且没执行规则',
+      report.summary.indexOf('已跳过') !== -1 && report.summary.indexOf('未执行任何规则') !== -1,
+      report.summary
+    );
+  }
 }
 runGateSection()
   .catch((error) => {

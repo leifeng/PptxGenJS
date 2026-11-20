@@ -2330,6 +2330,15 @@ export interface PresentationOptions {
 export interface PresentationAnimationValidationReport {
   /** 是否全部通过。 */
   ok: boolean;
+  /**
+   * 是否整份文稿都没执行校验（每一页都跳过）。
+   *
+   * 与页级同名同义：`true` = 校验没跑，`false` = 至少有一页真跑过规则。
+   * 闸门关闭（`pptx.options.validateAnimations = false`）时恒为 `true`。
+   */
+  skipped: boolean;
+  /** 跳过原因；未跳过时为 `null`。 */
+  skipReason: string | null;
   /** 逐页报告。 */
   pages: Array<{ pageNumber: number; report: AnimationValidationReport }>;
   /** 有失败的规则号（去重）。 */
