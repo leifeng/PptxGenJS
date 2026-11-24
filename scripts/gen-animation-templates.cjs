@@ -1,29 +1,28 @@
 /**
- * scripts/gen-animation-templates.cjs —— 从只读样本切出占位符化动画模板。
+ * scripts/gen-animation-templates.cjs —— 从 WPS/Office 动画语料切出占位符化动画模板。
  *
- * 输入：`动画示例.xml`（单行 XML，一份真实的 PPT 动画时间线，只读）。
- * 输出：`src/animations/*.ts` —— 每个顶层 `<p:par>` 容器一条模板。
+ * 输入：`specs/wps-office-animation/动画XML配置/` 下 104 个 `slideNNN_<动画键>_<方向>.xml`
+ * （每个文件是一页真实的 `p:timing` 片段 + 注释头，只读）。输出：`src/animations/*.ts`
+ * 四个类别模块 + `src/animations/MANIFEST.json`。
  *
- * 几条硬规矩（来自计划 02-01）：
+ * 与旧版（样本 `动画示例.xml` + 派生/手写三来源）的区别：
+ *   1. 模板主键是实例键（`entrance_fade`），不再是 preset 三元组 `entr:10:0`；
+ *      三元组降级为模板属性（presetId / presetClass / presetSubtype 仍然保留）。
+ *   2. 分表按 `presetClass`，不看键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass
+ *      是 `emph`，它们落在 emphasis.ts（文档 §7.2 的口径）。
+ *   3. 一个键可以承载多页：第 64 / 65 页共用 `emphasis_grow_shrink_grow_vertical`，
+ *      生成器按模板体去重，两页合并成一条模板（slides: [64, 65] 记在 MANIFEST 里）。
+ *   4. 只有一条来源（语料），派生件与手写件不再参与，`source` 恒为 `corpus`。
  *
- *   1. 只读样本，绝不写回 `动画示例.xml`。
- *   2. 不引入 XML 解析器。样本是单行、没有 CDATA、没有注释、没有
- *      `mc:AlternateContent`，所以按标签偏移扫描就能精确切分；引一个解析器
- *      反而会破坏 `presetID` / `presetClass` 的大小写和自闭合写法。
- *   3. 只改属性「值」，不改属性「顺序」，不改实体写法，不改自闭合形式 ——
- *      模板必须能逐字节还原回样本片段。
+ * 几条硬规矩（沿用 02-01）：
+ *   1. 只读语料，绝不写回。
+ *   2. 不引入 XML 解析器 —— 按标签偏移扫描切分；属性顺序、实体写法、自闭合形式原样保留。
+ *   3. 只改属性「值」，不改属性「顺序」。
  *   4. 输出确定性：同样的输入永远得到同样的字节，`--check` 才能当闸门用。
  *
  * 用法：
- *   node scripts/gen-animation-templates.cjs            写入 src/animations/*.ts
+ *   node scripts/gen-animation-templates.cjs            写入 src/animations/*
  *   node scripts/gen-animation-templates.cjs --check    只比对，不写盘
- *
- * 模板有三个来源（计划 02-03 起），但只有一条入库路径：
- *   - `动画示例.xml` 的顶层 `<p:par>` 容器（source: sample）；
- *   - 同族模板的确定性改写（scripts/derive-templates.cjs，source: derived）——
- *     退场族（D-08）与方向变体族（D-09）；
- *   - 手写模板的原始形态（scripts/handwritten-templates.cjs，source: handwritten）。
- * 三者都走同一条占位符化 + assertTemplate 闸门（D-03），没有哪一类被放宽。
  */
 
 'use strict';
@@ -31,14 +30,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const { REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertSampleExists } = require('./paths.cjs');
+const { REPO_ROOT, ANIMATIONS_DIR, WPS_CORPUS_DIR, listCorpusFiles } = require('./paths.cjs');
 const { assertTemplate } = require('./assert-animation-templates.cjs');
-const {
-  deriveExitTemplates,
-  deriveDirectionVariants,
-  derivePathTemplates,
-} = require('./derive-templates.cjs');
-const { HANDWRITTEN_TEMPLATES, HANDWRITTEN_META } = require('./handwritten-templates.cjs');
 
 /** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
 const PLACEHOLDER = {
@@ -69,96 +62,97 @@ const BEHAVIOUR_TAGS = [
 /** 不产生动画效果的行为节点（占位符化 `dur` 时排除）。 */
 const DURATION_PLACEHOLDER_TAGS = BEHAVIOUR_TAGS.filter((tag) => tag !== 'set');
 
-/**
- * 会被发射的模板类别 —— 每个类别一个文件。
- *
- * 这张表就是「按 presetClass 分文件」的约定本身：往里加第二个类别，
- * 也就把这条约定跑通了第二遍（计划 02-01 的 Task 3 做这件事）。
- */
+/** 会被发射的模板类别 —— 分表依据是 presetClass，不是键名前缀。 */
 const TEMPLATE_CLASSES = [
-  {
-    presetClass: 'entr',
-    exportName: 'entranceTemplates',
-    fileName: 'entrance.ts',
-    label: '入场',
-    // 入场文件里混着三种来源：样本切片、方向变体派生件（D-09）、手写件。
-    origin: 'mixed',
-  },
-  {
-    presetClass: 'emph',
-    exportName: 'emphasisTemplates',
-    fileName: 'emphasis.ts',
-    label: '强调',
-    // 强调文件里混着样本切片与手写件（计划 02-03 的 Task 2）。
-    origin: 'mixed',
-  },
-  {
-    presetClass: 'exit',
-    exportName: 'exitTemplates',
-    fileName: 'exit.ts',
-    label: '退场',
-    // 退场模板不是样本切片，而是从同族入场模板派生出来的（计划 02-02 / D-08）。
-    origin: 'derived',
-  },
-  {
-    presetClass: 'path',
-    exportName: 'pathTemplates',
-    fileName: 'path.ts',
-    label: '路径',
-    // 路径模板由样本里那条带 `p:animMotion` 的入场模板派生（计划 02-03 / D-04）。
-    origin: 'path',
-  },
+  { presetClass: 'entr', exportName: 'entranceTemplates', fileName: 'entrance.ts', label: '入场' },
+  { presetClass: 'emph', exportName: 'emphasisTemplates', fileName: 'emphasis.ts', label: '强调' },
+  { presetClass: 'exit', exportName: 'exitTemplates', fileName: 'exit.ts', label: '退场' },
+  { presetClass: 'path', exportName: 'pathTemplates', fileName: 'path.ts', label: '路径' },
 ];
 
 /**
- * 全库条数（计划 02-03 锁定）：入场 88 + 强调 37 + 退场 42 + 路径 1 = 168。
+ * 全库条数（语料重建锁定）：
+ *   entr 56 + emph 22 + exit 24 + path 1 = 103。
  *
+ * emph 是 22 而不是 23 —— 第 64 / 65 页共用同一个键与同一个模板体。
  * 这是一条自校验：生成器发射出去的库必须正好是这些数，不多不少。
  */
-const LIBRARY_COUNTS = { entr: 88, emph: 37, exit: 42, path: 1 };
-const EXPECTED_LIBRARY_TOTAL = 168;
+const LIBRARY_COUNTS = { entr: 56, emph: 22, exit: 24, path: 1 };
+const EXPECTED_LIBRARY_TOTAL = 103;
+
+/** 语料自身的条数（页 / 唯一键 / 唯一模板体）。 */
+const EXPECTED_CORPUS_PAGES = 104;
+const EXPECTED_CORPUS_KEYS = 103;
+const EXPECTED_CORPUS_BODIES = 103;
+
+/** 语料文件的名字前缀 —— `slideNNN_<键>.xml`。 */
+const CORPUS_NAME_RE = /^slide(\d{3})_([A-Za-z0-9_-]+)\.xml$/;
 
 /**
- * 需要补 grpId 占位符的模板（计划 05-07 · 方向 A · D-35）。
+ * 读入全部语料文件。
  *
- * 背景：样本里 `emph:1:2` / `emph:7:2` 这两条容器的行为节点**没有** grpId，
- * 而引擎的 `<p:bldP>` 按 segmentGrpIds 产出 —— 缺 grpId 的行为节点会让 R2
- * 「grpId ↔ bldP 双向覆盖」判 fail，默认开启的写盘闸门因此对这两条模板抛错。
- *
- * D-35 要求「违规来自库内 168 条模板本体就在本阶段一并修模板」，所以这里给
- * 这两条模板的内层 `<p:cTn>` 补上 grpId 占位符：属性位置与真实样本一致
- * （fill 与 nodeType 之间），其他内容一个字都不动。这是全库**唯一**一处
- * 偏离「模板与样本逐字节一致」的地方。
+ * @returns {Array<{name:string,text:string}>} 文件列表（按文件名升序）
  */
-const GRPID_INJECTION_KEYS = new Set(['emph:1:2', 'emph:7:2']);
+function readCorpus() {
+  const names = listCorpusFiles();
+  if (names.length !== EXPECTED_CORPUS_PAGES) {
+    throw new Error(
+      `ERROR: the corpus holds ${names.length} slide files (expected ${EXPECTED_CORPUS_PAGES}) in ${WPS_CORPUS_DIR}`
+    );
+  }
+  return names.map((absolute) => ({
+    name: path.basename(absolute),
+    text: fs.readFileSync(absolute, 'utf8'),
+  }));
+}
 
 /**
- * 读入只读样本。
+ * 解析语料文件的注释头。
  *
- * @returns {string} 样本全文
+ * @param {string} text 文件全文
+ * @param {string} name 文件名（报错用）
+ * @returns {{page:number,key:string,presetId:number,presetClass:string,presetSubtype:number,behaviour:string}} 头部元数据
  */
-function readSample() {
-  assertSampleExists();
-  return fs.readFileSync(SAMPLE_XML, 'utf8');
+function parseHeader(text, name) {
+  const page = text.match(/页码:\s*(\d+)/);
+  const key = text.match(/动画键:\s*([A-Za-z0-9_-]+)/);
+  const triplet = text.match(/presetID=(\d+)\s+presetClass=([a-z]+)\s+presetSubtype=(\d+)/);
+  const behaviour = text.match(/行为节点:\s*([^>]*?)-->/);
+  if (!page || !key || !triplet) {
+    throw new Error(`ERROR: ${name} header does not carry a page, an animation key and a preset triplet`);
+  }
+  const named = CORPUS_NAME_RE.exec(name);
+  if (named && named[2] !== key[1]) {
+    throw new Error(`ERROR: ${name} header key "${key[1]}" disagrees with the file name`);
+  }
+  return {
+    page: Number(page[1]),
+    key: key[1],
+    presetId: Number(triplet[1]),
+    presetClass: triplet[2],
+    presetSubtype: Number(triplet[3]),
+    behaviour: behaviour ? behaviour[1].trim() : '',
+  };
 }
 
 /**
  * 定位 mainSeq 下 `childTnLst` 的起点。
  *
- * 样本里 `<p:seq>` 带属性（`<p:seq concurrent="1" nextAc="seek">`），
+ * 语料里 `<p:seq>` 带属性（`<p:seq concurrent="1" nextAc="seek">`），
  * 所以不能拿 `<p:seq>` 做字面匹配，改用 `nodeType="mainSeq"` 定位。
  *
- * @param {string} xml 样本全文
+ * @param {string} xml 语料全文
+ * @param {string} name 文件名（报错用）
  * @returns {number} `<p:childTnLst>` 之后的下标
  */
-function findMainSequenceStart(xml) {
+function findMainSequenceStart(xml, name) {
   const mainSeq = xml.indexOf('nodeType="mainSeq"');
   if (mainSeq === -1) {
-    throw new Error(`ERROR: no mainSeq found in ${SAMPLE_XML}`);
+    throw new Error(`ERROR: no mainSeq found in ${name}`);
   }
   const open = xml.indexOf('<p:childTnLst>', mainSeq);
   if (open === -1) {
-    throw new Error(`ERROR: mainSeq has no <p:childTnLst> in ${SAMPLE_XML}`);
+    throw new Error(`ERROR: mainSeq has no <p:childTnLst> in ${name}`);
   }
   return open + '<p:childTnLst>'.length;
 }
@@ -169,13 +163,14 @@ function findMainSequenceStart(xml) {
  * 深度计数只看 `<p:par>` 的开闭标签：`tmRoot` 那个 `p:par` 在 mainSeq 之前，
  * 所以必须从 mainSeq 之后开始数，否则会把整棵树当成一个容器。
  *
- * @param {string} xml 样本全文
+ * @param {string} xml 语料全文
+ * @param {string} name 文件名（报错用）
  * @returns {string[]} 每个容器的原始子串
  */
-function extractRawContainers(xml) {
+function extractRawContainers(xml, name) {
   const containers = [];
   const re = /<(\/?)p:par(?:\s|>)/g;
-  re.lastIndex = findMainSequenceStart(xml);
+  re.lastIndex = findMainSequenceStart(xml, name || 'the corpus file');
 
   let depth = 0;
   let open = -1;
@@ -198,7 +193,7 @@ function extractRawContainers(xml) {
   }
 
   if (open !== -1) {
-    throw new Error(`ERROR: unbalanced <p:par> in ${SAMPLE_XML}`);
+    throw new Error(`ERROR: unbalanced <p:par> in ${name || 'the corpus file'}`);
   }
   return containers;
 }
@@ -226,7 +221,7 @@ function parseAttributes(tag) {
  * 三层骨架里第三个 `<p:cTn>` 才是带 preset 信息的那一个。
  *
  * @param {string} slice 容器原始子串
- * @returns {{presetId:number,presetClass:string,presetSubtype:number,hasGrpId:boolean,nodeType:string}}
+ * @returns {{presetId:number,presetClass:string,presetSubtype:number,hasGrpId:boolean,nodeType:string}} 元数据
  */
 function readMeta(slice) {
   const cTnRe = /<p:cTn\b[^>]*>/g;
@@ -270,6 +265,8 @@ function collectBehaviourDurations(slice) {
     const dur = durRe.exec(match[2]);
     if (dur) {
       result.push({ tag: match[1], dur: dur[1] });
+    } else {
+      result.push({ tag: match[1], dur: '' });
     }
     match = behaviourRe.exec(slice);
   }
@@ -291,7 +288,7 @@ function placeholderize(slice) {
   // spTgt@spid → __SPID__（一个模板里有 1~15 个 spTgt）
   out = out.replace(/spid="[^"]*"/g, `spid="${PLACEHOLDER.spid}"`);
 
-  // 内层 cTn@grpId → __GRPID__（源切片没有 grpId 的模板自然不带这个占位符）
+  // 内层 cTn@grpId → __GRPID__（语料 104 页全部带 grpId="0"）
   out = out.replace(/grpId="[^"]*"/g, `grpId="${PLACEHOLDER.grpId}"`);
 
   // 内层 cTn@nodeType → __NODETYPE__
@@ -320,35 +317,9 @@ function placeholderize(slice) {
 }
 
 /**
- * 给模板的内层行为 `<p:cTn>` 补上 grpId 占位符。
- *
- * 只用于源切片本身没有 grpId 的那两条模板（GRPID_INJECTION_KEYS）：
- * 占位符插在 `fill` 与 `nodeType` 之间 —— 与真实样本的属性顺序一致。
- *
- * @param {string} xml 占位符化后的模板
- * @returns {string} 补上 grpId 占位符的模板
- */
-function injectGrpIdPlaceholder(xml) {
-  const behaviourRe = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/g;
-  const match = behaviourRe.exec(xml);
-  if (!match) {
-    throw new Error('ERROR: no behaviour <p:cTn> found — cannot inject the grpId placeholder');
-  }
-  const tag = match[0];
-  if (tag.indexOf('grpId=') !== -1) {
-    return xml;
-  }
-  const injected =
-    tag.indexOf(' nodeType=') !== -1
-      ? tag.replace(' nodeType=', ' grpId="__GRPID__" nodeType=')
-      : tag.replace(/>$/, ' grpId="__GRPID__">');
-  return xml.slice(0, match.index) + injected + xml.slice(match.index + tag.length);
-}
-
-/**
  * 算出模板的默认时长。
  *
- * 取样本自身的时长：第一个非 `<p:set>` 行为节点的有限 `dur`；
+ * 取语料自身的时长：第一个非 `<p:set>` 行为节点的有限 `dur`；
  * 没有的话退回第一个行为节点的有限 `dur`；再没有就是 0。
  *
  * @param {string} slice 容器原始子串
@@ -368,75 +339,133 @@ function computeDefaultDuration(slice) {
 }
 
 /**
- * 从样本切出全部可用模板。
+ * 读出模板里写死的缓动（accel / decel）。
  *
- * @returns {Array<Object>} 模板描述列表（已按 presetId / presetSubtype 排序）
+ * OOXML 的缓动百分比（100000 = 100%）归一成 0–1 的小数并按升序去重；
+ * 语料里只有第 63 页写了 accel="50000" / decel="50000"。
+ *
+ * @param {string} slice 容器原始子串
+ * @returns {number[]|null} 缓动取值；没有缓动时为 null
+ */
+function collectEasing(slice) {
+  const values = new Set();
+  const cTnRe = /<p:cTn\b[^>]*>/g;
+  let match = cTnRe.exec(slice);
+  while (match !== null) {
+    const attrs = parseAttributes(match[0]);
+    for (const name of ['accel', 'decel']) {
+      if (attrs[name] !== undefined && /^\d+$/.test(attrs[name])) {
+        values.add(Number(attrs[name]) / 100000);
+      }
+    }
+    match = cTnRe.exec(slice);
+  }
+  if (!values.size) {
+    return null;
+  }
+  return [...values].sort((a, b) => a - b);
+}
+
+/**
+ * 从语料切出全部可用模板。
+ *
+ * @returns {Array<Object>} 模板描述列表（按 presetClass / presetId / presetSubtype / key 排序）
  */
 function extractTemplates() {
-  const xml = readSample();
-  const containers = extractRawContainers(xml);
+  const corpus = readCorpus();
+  const byKey = new Map();
 
-  const indefiniteCount = (xml.match(/<p:cond delay="indefinite"\/>/g) || []).length;
-  if (containers.length !== indefiniteCount) {
-    throw new Error(
-      `ERROR: cut ${containers.length} <p:par> containers but found ${indefiniteCount} ` +
-        '<p:cond delay="indefinite"/> markers in the sample'
-    );
-  }
-
-  const templates = [];
-  const seen = Object.create(null);
-
-  for (const slice of containers) {
-    const occurrences = (slice.match(/presetClass=/g) || []).length;
-    if (occurrences !== 1) {
-      throw new Error(`ERROR: a container carries ${occurrences} presetClass attributes (expected 1)`);
+  for (const file of corpus) {
+    const header = parseHeader(file.text, file.name);
+    const containers = extractRawContainers(file.text, file.name);
+    if (containers.length !== 1) {
+      throw new Error(
+        `ERROR: ${file.name} carries ${containers.length} top-level <p:par> containers (expected exactly 1)`
+      );
     }
-    const meta = readMeta(slice);
-    const presetKey = `${meta.presetClass}:${meta.presetId}:${meta.presetSubtype}`;
-    if (Object.prototype.hasOwnProperty.call(seen, presetKey)) {
-      throw new Error(`ERROR: duplicated presetKey ${presetKey} in the sample`);
+
+    // WPS 导出的自闭合标签带一个空格（`<p:cond delay="0" />`），统一收成 `<p:cond delay="0"/>`：
+    // 属性与自闭合形式都没变，只是标签内的填充空白，assertTemplate 的骨架断言也认这一种写法。
+    const raw = containers[0].replace(/\s+\/>/g, '/>');
+    if (raw.indexOf('\n') !== -1) {
+      throw new Error(`ERROR: ${file.name} does not keep its timing fragment on a single line`);
     }
-    seen[presetKey] = true;
-
-    let template = placeholderize(slice);
-
-    // D-35 / 计划 05-07 方向 A：源切片没有 grpId 的那两条模板，生成器在这里
-    // 给它们补上占位符（唯一真相源，不手改生成物）。
-    const injectGrpId = GRPID_INJECTION_KEYS.has(presetKey);
-    if (injectGrpId) {
-      template = injectGrpIdPlaceholder(template);
+    const meta = readMeta(raw);
+    if (
+      meta.presetId !== header.presetId ||
+      meta.presetClass !== header.presetClass ||
+      meta.presetSubtype !== header.presetSubtype
+    ) {
+      throw new Error(
+        `ERROR: ${file.name} header triplet disagrees with its body ` +
+          `(body says ${meta.presetClass}:${meta.presetId}:${meta.presetSubtype})`
+      );
     }
-    const hasGrpId = meta.hasGrpId || injectGrpId;
 
-    // 共享 harness 说了算：任何一条不变量被违反都拦下这条模板。
-    //
-    // 其中 ⑤-b（「`<p:anim>` 的 `<p:attrName/>` 为空 ⇒ 不指名任何可动画属性」）
-    // 是「排除」而非「错误」—— 这条模板不产生任何动画效果，不入库。
-    // 于是「82 个容器 ⇒ 81 条入库」是断言跑出来的结果，
-    // 抽取器里没有任何针对某个 presetKey 的跳过名单。
-    try {
-      assertTemplate(template, { key: presetKey, hasGrpId });
-    } catch (error) {
-      if (error && error.code === 'E-ANIM-005B') {
-        continue;
+    const template = placeholderize(raw);
+    // 共享 harness说了算：任何一条不变量被违反都拦下这条模板。
+    assertTemplate(template, { key: header.key, hasGrpId: meta.hasGrpId });
+
+    if (byKey.has(header.key)) {
+      const known = byKey.get(header.key);
+      if (known.xml !== template) {
+        throw new Error(
+          `ERROR: pages ${known.slides.join(' / ')} and ${header.page} share the key "${header.key}" ` +
+            'but carry different template bodies'
+        );
       }
-      throw error;
+      known.slides.push(header.page);
+      continue;
     }
 
-    templates.push({
-      presetKey,
+    byKey.set(header.key, {
+      presetKey: header.key,
       presetClass: meta.presetClass,
       presetId: meta.presetId,
       presetSubtype: meta.presetSubtype,
-      hasGrpId,
+      slides: [header.page],
       xml: template,
-      source: 'sample',
-      defaultDuration: computeDefaultDuration(slice),
-      hasFormula: slice.indexOf('fmla="') !== -1,
+      source: 'corpus',
+      defaultDuration: computeDefaultDuration(raw),
+      easing: collectEasing(raw),
+      hasFormula: raw.indexOf('fmla="') !== -1,
+      hasGrpId: meta.hasGrpId,
+      behaviour: header.behaviour,
     });
   }
 
+  if (byKey.size !== EXPECTED_CORPUS_KEYS) {
+    throw new Error(`ERROR: the corpus yields ${byKey.size} animation keys (expected ${EXPECTED_CORPUS_KEYS})`);
+  }
+  const pages = [...byKey.values()].reduce((sum, one) => sum + one.slides.length, 0);
+  if (pages !== EXPECTED_CORPUS_PAGES) {
+    throw new Error(`ERROR: the corpus templates cover ${pages} pages (expected ${EXPECTED_CORPUS_PAGES})`);
+  }
+
+  // 全库条数自校验：发射出去的库必须正好是这些数。
+  const counts = Object.create(null);
+  for (const template of byKey.values()) {
+    counts[template.presetClass] = (counts[template.presetClass] || 0) + 1;
+  }
+  let total = 0;
+  for (const definition of TEMPLATE_CLASSES) {
+    const actual = counts[definition.presetClass] || 0;
+    const expected = LIBRARY_COUNTS[definition.presetClass];
+    if (actual !== expected) {
+      throw new Error(
+        `ERROR: the ${definition.presetClass} class carries ${actual} templates (expected ${expected})`
+      );
+    }
+    total += actual;
+  }
+  if (total !== EXPECTED_LIBRARY_TOTAL) {
+    throw new Error(`ERROR: the library stores ${total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`);
+  }
+  if (total !== EXPECTED_CORPUS_BODIES) {
+    throw new Error(`ERROR: the library stores ${total} distinct bodies (expected ${EXPECTED_CORPUS_BODIES})`);
+  }
+
+  const templates = [...byKey.values()];
   templates.sort((a, b) => {
     if (a.presetClass !== b.presetClass) {
       return a.presetClass < b.presetClass ? -1 : 1;
@@ -444,10 +473,22 @@ function extractTemplates() {
     if (a.presetId !== b.presetId) {
       return a.presetId - b.presetId;
     }
-    return a.presetSubtype - b.presetSubtype;
-  });
-
+    if (a.presetSubtype !== b.presetSubtype) {
+      return a.presetSubtype - b.presetSubtype;
+    }
+    return a.presetKey < b.presetKey ? -1 : a.presetKey > b.presetKey ? 1 : 0;
+    });
   return templates;
+}
+
+/**
+ * 转义单引号字符串字面量里的特殊字符。
+ *
+ * @param {string} value 原值
+ * @returns {string} 可直接放进 `'...'` 的字面量
+ */
+function quoteSingle(value) {
+  return String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 }
 
 /**
@@ -461,76 +502,43 @@ function extractTemplates() {
  * @returns {string} 文件文本
  */
 function buildModuleText(options) {
-  const exportName = options.exportName;
-  const label = options.label;
   const lines = [];
 
   lines.push('/**');
-  lines.push(` * ${label}类动画模板 —— 由 scripts/gen-animation-templates.cjs 自动生成，请勿手改。`);
+  lines.push(` * ${options.label}类动画模板 —— 由 scripts/gen-animation-templates.cjs 自动生成，请勿手改。`);
   lines.push(' *');
-  if (options.origin === 'derived') {
-    lines.push(' * 每条模板都由同族入场模板派生而来（scripts/derive-templates.cjs）：');
-    lines.push(' * 行为树被反向（位移 / 缩放 / 旋转取反），末尾追加终态隐藏节点；');
-    lines.push(' * 属性顺序、实体写法、自闭合形式仍与样本逐字节一致，只有下列取值被换成占位符：');
-  } else if (options.origin === 'mixed') {
-    lines.push(' * 每条模板来自三个来源，但都走同一条占位符化 + 断言路径：');
-    lines.push(' *   source: sample      —— `动画示例.xml` 里一个顶层 `<p:par>` 容器的原文；');
-    lines.push(' *   source: derived     —— 同族模板的确定性改写（scripts/derive-templates.cjs）；');
-    lines.push(' *   source: handwritten —— 手写模板的原始形态（scripts/handwritten-templates.cjs）；');
-    lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
-  } else if (options.origin === 'path') {
-    lines.push(' * 每条模板都由样本里那条带 `p:animMotion` 的入场模板派生（scripts/derive-templates.cjs）：');
-    lines.push(' * 路径载荷逐字节保留，只把内层 `<p:cTn>` 的 presetClass 换成 path；');
-    lines.push(' * 属性顺序、实体写法、自闭合形式仍与样本逐字节一致，只有下列取值被换成占位符：');
-  } else {
-    lines.push(' * 每条模板都是 `动画示例.xml` 里一个顶层 `<p:par>` 容器的占位符化原文：');
-    lines.push(' * 属性顺序、实体写法、自闭合形式都与样本逐字节一致，只有下列取值被换成占位符：');
-  }
+  lines.push(' * 唯一来源：`specs/wps-office-animation/动画XML配置/` 里 104 页真实 `p:timing` 片段');
+  lines.push(' * （WPS/Office 动画映射说明 · 阶段 02 语料重建）。每条模板是其中一页的顶层');
+  lines.push(' * `<p:par>` 容器的占位符化原文：属性顺序、实体写法、自闭合形式都与语料一致，');
+  lines.push(' * 只有下列取值被换成占位符：');
   lines.push(' *   __ID__       每个 `<p:cTn>` 的 id');
   lines.push(' *   __SPID__     每个 `<p:spTgt>` 的 spid');
-  lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId（源切片没有 grpId 的模板不带这个占位符；');
-  lines.push(' *                emph:1:2 / emph:7:2 由生成器按 D-35 补齐）');
+  lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId');
   lines.push(' *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType');
   lines.push(' *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /');
   lines.push(' *                p:animClr / p:animMotion）的时长');
   lines.push(' *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`');
-  if (options.templates.some((one) => GRPID_INJECTION_KEYS.has(one.presetKey))) {
-    lines.push(' *');
-    lines.push(' * 唯一一处偏离「与样本逐字节一致」的地方：D-35 要求给本模块的');
-    lines.push(' * emph:1:2 / emph:7:2 补 grpId 占位符 —— 属性位置与样本一致，只多这一个属性。');
-  }
   lines.push(' *');
-  if (options.origin === 'derived') {
-    lines.push(' * `defaultDuration` 取自效果目录（D-23）：animate.css 家族 1000ms，fx* 家族 700ms。');
-    lines.push(' * `sourcePresetKey` 记着这条退场模板的来源入场模板（Phase 5 的 COM 校验按它回溯）。');
-  } else if (options.origin === 'mixed') {
-    lines.push(' * `defaultDuration`：抽取件取样本自身的时长；派生件与手写件取自效果目录');
-    lines.push(' * （D-23：animate.css 家族 1000ms，fx* 家族 700ms）。');
-    lines.push(' * `sourcePresetKey` 记着派生件的来源模板（Phase 5 的 COM 校验按它回溯）。');
-  } else if (options.origin === 'path') {
-    lines.push(' * `defaultDuration` 取自效果目录（D-23）：路径类属 fx* 家族，700ms。');
-    lines.push(' * `sourcePresetKey` 记着这条路径模板的来源入场模板（Phase 5 的 COM 校验按它回溯）。');
-  } else {
-    lines.push(' * `defaultDuration` 是样本自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
-  }
+  lines.push(' * 模板主键是实例键（`entrance_fade` / `exit_zoom_out_bottom` …），不是 preset 三元组；');
+  lines.push(' * 三元组仍然作为 presetId / presetClass / presetSubtype 属性保留在每条模板上。');
+  lines.push(' * 分表依据是 `presetClass`，不是键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass 是');
+  lines.push(' * `emph`，所以它们在本文件里（文档 §7.2）。');
+  lines.push(' * `defaultDuration` 取语料自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
   lines.push(' */');
   lines.push('');
   lines.push("import type { AnimationTemplate } from './registry';");
   lines.push('');
-  lines.push(`export const ${exportName}: Record<string, AnimationTemplate> = {`);
+  lines.push(`export const ${options.exportName}: Record<string, AnimationTemplate> = {`);
 
   for (const template of options.templates) {
-    lines.push(`  '${template.presetKey}': {`);
-    lines.push(`    presetKey: '${template.presetKey}',`);
+    lines.push(`  '${quoteSingle(template.presetKey)}': {`);
+    lines.push(`    presetKey: '${quoteSingle(template.presetKey)}',`);
     lines.push(`    presetClass: '${template.presetClass}',`);
     lines.push(`    presetId: ${template.presetId},`);
     lines.push(`    presetSubtype: ${template.presetSubtype},`);
     lines.push('    xml:');
-    lines.push(`      '${template.xml}',`);
+    lines.push(`      '${quoteSingle(template.xml)}',`);
     lines.push(`    source: '${template.source}',`);
-    if (template.sourcePresetKey) {
-      lines.push(`    sourcePresetKey: '${template.sourcePresetKey}',`);
-    }
     lines.push(`    defaultDuration: ${template.defaultDuration},`);
     lines.push(`    hasFormula: ${template.hasFormula},`);
     lines.push('  },');
@@ -543,73 +551,56 @@ function buildModuleText(options) {
 }
 
 /**
- * 把手写模板（原始形态）变成一条入库模板。
+ * 渲染模板清单（`src/animations/MANIFEST.json`）。
  *
- * 手写件走的是与抽取件、派生件完全相同的一条路径：
- * 占位符化 → assertTemplate 闸门（D-03）。手写件里不写占位符，
- * 占位符由这一步统一替换。
- *
- * @param {string} presetKey 模板的 presetKey
- * @param {string} raw 原始 `<p:par>` 文本
- * @returns {Object} 入库模板
+ * @param {Array<Object>} templates 全部模板
+ * @returns {string} JSON 文本
  */
-function buildHandwrittenTemplate(presetKey, raw) {
-  const meta = readMeta(raw);
-  const parts = presetKey.split(':');
-  const presetClass = parts[0];
-  const presetId = Number(parts[1]);
-  const presetSubtype = Number(parts[2]);
-
-  if (
-    meta.presetClass !== presetClass ||
-    meta.presetId !== presetId ||
-    meta.presetSubtype !== presetSubtype
-  ) {
-    throw new Error(
-      `ERROR: handwritten template "${presetKey}" disagrees with its own body ` +
-        `(body says ${meta.presetClass}:${meta.presetId}:${meta.presetSubtype})`
-    );
+function buildManifestText(templates) {
+  const counts = Object.create(null);
+  for (const definition of TEMPLATE_CLASSES) {
+    counts[definition.presetClass] = 0;
+  }
+  for (const template of templates) {
+    counts[template.presetClass]++;
   }
 
-  const xml = placeholderize(raw);
-  assertTemplate(xml, { key: presetKey, hasGrpId: meta.hasGrpId });
-
-  const info = HANDWRITTEN_META[presetKey] || {};
-  return {
-    presetKey,
-    presetClass,
-    presetId,
-    presetSubtype,
-    hasGrpId: meta.hasGrpId,
-    xml,
-    source: 'handwritten',
-    defaultDuration:
-      info.defaultDuration === undefined ? computeDefaultDuration(raw) : info.defaultDuration,
-    hasFormula: raw.indexOf('fmla="') !== -1,
+  const manifest = {
+    manifestVersion: 2,
+    generator: 'node scripts/gen-animation-templates.cjs (from specs/wps-office-animation/动画XML配置); never hand-edit',
+    sourceOfTruth: 'the 104-slide corpus under specs/wps-office-animation/动画XML配置 (WPS/Office animation mapping, 2026-11)',
+    notes: [
+      '模板主键是实例键（与规格文档 §5 的「动画键」列一致），preset 三元组只作属性保留。',
+      '分表按 presetClass：8 条 entrance_spin_* 的 presetClass 是 emph，落在 emphasis.ts（文档 §7.2）。',
+      '第 64 / 65 页共用 emphasis_grow_shrink_grow_vertical，一个键承载两页（slides 记两页）。',
+      'easing 取自模板正文 <p:cTn> 的 accel / decel（100000 = 100%，归一成 0–1 小数、升序去重）；没有则 null。',
+      'emph:6:0（放大缩小族）由 12 条实例共用同一个三元组，差异在 animScale 的取值与旋转/尺寸参数上。',
+    ],
+    counts: {
+      total: templates.length,
+      byPresetClass: counts,
+      slides: templates.reduce((sum, one) => sum + one.slides.length, 0),
+      source: 'corpus',
+    },
+    templates: templates.map((template) => ({
+      key: template.presetKey,
+      presetClass: template.presetClass,
+      presetId: template.presetId,
+      presetSubtype: template.presetSubtype,
+      slides: template.slides,
+      defaultDuration: template.defaultDuration,
+      easing: template.easing,
+      hasFormula: template.hasFormula,
+      hasGrpId: template.hasGrpId,
+      behaviour: template.behaviour,
+    })),
   };
+
+  return `${JSON.stringify(manifest, null, 2)}\n`;
 }
 
 /**
- * 模板排序：先 presetID，再 presetSubtype。
- *
- * @param {Object} a 模板 a
- * @param {Object} b 模板 b
- * @returns {number} 比较结果
- */
-function compareTemplates(a, b) {
-  if (a.presetId !== b.presetId) {
-    return a.presetId - b.presetId;
-  }
-  return a.presetSubtype - b.presetSubtype;
-}
-
-/**
- * 生成全部模板模块。
- *
- * 三个来源合并进同一张按类别分的表：
- *   - 样本切片（source: sample）；
- *   - 派生件（source: derived）：退场族（D-08）与方向变体族（D-09）；
- *   - 手写件（source: handwritten）。
+ * 生成全部模板产物。
  *
  * @returns {Object<string,string>} 相对路径 → 文件文本
  */
@@ -617,56 +608,12 @@ function generateAll() {
   const templates = extractTemplates();
   const files = {};
 
-  const extracted = Object.create(null);
-  for (const template of templates) {
-    extracted[template.presetKey] = template;
-  }
-
-  // 退场模板由同族入场模板派生（D-08），方向变体也是（D-09）——
-  // 两张派生池走的都是同一道占位符化 + assertTemplate 闸门。
-  const exitTemplates = deriveExitTemplates(extracted);
-  const directionTemplates = deriveDirectionVariants(extracted);
-  const pathTemplates = derivePathTemplates(extracted);
-
   const byClass = Object.create(null);
   for (const definition of TEMPLATE_CLASSES) {
     byClass[definition.presetClass] = [];
   }
-
   for (const template of templates) {
     byClass[template.presetClass].push(template);
-  }
-  for (const key of Object.keys(directionTemplates)) {
-    byClass.entr.push(directionTemplates[key]);
-  }
-  for (const key of Object.keys(exitTemplates)) {
-    byClass.exit.push(exitTemplates[key]);
-  }
-  for (const key of Object.keys(pathTemplates)) {
-    byClass.path.push(pathTemplates[key]);
-  }
-  for (const presetKey of Object.keys(HANDWRITTEN_TEMPLATES)) {
-    const template = buildHandwrittenTemplate(presetKey, HANDWRITTEN_TEMPLATES[presetKey]);
-    byClass[template.presetClass].push(template);
-  }
-
-  // 全库条数自校验（计划 02-03）：发射出去的库必须正好是这些数。
-  let total = 0;
-  for (const definition of TEMPLATE_CLASSES) {
-    const actual = byClass[definition.presetClass].length;
-    const expected = LIBRARY_COUNTS[definition.presetClass];
-    if (expected === undefined) {
-      throw new Error(`ERROR: the library counts do not know the class "${definition.presetClass}"`);
-    }
-    if (actual !== expected) {
-      throw new Error(
-        `ERROR: the ${definition.presetClass} class carries ${actual} templates (expected ${expected})`
-      );
-    }
-    total += actual;
-  }
-  if (total !== EXPECTED_LIBRARY_TOTAL) {
-    throw new Error(`ERROR: the library stores ${total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`);
   }
 
   for (const definition of TEMPLATE_CLASSES) {
@@ -674,14 +621,15 @@ function generateAll() {
     if (!owned.length) {
       continue;
     }
-    owned.sort(compareTemplates);
     files[`src/animations/${definition.fileName}`] = buildModuleText({
       exportName: definition.exportName,
       label: definition.label,
-      origin: definition.origin,
+      presetClass: definition.presetClass,
       templates: owned,
     });
   }
+
+  files['src/animations/MANIFEST.json'] = buildManifestText(templates);
 
   return files;
 }
@@ -755,7 +703,7 @@ function main(argv) {
     fs.writeFileSync(absolute, files[relativePath], 'utf8');
     console.log(`wrote ${relativePath}`);
   }
-  console.log(`(source of truth: ${SAMPLE_XML}, never modified)`);
+  console.log(`(source of truth: ${WPS_CORPUS_DIR}, never modified)`);
   console.log(`(output directory: ${ANIMATIONS_DIR})`);
 }
 
@@ -769,19 +717,21 @@ if (require.main === module) {
 }
 
 module.exports = {
-  // 计数真相源（D-19 / 计划 05-05）：回归测试对着这两个常量断言库容，
-  // 而不是在测试里再抄一份数字 —— 库一改，断言的期望值跟着走。
+  // 计数真相源（D-19）：回归测试对着这两个常量断言库容，不在测试里再抄数字。
   LIBRARY_COUNTS,
   EXPECTED_LIBRARY_TOTAL,
-  // D-35 补 grpId 占位符的那两条模板（计划 05-07 方向 A）——
-  // 测试对着这一个常量断言，不在测试里再抄一份名单。
-  GRPID_INJECTION_KEYS,
+  // 语料自身的条数。
+  EXPECTED_CORPUS_PAGES,
+  EXPECTED_CORPUS_KEYS,
+  EXPECTED_CORPUS_BODIES,
   generateAll,
   checkAll,
   extractTemplates,
   extractRawContainers,
   placeholderize,
   readMeta,
-  readSample,
+  readCorpus,
+  parseHeader,
   computeDefaultDuration,
+  collectEasing,
 };

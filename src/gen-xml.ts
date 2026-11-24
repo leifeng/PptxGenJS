@@ -47,7 +47,7 @@ import {
   valToPts,
 } from './gen-utils';
 import { buildPageAnimationTiming } from './animations/engine';
-import { getTemplateByPresetKey, resolveEffect } from './animations/registry';
+import { getRegistryEntry, getTemplateByPresetKey, resolveEffect } from './animations/registry';
 import {
   validateAnimationTiming,
   type AnimationValidationContext,
@@ -2129,14 +2129,14 @@ function resolveAnimationContextEffect(entry: AnimationEntry): AnimationValidati
   }
   try {
     if (typeof config.presetKey === 'string' && config.presetKey.length > 0) {
-      getTemplateByPresetKey(config.presetKey);
-      const parts = config.presetKey.split(':');
-      if (!parts[0] || !parts[1]) {
+      getTemplateByPresetKey(config.presetKey); // 未知键在这里抛错
+      const meta = getRegistryEntry(config.presetKey);
+      if (!meta || !meta.presetClass || typeof meta.presetId !== 'number') {
         return null;
       }
       return {
-        presetClass: parts[0],
-        presetID: parts[1],
+        presetClass: meta.presetClass,
+        presetID: String(meta.presetId),
         trigger: config.trigger || 'click',
         segmentCount: 1,
       };
@@ -2151,13 +2151,13 @@ function resolveAnimationContextEffect(entry: AnimationEntry): AnimationValidati
       if (!presetKey) {
         return null;
       }
-      const parts = presetKey.split(':');
-      if (!parts[0] || !parts[1]) {
+      const meta = getRegistryEntry(presetKey);
+      if (!meta || !meta.presetClass || typeof meta.presetId !== 'number') {
         return null;
       }
       return {
-        presetClass: parts[0],
-        presetID: parts[1],
+        presetClass: meta.presetClass,
+        presetID: String(meta.presetId),
         trigger: config.trigger || 'click',
         segmentCount: resolved.templates.length > 0 ? resolved.templates.length : 1,
       };

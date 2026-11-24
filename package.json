@@ -25,6 +25,8 @@
     "test:com:ps": "powershell -ExecutionPolicy Bypass -File scripts/com-verify.ps1",
     "gen:animations": "node scripts/gen-animation-templates.cjs",
     "gen:animations:check": "node scripts/gen-animation-templates.cjs --check",
+    "corpus:map": "node scripts/compare-wps-corpus.cjs",
+    "corpus:check": "node scripts/compare-wps-corpus.cjs --check",
     "watch": "rollup -cw",
     "doctoc": "./node_modules/doctoc/doctoc.js README.md"
   },
