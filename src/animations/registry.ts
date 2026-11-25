@@ -32,6 +32,11 @@
  *
  * 模板正文里带占位符（`__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` /
  * `__DUR__` / `__DELAY__`），引擎回填时必须走 `escapeTemplateValue()`。
+ *
+ * 五个非契约兼容符号（DIRECTION_PRESET_MAP / listParamsKeysForPresetKey /
+ * validateParamsForPresetKey / deriveDirectionFromParams / escapeTemplateValue）
+ * **不属于** 6 个契约面，只为兼容既有调用方而保留：它们集中在**文件末尾**的
+ * 「非契约兼容层」区块里，各带一条弃用标注，物理删除推迟到 Phase 03/04/05（D-16）。
  */
 
 import { entranceTemplates } from './entrance';
@@ -230,20 +235,6 @@ const DIRECTION_PARAM_KEYS = [
   '--ppt-motion-x',
   '--ppt-motion-y',
 ];
-
-/**
- * 方向参数 ⇒ 模板键的落地表。
- *
- * 语料重建后**空表**：每个键名自带方向（`exit_zoom_out_bottom` 就是向下退出），
- * 不存在「同一效果换方向模板」这回事。导出保留是因为引擎
- * （`src/animations/engine.ts`）的 `applyDirectionPreset()` 的签名引用它；
- * 查不到时就按默认模板渲染（那条路径本轮不可达：参数在 `resolveEffect()`
- * 就已被拒）。
- */
-export const DIRECTION_PRESET_MAP: Record<
-  string,
-  Partial<Record<AnimationDirection, string>>
-> = Object.create(null) as Record<string, Partial<Record<AnimationDirection, string>>>;
 
 /** 参数取值的形状白名单（语料重建后仍保留：presetKey 入口先过键，再过形状）。 */
 const PARAM_VALUE_PATTERNS: RegExp[] = [
@@ -457,37 +448,6 @@ function paramsRulesForPresetKey(presetKey: string): Record<string, ParamRule> {
 }
 
 /**
- * 列出某个 presetKey 可用的参数键（字母序）。
- *
- * @param {string} presetKey 模板键（实例键，如 entrance_fade）
- * @returns {string[]} 可用参数键；语料重建后恒为空数组
- */
-export function listParamsKeysForPresetKey(presetKey: string): string[] {
-  return Object.keys(paramsRulesForPresetKey(presetKey)).sort();
-}
-
-/**
- * 按 presetKey 校验并转义参数（presetKey 入口的参数面）。
- *
- * 取值规则与效果名入口共用 `validateParamsCore`；键的白名单是该 presetKey 命中的
- * 效果条目的 `paramsRules`（语料重建后为空，因此给任何参数都会报错）。
- */
-export function validateParamsForPresetKey(
-  presetKey: string,
-  params: Record<string, string>
-): Record<string, string> {
-  const rules = paramsRulesForPresetKey(presetKey);
-  const known = Object.keys(rules).sort();
-  return validateParamsCore(rules, params, 'validateParamsForPresetKey', (key) =>
-    isDirectionParamKey(key)
-      ? `presetKey "${escapeForMessage(presetKey)}" 的方向已折进键名（文档 §5），不再接受方向参数 ` +
-        `"${escapeForMessage(key)}"。`
-      : `presetKey "${escapeForMessage(presetKey)}" 不接受参数 "${escapeForMessage(key)}"。` +
-        `该 presetKey 可用的参数：${known.length ? known.join('、') : '（无）'}。`
-  );
-}
-
-/**
  * 查一个效果名的映射条目。
  *
  * @param {string} effect 效果名（实例键）
@@ -698,6 +658,9 @@ export function getEffectByPreset(
       break;
     }
   }
+  // X-01：返回的键清单一律升序（默认 sort()，禁止 localeCompare —— AC-20）。
+  // 只改这里的返回序：生成器的分表顺序一字不动（AC-57）。
+  presetKeys.sort();
   return {
     found: true,
     presetKeys,
@@ -782,11 +745,83 @@ export function resolveEffect(effect: string, opts: ResolveOptions = {}): Resolv
   return result;
 }
 
+/* ==========================================================================
+ * 非契约兼容层（D-13 / D-16 / X-02）
+ *
+ * 下面五个符号**不属于** 6 个契约面（ANIMATION_REGISTRY / getRegistryEntry /
+ * listEffects / getTemplateByPresetKey / resolveEffect / getEffectByPreset），
+ * 只为兼容既有调用方而保留：
+ *
+ *   - src/animations/engine.ts 仍 import DIRECTION_PRESET_MAP /
+ *     deriveDirectionFromParams / escapeTemplateValue / validateParamsForPresetKey；
+ *   - src/animations/index.ts 仍 re-export listParamsKeysForPresetKey /
+ *     validateParamsForPresetKey；src/slide.ts 仍 import escapeTemplateValue。
+ *
+ * 物理删除推迟到 Phase 03/04/05（D-16）：届时调用方全部迁完，才允许删。
+ * ========================================================================== */
+
+/**
+ * 方向参数 ⇒ 模板键的落地表。
+ *
+ * 语料重建后**空表**：每个键名自带方向（`exit_zoom_out_bottom` 就是向下退出），
+ * 不存在「同一效果换方向模板」这回事；查不到时就按默认模板渲染（那条路径本轮
+ * 不可达：参数在 `resolveEffect()` 就已被拒）。
+ *
+ * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
+ * src/animations/engine.ts 的 `applyDirectionPreset()` 签名而保留；物理删除推迟到
+ * Phase 03/04/05（D-16）。
+ */
+export const DIRECTION_PRESET_MAP: Record<
+  string,
+  Partial<Record<AnimationDirection, string>>
+> = Object.create(null) as Record<string, Partial<Record<AnimationDirection, string>>>;
+
+/**
+ * 列出某个 presetKey 可用的参数键（字母序）。
+ *
+ * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
+ * src/animations/index.ts 的 re-export 而保留；物理删除推迟到 Phase 03/04/05（D-16）。
+ *
+ * @param {string} presetKey 模板键（实例键，如 entrance_fade）
+ * @returns {string[]} 可用参数键；语料重建后恒为空数组
+ */
+export function listParamsKeysForPresetKey(presetKey: string): string[] {
+  return Object.keys(paramsRulesForPresetKey(presetKey)).sort();
+}
+
+/**
+ * 按 presetKey 校验并转义参数（presetKey 入口的参数面）。
+ *
+ * 取值规则与效果名入口共用 `validateParamsCore`；键的白名单是该 presetKey 命中的
+ * 效果条目的 `paramsRules`（语料重建后为空，因此给任何参数都会报错）。
+ *
+ * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
+ * src/animations/engine.ts 与 src/animations/index.ts 的既有导入而保留；物理删除
+ * 推迟到 Phase 03/04/05（D-16）。
+ */
+export function validateParamsForPresetKey(
+  presetKey: string,
+  params: Record<string, string>
+): Record<string, string> {
+  const rules = paramsRulesForPresetKey(presetKey);
+  const known = Object.keys(rules).sort();
+  return validateParamsCore(rules, params, 'validateParamsForPresetKey', (key) =>
+    isDirectionParamKey(key)
+      ? `presetKey "${escapeForMessage(presetKey)}" 的方向已折进键名（文档 §5），不再接受方向参数 ` +
+        `"${escapeForMessage(key)}"。`
+      : `presetKey "${escapeForMessage(presetKey)}" 不接受参数 "${escapeForMessage(key)}"。` +
+        `该 presetKey 可用的参数：${known.length ? known.join('、') : '（无）'}。`
+  );
+}
+
 /**
  * 从写法 B 的方向参数反推方向。
  *
  * 语料重建后方向折进键名，不存在参数编码方向的效果，因此恒返回 undefined
- * （引擎据此不换模板、也不告警）。导出保留是因为引擎引用这个函数。
+ * （引擎据此不换模板、也不告警）。
+ *
+ * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
+ * src/animations/engine.ts 的既有导入而保留；物理删除推迟到 Phase 03/04/05（D-16）。
  *
  * @param {string} effect 效果名
  * @param {Record<string,string>} params 方向参数（可为空）
@@ -806,6 +841,10 @@ export function deriveDirectionFromParams(
  *
  * 回填 `__ID__` / `__SPID__` 等占位符时必须走这里，否则用户数据会被
  * PowerPoint 当成结构解析。
+ *
+ * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
+ * src/animations/engine.ts 与 src/slide.ts 的既有导入而保留；物理删除推迟到
+ * Phase 03/04/05（D-16）。
  */
 export function escapeTemplateValue(value: string): string {
   return encodeXmlEntities(value === undefined || value === null ? '' : String(value));

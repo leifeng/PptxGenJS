@@ -25,6 +25,7 @@
 
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
 
 const { loadTsModule } = require(path.join(__dirname, '..', 'tests', 'load-animation-module.cjs'));
@@ -70,6 +71,9 @@ const EXPECTED_ERROR_CODES = {
   UNKNOWN_PRESET_KEY: 'E-ANIM-106',
   INVALID_TYPE: 'E-ANIM-107',
 };
+
+/** 兼容层区块的标题（registry.ts 里唯一出现，用来定位区块起点）。 */
+const COMPAT_LAYER_BLOCK_HEADER = '非契约兼容层（D-13 / D-16 / X-02）';
 
 /** AC-31：可用名清单的数量必须逐字为 103。 */
 const EXPECTED_AVAILABLE_NAME_COUNT = 103;
@@ -606,6 +610,103 @@ function checkAvailableNameLists(registryModule) {
 }
 
 /**
+ * 守卫七：非契约兼容层区块（X-02 / D-16）。
+ *
+ * 断言 @deprecated 恰 5 处、五个兼容符号都在区块内、六个契约符号都不在区块内，
+ * 文件头有指向区块的指针注释，运行时导出集仍恰 11。
+ *
+ * @param {object} registryModule registry.ts 的运行时命名空间
+ */
+function checkCompatLayer(registryModule) {
+  const source = fs.readFileSync(
+    path.join(__dirname, '..', 'src', 'animations', 'registry.ts'),
+    'utf8'
+  );
+
+  // ① 弃用标注恰 5 处（一个兼容符号一处）。
+  check(
+    'registry.ts 的 @deprecated 标注恰为 5 处',
+    source.split('@deprecated').length - 1,
+    COMPAT_SYMBOLS.length
+  );
+
+  // ② 兼容层区块存在，文件头有指向它的指针注释。
+  const blockAt = source.indexOf(COMPAT_LAYER_BLOCK_HEADER);
+  checkTrue('registry.ts 有「非契约兼容层」区块', blockAt !== -1);
+  const headerEnd = source.indexOf('import { entranceTemplates }');
+  checkTrue(
+    'registry.ts 文件头有指向「非契约兼容层」的指针注释',
+    headerEnd !== -1 && source.slice(0, headerEnd).indexOf('非契约兼容层') !== -1
+  );
+
+  // ③ 五个兼容符号都在区块内，且各自的 JSDoc 块带弃用标注。
+  for (const symbol of COMPAT_SYMBOLS) {
+    const marker =
+      symbol === 'DIRECTION_PRESET_MAP'
+        ? `export const ${symbol}`
+        : `export function ${symbol}`;
+    const at = source.indexOf(marker);
+    checkTrue(`${symbol} 仍导出`, at !== -1);
+    checkTrue(`${symbol} 位于「非契约兼容层」区块内`, at > blockAt);
+    const block = source.slice(source.lastIndexOf('/**', at), at);
+    checkTrue(
+      `${symbol} 的 JSDoc 块含 @deprecated`,
+      block.indexOf('@deprecated') !== -1,
+      brief(block.slice(-200))
+    );
+  }
+
+  // ④ 六个契约符号都不在兼容层区块内（位置不动）。
+  for (const symbol of CONTRACT_SYMBOLS) {
+    const fnAt = source.indexOf(`export function ${symbol}`);
+    const constAt = source.indexOf(`export const ${symbol}`);
+    const at = fnAt !== -1 ? fnAt : constAt;
+    checkTrue(`${symbol} 是契约符号且仍导出`, at !== -1);
+    checkTrue(`${symbol} 不在「非契约兼容层」区块内`, at < blockAt);
+  }
+
+  // ⑤ 运行时导出集仍恰 11 且名字集合不变。
+  checkRuntimeExportSurface(registryModule);
+}
+
+/**
+ * 守卫八：getEffectByPreset 的返回序（X-01）与未命中语义（AC-25）。
+ *
+ * @param {object} registryModule registry.ts 的运行时命名空间
+ */
+function checkEffectByPresetOrdering(registryModule) {
+  const emph = registryModule.getEffectByPreset('emph', 6);
+  checkTrue("getEffectByPreset('emph', 6).found", emph.found === true);
+  check("getEffectByPreset('emph', 6).presetKeys 恰 12 个", emph.presetKeys.length, 12);
+  check("getEffectByPreset('emph', 6).templateCount", emph.templateCount, 12);
+  check(
+    "getEffectByPreset('emph', 6).presetKeys 已按默认 sort() 排序",
+    emph.presetKeys,
+    emph.presetKeys.slice().sort()
+  );
+
+  const exit = registryModule.getEffectByPreset('exit', 2);
+  checkTrue("getEffectByPreset('exit', 2).found", exit.found === true);
+  check(
+    "getEffectByPreset('exit', 2).presetKeys 已按默认 sort() 排序",
+    exit.presetKeys,
+    exit.presetKeys.slice().sort()
+  );
+
+  // 未命中：只读面不抛，返回 found=false、templateCount=0。
+  const misses = [
+    { label: "getEffectByPreset('entr', 9999)", result: registryModule.getEffectByPreset('entr', 9999) },
+    { label: "getEffectByPreset('bogus', 1)", result: registryModule.getEffectByPreset('bogus', 1) },
+    { label: "getEffectByPreset('exit', 'abc')", result: registryModule.getEffectByPreset('exit', 'abc') },
+  ];
+  for (const miss of misses) {
+    check(`${miss.label}.found`, miss.result.found, false);
+    check(`${miss.label}.templateCount`, miss.result.templateCount, 0);
+    check(`${miss.label}.presetKeys`, miss.result.presetKeys, []);
+  }
+}
+
+/**
  * 跑完整道闸门。
  *
  * @returns {{ exportCount: number, trackedKey: string }} 摘要
@@ -619,6 +720,8 @@ function checkRegistryContract() {
   checkD12Boundaries(registryModule);
   checkReadOnlySurface(registryModule);
   checkAvailableNameLists(registryModule);
+  checkCompatLayer(registryModule);
+  checkEffectByPresetOrdering(registryModule);
   return { exportCount: EXPECTED_RUNTIME_EXPORT_COUNT, trackedKey: TRACKED_PRESET_KEY };
 }
 
