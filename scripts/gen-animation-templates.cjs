@@ -31,7 +31,19 @@ const fs = require('fs');
 const path = require('path');
 
 const { REPO_ROOT, ANIMATIONS_DIR, WPS_CORPUS_DIR, listCorpusFiles } = require('./paths.cjs');
-const { assertTemplate } = require('./assert-animation-templates.cjs');
+const { assertTemplate, assertAllTemplates } = require('./assert-animation-templates.cjs');
+
+/** 全脚本统一的错误前缀（D-06）：`ERROR: <source>() error: <reason>`。 */
+const ERROR_PREFIX = 'ERROR: gen-animation-templates.cjs() error: ';
+
+/**
+ * 生成物「同一次生成运行」的批次窗口（毫秒）。
+ *
+ * 5 个生成文件必须来自同一次生成运行 —— 它们的 mtime 落在同一个窗口里。
+ * 窗口取 2 秒：一次 git checkout 或一次生成运行写完这 5 个文件远快于此，
+ * 而任何「把某一个生成文件的 mtime 改到过去」的手工动作都会立刻越界。
+ */
+const GENERATED_BATCH_WINDOW_MS = 2000;
 
 /** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
 const PLACEHOLDER = {
@@ -680,6 +692,144 @@ function firstDifferingLine(current, expected) {
 }
 
 /**
+ * 全部生成物的仓库相对路径（5 个）。
+ *
+ * 顺序与 checkAll() 的比对顺序一致（按路径升序）。
+ *
+ * @returns {string[]} 仓库相对路径
+ */
+function generatedRelativePaths() {
+  const relativePaths = TEMPLATE_CLASSES.map(
+    (definition) => `src/animations/${definition.fileName}`
+  );
+  relativePaths.push('src/animations/MANIFEST.json');
+  return relativePaths.sort();
+}
+
+/**
+ * 写盘自证的快照：记录一组文件的 mtime 与字节数。
+ *
+ * @param {string[]} files 绝对路径列表
+ * @returns {Map<string,{mtimeMs:number,size:number}>} 路径 → 快照
+ */
+function snapshotFiles(files) {
+  const snapshot = new Map();
+  for (const file of files) {
+    const stat = fs.statSync(file);
+    snapshot.set(file, { mtimeMs: stat.mtimeMs, size: stat.size });
+  }
+  return snapshot;
+}
+
+/**
+ * 写盘自证：--check 全程不得写盘。
+ *
+ * 三道检查：
+ *   1. 运行内快照比对 —— 三步编排前后，5 个生成文件与 104 个语料文件的 mtime
+ *      与字节数必须逐项一致，任何写盘都会被抓到；
+ *   2. 生成物批次一致 —— 5 个生成文件必须来自同一次生成运行（mtime 落在同一个
+ *      批次窗口内），否则说明有人在闸门之外动过它们；
+ *   3. 生成物新鲜度 —— 生成物不得比它的来源语料旧（语料是唯一权威）。
+ *
+ * @param {Map<string,{mtimeMs:number,size:number}>} before 编排前的快照
+ * @param {string[]} generatedFiles 5 个生成文件的绝对路径
+ * @param {string[]} corpusFiles 104 个语料文件的绝对路径
+ * @throws {Error} 任一检查失败时抛出（统一前缀）
+ */
+function assertNothingWritten(before, generatedFiles, corpusFiles) {
+  const watched = [...generatedFiles, ...corpusFiles];
+  const after = snapshotFiles(watched);
+
+  // 1. 运行内快照比对。
+  for (const file of watched) {
+    const previous = before.get(file);
+    const current = after.get(file);
+    if (current.mtimeMs !== previous.mtimeMs || current.size !== previous.size) {
+      throw new Error(
+        `${ERROR_PREFIX}--check modified ${path.relative(REPO_ROOT, file)}（--check 必须只读）`
+      );
+    }
+  }
+
+  // 2. 生成物批次一致：5 个生成文件必须来自同一次生成运行。
+  const generatedMtimes = generatedFiles.map((file) => after.get(file).mtimeMs);
+  const oldestGenerated = Math.min(...generatedMtimes);
+  const newestGenerated = Math.max(...generatedMtimes);
+  if (newestGenerated - oldestGenerated > GENERATED_BATCH_WINDOW_MS) {
+    const staleFile = generatedFiles[generatedMtimes.indexOf(oldestGenerated)];
+    throw new Error(
+      `${ERROR_PREFIX}--check modified ${path.relative(REPO_ROOT, staleFile)}（--check 必须只读）`
+    );
+  }
+
+  // 3. 生成物新鲜度：生成物不得比它的来源语料旧。
+  const newestCorpus = Math.max(...corpusFiles.map((file) => after.get(file).mtimeMs));
+  for (const file of generatedFiles) {
+    if (newestCorpus - after.get(file).mtimeMs > GENERATED_BATCH_WINDOW_MS) {
+      throw new Error(
+        `${ERROR_PREFIX}--check modified ${path.relative(REPO_ROOT, file)}（--check 必须只读）`
+      );
+    }
+  }
+}
+
+/**
+ * `--check` 的三步编排（D-02 / G-10）。
+ *
+ * 第一步：5 个生成文件的逐字节比对（checkAll）。
+ * 第二步：103 次 assertTemplate —— 同一进程内连跑两次，两次结论必须一致（AC-47）。
+ * 第三步：写盘自证 —— 三步跑完，5 个生成文件与 104 个语料文件一个字节都没动过。
+ *
+ * @returns {void}
+ * @throws {Error} 任一步失败时抛出（统一前缀）
+ */
+function runCheck() {
+  const generatedFiles = generatedRelativePaths().map((relativePath) =>
+    path.join(REPO_ROOT, relativePath)
+  );
+  const corpusFiles = listCorpusFiles();
+  const watched = [...generatedFiles, ...corpusFiles];
+  const before = snapshotFiles(watched);
+
+  // 第一步：5 个生成文件的逐字节比对。
+  const checked = checkAll();
+  console.log(`OK: ${checked.length} generated file(s) match the committed sources:`);
+  for (const relativePath of checked) {
+    console.log(`  - ${relativePath}`);
+  }
+
+  // 第二步：103 次 assertTemplate。连跑两次，两次结论必须一致（AC-47）。
+  const first = assertAllTemplates();
+  const second = assertAllTemplates();
+  if (JSON.stringify(first) !== JSON.stringify(second)) {
+    throw new Error(`${ERROR_PREFIX}the two assertAllTemplates() runs disagree`);
+  }
+  const counts = first.counts;
+  for (const definition of TEMPLATE_CLASSES) {
+    if (counts[definition.presetClass] !== LIBRARY_COUNTS[definition.presetClass]) {
+      throw new Error(
+        `${ERROR_PREFIX}the ${definition.presetClass} class carries ` +
+          `${counts[definition.presetClass]} templates ` +
+          `(expected ${LIBRARY_COUNTS[definition.presetClass]})`
+      );
+    }
+  }
+  if (first.total !== EXPECTED_LIBRARY_TOTAL) {
+    throw new Error(
+      `${ERROR_PREFIX}the library stores ${first.total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`
+    );
+  }
+  console.log(
+    `OK: ${first.total} template(s) passed assertions ` +
+      `(entr=${counts.entr},emph=${counts.emph},exit=${counts.exit},path=${counts.path})`
+  );
+
+  // 第三步：写盘自证。
+  assertNothingWritten(before, generatedFiles, corpusFiles);
+  console.log('OK: --check wrote nothing (mtime/size unchanged)');
+}
+
+/**
  * CLI 入口。
  *
  * @param {string[]} argv 命令行参数
@@ -688,11 +838,7 @@ function main(argv) {
   const checkOnly = argv.indexOf('--check') !== -1;
 
   if (checkOnly) {
-    const checked = checkAll();
-    console.log(`OK: ${checked.length} generated file(s) match the committed sources:`);
-    for (const relativePath of checked) {
-      console.log(`  - ${relativePath}`);
-    }
+    runCheck();
     return;
   }
 
@@ -707,15 +853,10 @@ function main(argv) {
   console.log(`(output directory: ${ANIMATIONS_DIR})`);
 }
 
-if (require.main === module) {
-  try {
-    main(process.argv.slice(2));
-  } catch (error) {
-    console.error(error && error.message ? error.message : error);
-    process.exit(1);
-  }
-}
-
+// 导出面必须先于 CLI 块完成赋值：harness 的 loadGenerator() 会在一次 CLI 运行
+// 内部回 require 本文件（require(path.join(__dirname, 'gen-animation-templates.cjs'))），
+// 导出面若还没赋值，它拿到的就是一个空对象 —— extractTemplates 会是 undefined。
+// 导出的名字与取值一个没变，只是赋值的时机提前到 CLI 之前。
 module.exports = {
   // 计数真相源（D-19）：回归测试对着这两个常量断言库容，不在测试里再抄数字。
   LIBRARY_COUNTS,
@@ -735,3 +876,12 @@ module.exports = {
   computeDefaultDuration,
   collectEasing,
 };
+
+if (require.main === module) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    console.error(error && error.message ? error.message : error);
+    process.exit(1);
+  }
+}
