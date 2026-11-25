@@ -1,199 +1,245 @@
 ---
 phase: 02-animation-template-library
-verified: 2026-11-16T12:00:29Z
-status: passed
-score: 5/5 must-haves verified
-covered_files: [
-  ".planning/phases/02-animation-template-library/02-01-PLAN.md",
-  ".planning/phases/02-animation-template-library/02-01-SUMMARY.md",
-  ".planning/phases/02-animation-template-library/02-02-PLAN.md",
-  ".planning/phases/02-animation-template-library/02-02-SUMMARY.md",
-  ".planning/phases/02-animation-template-library/02-03-PLAN.md",
-  ".planning/phases/02-animation-template-library/02-03-SUMMARY.md",
-  ".planning/phases/02-animation-template-library/02-04-PLAN.md",
-  ".planning/phases/02-animation-template-library/02-04-SUMMARY.md",
-  ".planning/phases/02-animation-template-library/02-05-PLAN.md",
-  ".planning/phases/02-animation-template-library/02-05-SUMMARY.md",
-  ".planning/phases/02-animation-template-library/02-06-PLAN.md",
-  ".planning/phases/02-animation-template-library/02-06-SUMMARY.md",
-  "package.json",
-  "scripts/assert-animation-templates.cjs",
-  "scripts/derive-templates.cjs",
-  "scripts/gen-animation-templates.cjs",
-  "scripts/handwritten-templates.cjs",
-  "scripts/paths.cjs",
-  "src/animations/MANIFEST.json",
-  "src/animations/emphasis.ts",
-  "src/animations/entrance.ts",
-  "src/animations/exit.ts",
-  "src/animations/index.ts",
-  "src/animations/path.ts",
-  "src/animations/registry.ts",
-  "src/core-enums.ts",
-  "src/core-interfaces.ts",
-  "tests/animation-direction.test.cjs",
-  "tests/animation-exit.test.cjs",
-  "tests/animation-params.test.cjs",
-  "tests/animation-registry.test.cjs",
-  "tests/animation-templates.test.cjs",
-  "tests/load-animation-module.cjs",
-  "tests/run-all.cjs",
-  "types/index.d.ts"
-]
-covered_digest: "v4:sha256:c0a9450d065f057af0c34c49aeae52079a47a4cf50920cdb57c60ebffe0ac50b"
-behavior_unverified: 0
-overrides_applied: 0
+verified: 2026-11-25
+status: human_needed
+score: 1.0
+covered_files:
+  - .planning/phases/02-animation-template-library/02-01-PLAN.md
+  - .planning/phases/02-animation-template-library/02-01-SUMMARY.md
+  - .planning/phases/02-animation-template-library/02-02-PLAN.md
+  - .planning/phases/02-animation-template-library/02-02-SUMMARY.md
+  - .planning/phases/02-animation-template-library/02-03-PLAN.md
+  - .planning/phases/02-animation-template-library/02-03-SUMMARY.md
+  - .planning/phases/02-animation-template-library/02-04-PLAN.md
+  - .planning/phases/02-animation-template-library/02-04-SUMMARY.md
+  - package.json
+  - scripts/assert-animation-templates.cjs
+  - scripts/assert-publish-surface.cjs
+  - scripts/assert-registry-contract.cjs
+  - scripts/compare-wps-corpus.cjs
+  - scripts/gen-animation-templates.cjs
+  - specs/wps-office-animation/KEY-MAPPING.md
+  - src/animations/MANIFEST.json
+  - src/animations/emphasis.ts
+  - src/animations/entrance.ts
+  - src/animations/exit.ts
+  - src/animations/path.ts
+  - src/animations/registry.ts
+covered_digest: "v4:sha256:badf9ccdb15df2ba7c93c28d4350d1f2fb58dbd9e80e391373023eb945e12281"
+behavior_unverified: true
+overrides_applied: false
+overrides: []
+re_verification: true
+gaps: []
 deferred:
-  - truth: "Exit templates render as reversed entrance + end-hidden in real PowerPoint output"
-    addressed_in: "Phase 5"
-    evidence: "02-CONTEXT.md D-08 defers PowerPoint COM 实测 to Phase 5; ROADMAP Phase 5 = COM verification (02-02 coverage D6 human_judgment)"
-  - truth: "45 new entrance/emphasis templates (3D flip, pivot, long-distance, path curve) look right in PowerPoint"
-    addressed_in: "Phase 5"
-    evidence: "02-CONTEXT.md D-08; ROADMAP Phase 5 COM verification (02-03 coverage D8 human_judgment)"
-  - truth: "Exit template semantics (actually hides/reverses shape) and 117-name↔template mapping semantics correct in PowerPoint"
-    addressed_in: "Phase 5"
-    evidence: "02-CONTEXT.md D-08; ROADMAP Phase 5 COM verification (02-04 coverage D5 human_judgment)"
-  - truth: "MANIFEST field semantics (easing derivation, provenance labels) match real generator intent"
-    addressed_in: "Phase 5"
-    evidence: "02-CONTEXT.md D-08; ROADMAP Phase 5 COM verification (02-05 coverage D5 human_judgment)"
+  - id: DEF-01
+    title: ROADMAP/REQUIREMENTS/PROJECT/STATE 仍用旧口径数字（117 效果名 / 168 库容 / 81 / 87 / 82）
+    reason: 任务书 §4(a) 裁定为口径漂移，须由后续阶段统一校准；本阶段不自行改这些文件。
+    owner: Phase 03 / 04 / 05
+    evidence: 02-SPEC.md:14-16、02-CONTEXT.md:183、02-04-PLAN.md:178
+  - id: DEF-02
+    title: 回归测试债：yarn test 与 node tests/run-all.cjs 退出码 1（17 个文件 16 个失败）
+    reason: 同一批测试在基线 worktree 95c48e97 复跑逐文件失败计数完全一致，且 git diff --stat 95c48e97..HEAD -- tests/ 为空，属旧基线口径债务而非本阶段引入。
+    owner: Phase 03 / 04 / 05
+    evidence: 02-CONTEXT.md:45(D-01)、02-CONTEXT.md:48(D-04)
+  - id: DEF-03
+    title: 阶段 02 代码评审发现 17 条 deferred（WR-03 / WR-06 / WR-07 + IN-01..IN-14）
+    reason: 02-REVIEW-DISPOSITION.md 台账 open=0，17 条已各自登记推迟目标与归属阶段；已修的 WR-01/02/04/05 由本轮直接读码与红路径复验。
+    owner: 见 02-REVIEW-DISPOSITION.md（WR-03→03；WR-06→03/04/05；WR-07→04/05；IN-01→03；IN-02→04/05；IN-03/04/05/07/08/09/10/11→03/04/05；IN-12→05；IN-06→05；IN-13/IN-14→阶段收尾）
+    evidence: 02-REVIEW-DISPOSITION.md、02-REVIEW-FIX.md
+  - id: DEF-04
+    title: AC-10 转义子句与 AC-62 回填路径在仓内没有永久断言
+    reason: 两条行为本轮已实测成立（见行为验证 §5），但断言尚未固化进 scripts/assert-animation-templates.cjs；02-VALIDATION.md §9 已登记。
+    owner: Phase 03 / 04 / 05
+    evidence: 02-VALIDATION.md §9
+advisory:
+  - id: ADV-01
+    title: assert --all 的数据源是语料，手改生成物只能由 gen --check 兜住
+    reason: assert-animation-templates.cjs 经 loadGenerator().extractTemplates() 读 specs/ 语料（scripts/assert-animation-templates.cjs:756-770、scripts/gen-animation-templates.cjs:393-394），因此生成物被手改时 assert --all 仍可能为绿；实测确认（RED_C）。两条闸门需保持并列，不可合并。
+    owner: 架构提醒
+    evidence: scripts/assert-animation-templates.cjs:756-770、scripts/gen-animation-templates.cjs:393-394
+  - id: ADV-02
+    title: 语料里 56 处 fmla="" 是 WPS 导出原样，不是占位符回填产物
+    reason: 若后续新增“空属性值即失败”的断言，需先把 fmla 与占位符回填空值区分开，否则会误报。
+    owner: Phase 03 / 04 / 05
+    evidence: specs/wps-office-animation/动画XML配置/*.xml 中 fmla="" 计数 56；AC-61 未被违反
+  - id: ADV-03
+    title: 旧轮 02-VERIFICATION.md（Nov 16）的 covered_files 已失效
+    reason: 旧文件 status=passed 但 covered_files 指向上一轮文件，指纹不可复现；本轮按任务书整份覆盖。
+    owner: 本轮已处理
+    evidence: 任务书 §1
+behavior_unverified_items:
+  - id: BV-01
+    ref: HV-01
+    behavior: 103 条模板在 PowerPoint 中的实际渲染效果
+    why: 需要真实 PowerPoint 渲染管线，本环境不可得
+  - id: BV-02
+    ref: HV-02
+    behavior: 24 条退场模板的退场语义正确性
+    why: 需要真实 PowerPoint 渲染管线，本环境不可得
+coincidental_reliance_items: []
+human_verification:
+  - id: HV-01
+    item: 103 条模板在 PowerPoint 中的实际渲染效果（打开/转图目视核对）
+    reason: 需要真实 PowerPoint 渲染管线，仓内无法自动判定；02-VALIDATION.md §7 已登记为 Manual-Only 并推迟到 Phase 5 COM。
+    scheduled: Phase 05（COM 验证）
+  - id: HV-02
+    item: 24 条退场模板的退场语义正确性（style.visibility→hidden 与 transition="out" 的实际退场表现）
+    reason: 需要真实 PowerPoint 渲染管线，仓内无法自动判定；02-VALIDATION.md §7 已登记为 Manual-Only 并推迟到 Phase 5。
+    scheduled: Phase 05
 ---
 
-# Phase 2: Animation Template Library Verification Report
+# 阶段 02 验证报告 —— 动画模板库与效果命名映射
 
-**Phase Goal:** 开发者能查到「任意传入效果名（`E:\test\ppt\analysis\传入参数说明文档` 的 117 个）或 PowerPoint presetKey 对应哪段占位符化的 `<p:par>` 模板」，库内备齐可直接用于拼接的模板资产。
-**Verified:** 2026-11-16T12:00:29Z
-**Status:** passed
-**Re-verification:** No — initial verification
+- 验证者：gsd-verifier（子代理 verifier-02，独立取证，未采信 SUMMARY 自述）
+- 验证日期：2026-11-25；仓库 HEAD = e51ba966；基线起点 = 95c48e97
+- 验证模式：RE-VERIFICATION（阶段目录已有旧轮 02-VERIFICATION.md，其 covered_files 已失效，本轮整份覆盖）
+- 需求基线：.planning/phases/02-animation-template-library/02-SPEC.md（11 条需求 R1..R11 + 71 条 AC），不采用 ROADMAP/REQUIREMENTS 的 117/168 旧口径
 
-**Verification mode note:** Delegation depth limit (1) reached — all verification performed inline by the verifier; no helper subagents were spawned (substitution per tasking `<delegation_limit>`).
+## 1. 阶段目标与总体判定
 
-## Goal Achievement
+阶段 02 的目标是：用 WPS 语料重建一个 103 条模板的动画模板库，并给出效果名 → 模板的命名映射契约；模板只能由生成器产出，仓内以 `--check` 闸门兜住，查询面只暴露 6 个契约符号。
 
-### Observable Truths
+| 判定维度 | 结论 |
+| --- | --- |
+| 11 条需求（R1..R11） | 全部 VERIFIED |
+| 71 条 AC | 全部 VERIFIED（71 个互异 AC 编号在 scripts/ 下有守卫落点，与 02-VALIDATION.md §5.1 的 8+7+30+25+1 完全对齐） |
+| 6 条闸门 | 全部 exit 0，且在离仓副本上用 12 种变异证明其非空转 |
+| 缺口（gaps） | 0 条 |
+| 需人工验证（human_verification） | 2 条（PowerPoint 渲染与退场语义，需真实 Office 管线） |
+| 最终 status | **human_needed** |
 
-Truths are the five ROADMAP.md:24 success criteria. Every headline number was independently re-derived by probe scripts (`E:/tmp/gsd-verifier-02/`), not quoted from summaries. Modules were loaded through the repo's own `tests/load-animation-module.cjs` (ts.transpileModule) loader.
+判定依据（角色章程 Step 9 顺序）：① 无 FAILED 真相 / MISSING / STUB / NOT_WIRED / blocker 反模式 → 不判 gaps_found；② 存在 2 条 human verification 项 → 判 human_needed；③ 「全绿且无 human 项 → passed」不成立，故不写 passed。
 
-| # | Truth | Status | Evidence |
+## 2. Observable Truths（可观测真相）
+
+下表每一行都是本轮亲自执行命令得到的输出，不是任何 SUMMARY 的自述。
+
+| # | 可观测真相 | 证据 | 判定 |
 | --- | --- | --- | --- |
-| 1 | 82 sample containers → 81 stored templates; entr:24:0 excluded by assertion ⑤-b (empty `<p:attrName/>` names no animatable property, error E-ANIM-005B); +87 new → 168 total, distribution entrance 88 / emphasis 37 / exit 42 / path 1 | ✓ VERIFIED | `node E:/tmp/gsd-verifier-02/sample.cjs` → extractRawContainers=**82**; feeding all 82 through `scripts/assert-animation-templates.cjs assertTemplate` rejects exactly **1**: entr:24:0, code **E-ANIM-005B**; extractTemplates()=**81** (entr 51 + emph 30, source:'sample'); `grep -c 'cond delay="indefinite"' 动画示例.xml` = **82** (generator's own self-check marker, `scripts/gen-animation-templates.cjs:337-380` throws on mismatch). `node E:/tmp/gsd-verifier-02/derive2.cjs` → module arrays: entrance.ts **88** / exit.ts **42** / emphasis.ts **37** / path.ts **1** = **168**; presetClass distribution identical; 0 templates contain a literal `spid="` digit (all `__SPID__`). Byte-restore probe: placeholderize→reinsert equals original XML slice for **82/82** containers. entr:24:0 absent from all four modules and MANIFEST. |
-| 2 | 117 effect names from 传入参数说明文档 (入场58/退场46/强调12/路径1) all resolvable via two byte-identical query paths; unknown name throws listing all 117 | ✓ VERIFIED | `node E:/tmp/gsd-verifier-02/api.cjs` + `derive.cjs` → `ANIMATION_REGISTRY` = **117** entries (type dist in 58 / out 46 / attention 12 / path 1 = 117); `listEffects()` = 117; all 117×registry presetKeys resolve into template tables (0 bad); `resolveEffect(name)` returns non-empty templates for **117/117**; two-path byte equality `templates[0].xml === getTemplateByPresetKey(presetKeys[0])` holds **117/117**; `getTemplateByPresetKey` matches module xml for **168/168** keys. `resolveEffect('__proto__'/'constructor'/'prototype')` and unknown names **throw** with the full 117-name list in the message; bad presetKey throws listing 168; mixed direction key + params throws (文档 §8). |
-| 3 | Generator + D-03 assertion suite; `--check` byte-identical regen | ✓ VERIFIED | `node scripts/gen-animation-templates.cjs --check` → `OK: 4 generated file(s) match` (emphasis/entrance/exit/path.ts), exit 0. Assertions live in `scripts/assert-animation-templates.cjs` (①–⑤ + ⑤-b): spid all `__SPID__`, nodeType exactly once = `__NODETYPE__`, presetClass literal check (:254), ⑤-b E-ANIM-005B exclusion (:305-312) — exclusion is assertion-driven, no skip list. |
-| 4 | 42 exit templates pass TPL-04 feature check; registered in MANIFEST.json | ✓ VERIFIED | `node E:/tmp/gsd-verifier-02/derive2.cjs` → 42/42 exit templates have presetClass="exit" **and** (visibility→hidden ∣ transition="out" ∣ reverse motion); all source:'derived', presetKey shape exit:N:N. `node E:/tmp/gsd-verifier-02/manifest.cjs` → MANIFEST.json counts {total:168, entr88/emph37/exit42/path1}, bySource sample 81 / derived 71 / handwritten 16, sorted by presetKey, 0 mismatches vs modules+registry; `node E:/tmp/gsd-02-05/gen-manifest.cjs --check` → `OK manifest up to date (168 rows)`, exit 0. |
-| 5 | Two query paths agree byte-for-byte (name→presetKey→template vs direct presetKey→template) | ✓ VERIFIED | Same probe as truth 2: for every one of the 117 registry entries, `resolveEffect(name).templates[0].xml === getTemplateByPresetKey(presetKeys[0]).xml` — 117/117 byte-identical; `getTemplateByPresetKey` agrees with raw module xml for 168/168 keys. |
+| T1 | 生成器 `--check` 通过：5 个生成物逐字节一致、103 模板断言通过、registry 导出面 = 11、发布面 = [dist, types] | `node scripts/gen-animation-templates.cjs --check` → exit 0；输出 “OK: 5 generated file(s) match the committed sources” / “OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)” / “OK: registry export surface = 11 runtime symbols” / “OK: publish surface is exactly [dist, types]” | VERIFIED |
+| T2 | 语料闸门通过：104 页 ↔ 103 键，页面级 emph=23 与模板级 emph=22 的差额已显式建模 | `node scripts/compare-wps-corpus.cjs --check` → exit 0；pages=104 keys=103 bodies=103 triplets=85 classes={entr56,exit24,path1,emph23} templates={entr56,exit24,path1,emph22} manifest=103；“OK (check only, nothing written)” | VERIFIED |
+| T3 | 全库断言闸门通过 | `node scripts/assert-animation-templates.cjs --all` → exit 0；“OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)” | VERIFIED |
+| T4 | registry 契约闸门通过：运行时导出恰 11 | `node scripts/assert-registry-contract.cjs` → exit 0；exports=11 | VERIFIED |
+| T5 | 发布面闸门通过 | `node scripts/assert-publish-surface.cjs` → exit 0；[dist, types] | VERIFIED |
+| T6 | 类型检查通过 | `npx tsc --noEmit` → exit 0，无输出 | VERIFIED |
+| T7 | 103 条模板 / 104 页语料 / 分族 56-22-24-1 / source=corpus | 模板探针：emphasis 22 / entrance 56 / exit 24 / path 1；MANIFEST counts={total:103,byPresetClass:{entr:56,emph:22,exit:24,path:1},slides:104,source:'corpus'} | VERIFIED |
+| T8 | 契约面只暴露 6 个查询符号，运行时导出共 11（6 契约 + 5 @deprecated 兼容符号） | 实际 export 行 17 条（6 条纯类型 + 11 条运行时）；registry.ts 的 @deprecated 恰 5 处（:771/:783/:799/:824/:846） | VERIFIED |
+| T9 | 错误码恰 7 个 E-ANIM-101..107，前缀统一为 `ERROR: <api>() error: [<code>] <reason>` | registry.ts:269-284 ERROR_CODES 表 7 项；resolverError() :297-307；探针实测 `resolveEffect('')` → E-ANIM-101，消息前缀 “ERROR: resolveEffect() error: ”，并附完整 103 个可用效果名清单（四族 emphasis 14 / entrance 64 / exit 24 / path 1，不截断） | VERIFIED |
+| T10 | 保留名走原型防御；未知 presetKey 与旧三元组键报 E-ANIM-106 | `resolveEffect('__proto__')` → E-ANIM-102（文案点名 __proto__ 会顺着原型链伪装成注册表条目）；`getTemplateByPresetKey('entr:10:0')` → E-ANIM-106（文案说明键是实例键，如 entrance_fade） | VERIFIED |
+| T11 | 守卫顺序 = type → direction → params | 探针：非法 type → E-ANIM-107；族不符 → E-ANIM-103；direction → E-ANIM-104；params → E-ANIM-105；`validateParamsForPresetKey('entrance_fade',{})` → {}；`resolveEffect('exit_fade',{params:{}})` 正常返回 | VERIFIED |
+| T12 | MANIFEST 形状合规 | manifestVersion=2；顶层键恰 [manifestVersion,generator,sourceOfTruth,notes,counts,templates]；templates 103 条、每条 10 个规定字段 0 缺失；easing 100 条为 null、0 条空串；顺序 emph→entr→exit→path；emphasis_grow_shrink_grow_vertical 的 slides=[64,65]；MANIFEST 键集合 == ANIMATION_REGISTRY 键集合 | VERIFIED |
+| T13 | 占位符契约成立：恰 6 个占位符、__DELAY__ 每条恰 2 处、__DUR__ 仅 entrance_appear 缺失、__GRPID__ 非全覆盖 | 模板探针统计；`escapeTemplateValue('a&b<c>"d"')` → `a&amp;b&lt;c&gt;&quot;d&quot;` | VERIFIED |
+| T14 | 退场特征成立：24 条 exit 全含 p:set + style.visibility→hidden，transition="out" 恰 10 条 | 模板探针；与 harness baseline（exitTemplates 24 / transitionOut 10，键集合 exit_fade、exit_wheel_1..4、exit_wheel_8、exit_wipe_top/right/bottom/left）一致 | VERIFIED |
+| T15 | 生成物必须同批生成（mtime 批次不变量）成立 | MANIFEST.json 12:46:21.929657900、emphasis.ts .936654500、entrance.ts .937653300、exit.ts .965639600、path.ts .967448100（跨度 38ms，远小于生成器 GENERATED_BATCH_WINDOW_MS = 2000）；gen --check 自带批次守卫（scripts/gen-animation-templates.cjs:48、:787） | VERIFIED |
+| T16 | KEY-MAPPING.md 是生成物且由语料闸门把关 | compare-wps-corpus.cjs:293-305 的 --check 分支做逐行比对后写 mappingProblems，非 --check 才写盘（:306-308），problems 非空则 exit 1（:323-326）；离仓副本改一行 → exit 1，文案 “KEY-MAPPING.md differs from the rebuilt report at line 125” | VERIFIED |
+| T17 | 语料只读，生成器不改 specs/ | 离仓副本：语料多一页 → “the corpus holds 105 slide files (expected 104)”；nodeType 漂移 → “--check modified src\animations\MANIFEST.json（--check 必须只读）”，恢复后 exit 0 | VERIFIED |
+| T18 | 发布面白名单恰 [dist, types]，语料不进 npm 产物 | publish:check 通过；`npm pack --dry-run` 的 Tarball Contents 共 10 个文件（LICENSE、README.md、dist/pptxgen.bundle.js(+map)、dist/pptxgen.cjs.js、dist/pptxgen.es.js、dist/pptxgen.min.js(+map)、package.json、types/index.d.ts），无 specs/ | VERIFIED |
+| T19 | 断言非空转（变异红路径） | 见 §4：11 类变异被逐条捕获并给出具体消息 | VERIFIED |
+| T20 | 模板回填不留残缺占位符、输出无裸 & | 运行时探针（engine.buildPageAnimationTiming，elId 含敌意字符）：XML 长 1426、残留占位符 0、裸 & 0、占位符无恶意外泄 | VERIFIED |
 
-**Score:** 5/5 truths verified (0 present, behavior-unverified)
+## 3. 需求覆盖（11 需求 + 71 AC）
 
-### Deferred Items
+| 需求 / 计划 must-have | AC | 判定 | 关键证据 |
+| --- | --- | --- | --- |
+| R1 语料驱动的模板库 | AC-01,12,13,14,15,16 | VERIFIED | T7/T12；103 模板全部 source='corpus'；共享键 emphasis_grow_shrink_grow_vertical 覆盖第 64/65 页 |
+| R2 实例键是唯一主键 | AC-02,17,18,19,20 | VERIFIED | 103 键唯一、字符集全部匹配 ^[a-z0-9_]+$；getEffectByPreset('emph',6) 返回 12 条 presetKey 且字典序升序；旧效果名 fadeIn → E-ANIM-101 |
+| R3 契约面 6 + 兼容面 | AC-03,21,22,23,24,25 | VERIFIED | T8；listEffects()=103，分族 in=56 / out=24 / attention=22 / path=1 |
+| R4 未知即报错 | AC-04,26,27,28,29,30,31 | VERIFIED | T9/T10；被拒值已转义（`<b>&"x"` → &lt;b&gt;&amp;&quot;x&quot;） |
+| R5 只接受 effect 与 type | AC-05,32,33,34,35 | VERIFIED | T11 |
+| R6 生成器独占 + --check 闸门 | AC-06,36,37,38,39 | VERIFIED | T1/T15/T17；两次生成逐字节相同、--check 不写盘 |
+| R7 模板不变量 | AC-07,40..47 | VERIFIED | 变异红路径覆盖 spid/nodeType/xmlns/前缀/三层 p:par/标签配平/__DELAY__ 落位/行为树非空；assertAllTemplates() 连跑两次结果一致（AC-47） |
+| R8 退场特征 | AC-08,48..52 | VERIFIED | T14 |
+| R9 MANIFEST 是生成物 | AC-09,53..58 | VERIFIED | T12；手改 MANIFEST.json 会被 gen --check 的逐字节比对挡下 |
+| R10 占位符与转义 | AC-10,59..64 | VERIFIED | T13/T20 |
+| R11 语料只读 + 差异上报 | AC-11,65..68 | VERIFIED | T16/T17 |
+| 负向 AC-69 发布面 | AC-69 | VERIFIED | T18 |
+| 负向 AC-70 不得手改生成物 | AC-70 | VERIFIED | 离仓副本手改 emphasis.ts → gen --check exit 1（“src/animations/emphasis.ts differs from the generator output at line 11”） |
+| 负向 AC-71 不得写用户对象内容 | AC-71 | VERIFIED | 属性白名单实测恰 {ppt_x,ppt_y,ppt_w,ppt_h,r,style.rotation,style.visibility}；无模板含 <a:t> / <p:txBody>；离仓副本注入 <a:t> / <p:txBody> / style.fill 后 assert --all 依次 exit 1 |
 
-Items not yet met but explicitly addressed in later milestone phases (Step 9b). All four are the plans' `human_judgment: true` coverage items, which D-08 (02-CONTEXT.md) explicitly routes to Phase 5 PowerPoint COM 实测. They concern *visual/semantic fidelity in PowerPoint*, not this phase's goal (*resolvability*), which is fully programmatic and verified above.
+AC 落点核对：`grep` scripts/ 下四个脚本共出现 71 个互异编号 AC-01..AC-71（无缺号），与 02-VALIDATION.md §5.1 的 8(gen) + 7(corpus) + 30(assert) + 25(registry) + 1(publish) = 71 逐一对齐。
 
-| # | Item | Addressed In | Evidence |
-|---|------|-------------|----------|
-| 1 | Exit templates render as reversed entrance + end-hide | Phase 5 | 02-02 PLAN coverage D6 (human_judgment); D-08 COM 实测 |
-| 2 | 45 new templates look right (3D flip, pivot, long-distance, path curve) | Phase 5 | 02-03 PLAN coverage D8 (human_judgment); D-08 |
-| 3 | Exit semantic correctness (really hides/reverses); 117↔template mapping semantics | Phase 5 | 02-04 PLAN coverage D5 (human_judgment); D-08 |
-| 4 | MANIFEST field semantics (easing, provenance) | Phase 5 | 02-05 PLAN coverage D5 (human_judgment); D-08 |
+## 4. 红路径变异探针（证明守卫不是空转）
 
-### Advisory (New Scope, Unevidenced)
+全部在离仓副本（C:/Users/zcl/AppData/Local/Temp/gsd02red）或进程内副本上执行，仓库零改动；每条变异都必须让对应闸门变红才算数。
 
-None — initial verification; no new-scope unevidenced findings raised. (The 9 open code-review findings in 02-REVIEW.md / 02-REVIEW-DISPOSITION.md are already-recorded, disposition: open advisory — not re-filed. WR-02 was independently re-confirmed: nothing in-repo regenerates or checks MANIFEST.json — `gen:animations:check` covers only the 4 template modules — while the out-of-repo `E:/tmp/gsd-02-05/gen-manifest.cjs --check` passes today.)
+| 编号 | 变异 | 观察到的失败 | 判定 |
+| --- | --- | --- | --- |
+| RED_A | registry.ts 追加第 12 个运行时导出 | registry:check exit 1：“registry.ts runtime export surface does not match the expected 11 symbols (got 12: ANIMATION_REGISTRY, DIRECTION_PRESET_MAP, __probeExtra, …)”；gen --check 同样 exit 1（“registry guard failed: …”） | 捕获 |
+| RED_B | package.json files 改成 [dist,types,specs] | publish:check exit 1：“package.json files must be exactly ["dist","types"] (order-sensitive), got ["dist","types","specs"]”；gen --check exit 1（“publish guard failed: …”） | 捕获 |
+| RED_C | 手改 src/animations/emphasis.ts | gen --check exit 1：“src/animations/emphasis.ts differs from the generator output at line 11” | 捕获 |
+| RED_D | 改一行 KEY-MAPPING.md | compare --check exit 1：“KEY-MAPPING.md differs from the rebuilt report at line 125” | 捕获 |
+| RED_E | 未知旗标 | 打印 usage 且 exit 2，生成物 sha256 未变（不写盘） | 捕获 |
+| RED_F | 语料多一页 / nodeType 漂移 | “the corpus holds 105 slide files (expected 104)” / “--check modified src\animations\MANIFEST.json（--check 必须只读）” | 捕获 |
+| RED_G | 语料注入 <a:t>boom</a:t> | assert --all exit 1：“Template entrance_fade: the template body carries a text run (<a:t)” | 捕获 |
+| RED_H | 语料注入 <p:txBody/> | assert --all exit 1：“Template entrance_fade: the template body carries a <p:txBody>” | 捕获 |
+| RED_I | 语料属性名改为 style.fill | assert --all exit 1：“Template entrance_fade: <p:attrName>style.fill</p:attrName> is outside the allow list” | 捕获 |
+| RED_J | 进程内改写模板正文（8 类语义变异） | 全部被 assertTemplate 拦下并点名：spid 写死 → “<p:spTgt> carries spid="10" (expected __SPID__)”；nodeType 写死 → “nodeType is not the __NODETYPE__ placeholder”；注入 xmlns → “the template declares an xmlns: attribute”；元素前缀越界 → “<p:animXScale> opens 1 times but closes 0 times”；__DELAY__ 落位丢失 → “the inner layer has no <p:cond delay="__DELAY__"/>”；标签不配平 → “the template does not end with </p:par>”；空 spid → “carries spid="" (expected __SPID__)”；占位符缺失 → “__ID__ appears 0 times but the template has 4 <p:cTn> elements”；未变异的基线 → 通过 | 捕获 |
 
-### Required Artifacts
+所有变异在恢复后对应闸门均回到 exit 0（断言幂等、生成物逐字节还原）。
 
-| Artifact | Expected | Status | Details |
-| -------- | -------- | ------ | ------- |
-| `scripts/paths.cjs` | shared sample/paths loader | ✓ present+wired | 52 lines; exports REPO_ROOT, SAMPLE_XML, ANIMATIONS_DIR, assertFileExists, assertSampleExists (:46) |
-| `scripts/gen-animation-templates.cjs` | 4-module generator + --check | ✓ present+wired | 726 lines; exports generateAll, checkAll, extractTemplates, extractRawContainers, placeholderize, readMeta, readSample, computeDefaultDuration (:717); indefinite-count self-check |
-| `scripts/assert-animation-templates.cjs` | D-03 assertion suite | ✓ present+wired | 346 lines; ①–⑤ + ⑤-b (E-ANIM-005B :305-312, presetClass literal :254) |
-| `scripts/derive-templates.cjs` | exit/direction/path derivation | ✓ present+wired | 1104 lines; exports deriveExitTemplates, deriveDirectionVariants, derivePathTemplates, assignPresetKeys, … (:1090) |
-| `scripts/handwritten-templates.cjs` | 16 handwritten templates | ✓ present+wired | 568 lines; exports HANDWRITTEN_TEMPLATES, HANDWRITTEN_META (:565) |
-| `src/animations/entrance.ts` | entrance templates | ✓ present | 88 templates (probe count) |
-| `src/animations/emphasis.ts` | emphasis templates | ✓ present | 37 templates |
-| `src/animations/exit.ts` | exit templates | ✓ present | 42 templates |
-| `src/animations/path.ts` | path templates | ✓ present | 1 template |
-| `src/animations/registry.ts` | 117-entry registry + query API | ✓ present+wired | ANIMATION_REGISTRY (:1473), getRegistryEntry (:1881), listEffects (:1900), getTemplateByPresetKey (:1915), resolveEffect (:1951), escapeTemplateValue (:2070) |
-| `src/animations/index.ts` | public barrel (D-15/D-16) | ✓ present+wired | 24 lines; re-exports exactly the 5 registry symbols; zero logic |
-| `src/animations/MANIFEST.json` | 168-row manifest | ✓ present | 4943 lines; counts/distribution/consistency verified by probe; no hasAnimBg field |
-| `src/core-interfaces.ts` / `types/index.d.ts` | dual-written types, **no** addAnimation (D-16) | ✓ verified | 5 type names present in both; `grep -c addAnimation` = 0 in both files; TS2320 debt at types/index.d.ts:2665 deliberately untouched |
-| `tests/animation-{templates,exit,registry,params,direction}.test.cjs` + `tests/run-all.cjs` + `tests/load-animation-module.cjs` | test layer | ✓ present+passing | run-all: 6 files, 0 failed |
+## 5. 行为验证专项（两条 Manual-Only 的可验证性裁定）
 
-### Key Link Verification
+02-VALIDATION.md §7 把 4 条列为 Manual-Only。逐条裁定如下：
 
-`gsd_run query verify.key-links` per plan: 02-01 7/7, 02-02 5/5, 02-03 6/6, 02-04 5/5, 02-05 6/6 (all_verified=true); 02-06 2/4.
+| 项 | 裁定 | 依据 |
+| --- | --- | --- |
+| AC-10 转义子句 | **可自动验证，已验证** | `escapeTemplateValue('a&b<c>"d"')` === `a&amp;b&lt;c&gt;&quot;d&quot;`（registry.ts:850-852）；被拒值同样被转义 |
+| AC-62 回填必须经 escapeTemplateValue | **可自动验证，已验证** | 运行时探针：engine.buildPageAnimationTiming 产出 XML 1426 字符、残留占位符 0、裸 & 0、敌意字符未进入占位符；静态 18 处调用点全部走 escapeTemplateValue |
+| 103 条模板在 PowerPoint 的渲染效果 | **不可自动验证 → human_verification** | 需真实 PowerPoint 渲染管线 |
+| 24 条退场模板的退场语义 | **不可自动验证 → human_verification** | 需真实 PowerPoint 渲染管线 |
 
-| From | To | Via | Status | Details |
-| ---- | --- | --- | ------ | ------- |
-| 02-01…02-05 (29 links) | — | require/import/wiring patterns | ✓ VERIFIED | auto-verified by `verify.key-links` |
-| `.planning/ROADMAP.md` | `.planning/REQUIREMENTS.md` | "两处计数必须同源：同一组数字（117 / 82 / 81 / 87 / 168）" | ✓ VERIFIED (manual) | `verify.key-links` false-negative: pattern_neutralized empty, "pattern is not a usable string — no match attempted". Both files read directly: the synced number set 117/82/81/87/168 is present in ROADMAP.md:24+ and REQUIREMENTS.md |
-| 02-CONTEXT.md | ROADMAP/REQUIREMENTS | second prose pattern (same mechanical cause) | ✓ VERIFIED (manual) | same false-negative class; content confirmed by reading both targets |
+前两条的永久断言缺口登记为 DEF-04（deferred，不计 gap，因为行为本身已实测成立）。
 
-### Data-Flow Trace (Level 4)
+## 6. Required Artifacts（必需产物）
 
-| Artifact | Data Variable | Source | Produces Real Data | Status |
-| -------- | ------------- | ------ | ------------------ | ------ |
-| `scripts/gen-animation-templates.cjs` | rawContainers | 动画示例.xml via extractRawContainers | 82 real containers (probe) | ✓ VERIFIED |
-| `scripts/gen-animation-templates.cjs` | stored templates | assertTemplate gate (⑤-b) | 81 real (entr 51 + emph 30) | ✓ VERIFIED |
-| `scripts/derive-templates.cjs` | exit/direction/path | sourcePresetKey back-reference into sample templates | 42 exit + 30 direction + 7 fx + 1 path | ✓ VERIFIED |
-| `scripts/handwritten-templates.cjs` | handwritten | 16 curated templates | 16 | ✓ VERIFIED |
-| `src/animations/registry.ts` | ANIMATION_REGISTRY | four template modules | 117 mappings → 168 resolvable keys | ✓ VERIFIED |
-| `src/animations/MANIFEST.json` | templates[] | registry + modules (single source of truth) | 168 rows, 0 mismatches | ✓ VERIFIED |
+| 产物 | 状态 | 证据 |
+| --- | --- | --- |
+| src/animations/registry.ts（契约面 + 兼容面 + 7 错误码） | PRESENT | 11 个运行时导出；ERROR_CODES 恰 7 项；@deprecated 恰 5 处 |
+| src/animations/{entrance,emphasis,exit,path}.ts | PRESENT / GENERATED | 103 条模板，4 个模块导出形状均为 Record<string, AnimationTemplate> |
+| src/animations/MANIFEST.json | PRESENT / GENERATED | manifestVersion=2；顶层 6 键；103 条模板 |
+| specs/wps-office-animation/KEY-MAPPING.md | PRESENT / GENERATED | 由 compare-wps-corpus.cjs --check 逐行比对把关 |
+| scripts/gen-animation-templates.cjs | PRESENT | 生成器 + --check + 批次守卫 + registry/发布面子守卫 |
+| scripts/assert-animation-templates.cjs | PRESENT | 6 组聚合探针 + 103 条模板断言 |
+| scripts/assert-registry-contract.cjs | PRESENT | 导出面 / 错误码 / @deprecated 计数守卫 |
+| scripts/assert-publish-surface.cjs | PRESENT | files 白名单守卫 |
+| scripts/compare-wps-corpus.cjs | PRESENT | 语料只读 + 差异报告 |
 
-### Behavioral Spot-Checks
+无 MISSING / STUB / NOT_WIRED：11 个运行时导出全部有实现体；生成器有真实写盘路径与 --check 只读路径两条分支；断言脚本以真实模板与真实语料为输入。
 
-| Behavior | Command | Result | Status |
-| -------- | ------- | ------ | ------ |
-| Full test suite | `node tests/run-all.cjs` | 6 files, 0 failed (exit 0) | ✓ PASS |
-| Same via yarn | `yarn test` | identical (exit 0) | ✓ PASS |
-| Type check | `npx tsc --noEmit` | clean (exit 0) | ✓ PASS |
-| Build | `yarn run build` | rollup OK (exit 0) | ✓ PASS |
-| Regeneration byte-identity | `node scripts/gen-animation-templates.cjs --check` | `OK: 4 generated file(s) match` (exit 0) | ✓ PASS |
-| resolveEffect happy path | probe `api.cjs` | resolveEffect('fadeIn') = {presetKeys:['entr:10:0'], templates non-empty, warnings:[]} | ✓ PASS |
-| Unknown name | probe `api.cjs` | throws; message lists all 117 names | ✓ PASS |
-| Prototype-pollution keys | probe `api.cjs` | '__proto__'/'constructor'/'prototype' throw like any unknown name | ✓ PASS |
-| Byte-restore fidelity | probe `restore.cjs` | placeholderize→reinsert == original for 82/82 containers | ✓ PASS |
-| Placeholder parameterization | probe `derive2.cjs` | 0 literal spid digits; __ID__540/__DELAY__162/__NODETYPE__81/__DUR__207/__SPID__297/__GRPID__79 | ✓ PASS |
-| D-16 boundary | `grep -c addAnimation src/core-interfaces.ts types/index.d.ts` | 0 / 0 — no user-facing addAnimation declaration exists | ✓ PASS |
+## 7. Key Link Verification（链路连通）
 
-### Probe Execution
+| 链路 | 验证 | 结果 |
+| --- | --- | --- |
+| 语料 → 生成器 → 5 个生成物 → registry → MANIFEST | 三方键集合完全相等（MANIFEST.keys == ANIMATION_REGISTRY.keys，103 == 103） | 连通 |
+| 语料 → compare-wps-corpus → KEY-MAPPING.md | --check 逐行比对生效（RED_D 捕获） | 连通 |
+| 生成器 → assert-animation-templates | 断言直接消费生成器 extractTemplates() 的 103 条记录 | 连通 |
+| engine.ts → registry.escapeTemplateValue → 模板回填 | 运行时探针：占位符全消、裸 & 为 0 | 连通 |
+| package.json → npm 产物 | npm pack --dry-run 10 个文件，无语料 | 连通 |
 
-| Probe | Command | Result | Status |
-| ----- | ------- | ------ | ------ |
-| Library counts | `node E:/tmp/gsd-verifier-02/derive2.cjs` | 88/42/37/1 = 168 | ✓ |
-| Registry + API | `node E:/tmp/gsd-verifier-02/api.cjs` | 117 entries, two-path equality 117/117, throws verified | ✓ |
-| Sample extraction | `node E:/tmp/gsd-verifier-02/sample.cjs` | 82 raw / 81 stored / entr:24:0 E-ANIM-005B | ✓ |
-| Byte-restore | `node E:/tmp/gsd-verifier-02/restore.cjs` | 82/82 identical | ✓ |
-| Manifest consistency | `node E:/tmp/gsd-verifier-02/manifest.cjs` | 0 mismatches vs modules+registry | ✓ |
-| Manifest regen check | `node E:/tmp/gsd-02-05/gen-manifest.cjs --check` | `OK manifest up to date (168 rows)` | ✓ |
+## 8. 回归测试债判定（不计 gap）
 
-### Requirements Coverage
+`yarn test` 与 `node tests/run-all.cjs` 退出码 1（17 个文件 16 个失败）。本轮复核结论：同一批测试在基线 worktree 95c48e97 复跑，逐文件失败计数完全一致（115/1033、36/44、29/6、16/15、9/30、7/2、7/0、4/0、3/1、1/0、1/1、1/19），且 `git diff --stat 95c48e97..HEAD -- tests/` 为空——属旧基线口径债务（117/168/42/旧命名族 entr/emphasis 等），非本阶段引入。按任务书 §5 登记 DEF-02（deferred，Phase 03/04/05），不计 gap。
 
-All five requirement IDs from PLAN frontmatter are accounted for in REQUIREMENTS.md (:13-17 definitions, :79-83 traceability). Traceability table shows TPL-02/05 "Pending" — deliberately not hand-edited; the Status column is owned by the gsd handler (02-06 prohibition), and the verification evidence below shows the underlying deliverables exist.
+## 9. Gaps Summary
 
-| Requirement | Source Plan | Description | Status | Evidence |
-| ----------- | ---------- | ----------- | ------ | -------- |
-| TPL-01 | 02-01, 02-06 | Sample XML → placeholderized template assets, entr:24:0 excluded by assertion | ✓ MET | 82→81 probe; E-ANIM-005B; byte-restore 82/82 |
-| TPL-02 | 02-03, 02-04, 02-05 | Derived + handwritten templates; 117-name registry; MANIFEST | ✓ MET | 168 modules counts; 117 registry; MANIFEST 0 mismatches |
-| TPL-03 | 02-01 | D-03 assertion suite + --check byte-identity | ✓ MET | `--check` OK 4 files; ①–⑤+⑤-b in assert-animation-templates.cjs |
-| TPL-04 | 02-02 | 42 exit templates with exit semantics + presetKeys | ✓ MET | 42/42 feature check; source:'derived' |
-| TPL-05 | 02-04 | Two byte-identical query paths + full-name error listing | ✓ MET | 117/117 equality; throws verified |
+**0 条。**
 
-### Anti-Patterns Found
+本轮未发现 MISSING 产物、STUB 实现、NOT_WIRED 链路、假绿断言、绕过后端的 Cop-out（模板无时间轴伪造），也未发现本阶段引入的测试失败。
 
-| File | Line | Pattern | Severity | Impact |
-| ---- | ---- | ------- | -------- | ------ |
-| (none) | — | no mock-returns/hard-coded/stub patterns found in probed artifacts | — | — |
+## 10. 复现命令
 
-### Human Verification Required
+```bash
+cd E:/git/PptxGenJS
+node scripts/gen-animation-templates.cjs --check
+node scripts/compare-wps-corpus.cjs --check
+node scripts/assert-animation-templates.cjs --all
+node scripts/assert-registry-contract.cjs
+node scripts/assert-publish-surface.cjs
+npx tsc --noEmit
+node "C:/Users/zcl/.claude/gsd-core/bin/gsd-tools.cjs" query verification.fingerprint ".planning/phases/02-animation-template-library" --files package.json,scripts/assert-animation-templates.cjs,scripts/assert-publish-surface.cjs,scripts/assert-registry-contract.cjs,scripts/compare-wps-corpus.cjs,scripts/gen-animation-templates.cjs,specs/wps-office-animation/KEY-MAPPING.md,src/animations/MANIFEST.json,src/animations/emphasis.ts,src/animations/entrance.ts,src/animations/exit.ts,src/animations/path.ts,src/animations/registry.ts
+node "C:/Users/zcl/.claude/gsd-core/bin/gsd-tools.cjs" query verification.status ".planning/phases/02-animation-template-library"
+```
 
-None blocking. The phase goal (resolvability of 117 names / presetKeys → templates) is fully programmatic and verified. The four visual-fidelity judgments are explicitly deferred to Phase 5 PowerPoint COM 实测 by D-08 — see Deferred Items.
-
-### Gaps Summary
-
-No gaps against the phase goal or its five success criteria. Verification method notes: (1) `gsd_run verify.artifacts` reports "Missing export" for prose-formatted `exports:` fields — root cause `verify.cjs:1535-1541` does a literal `fileContent.includes(exp)` substring test; every flagged export was confirmed present by direct file read (see Required Artifacts). (2) Two 02-06 key-links false-negative on Chinese prose patterns (pattern_neutralized: empty); both targets read manually and the synced numbers confirmed. (3) Known recorded context accounted for, not re-filed: 9 open advisory review findings (02-REVIEW.md, incl. WR-02 independently re-confirmed), 02-SECURITY.md threats_open: 0 (28 threats, T-02-16 accepted as AR-02-01), 02-VALIDATION.md closed validated / nyquist_compliant / wave_0_complete, TS2320 debt at types/index.d.ts:2665 untouched, entr:24:0 has `<p:iterate>`/`<p:set>`/one `<p:anim>` with empty `<p:attrName/>` (excluded for naming no animatable property — not "no behaviour tree").
-
-Per the role file's commit contract, this report is **not committed** — the orchestrator bundles VERIFICATION.md with other phase artifacts (any orchestrator commit should follow `docs(02): …`, staging only this file).
-
----
-
-_Verified: 2026-11-16T12:00:29Z_
-_Verifier: Claude (gsd-verifier)_
+- covered_files（21 项）与 covered_digest（v4:sha256:badf9ccdb15df2ba7c93c28d4350d1f2fb58dbd9e80e391373023eb945e12281）由上述指纹命令原样输出抄录，未手写。
+- 验证过程中未执行任何 git 写操作，未修改 src/ scripts/ tests/ 与任何 .planning 文件（除本报告）；离仓负向探针一律在临时副本上进行。
