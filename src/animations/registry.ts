@@ -261,9 +261,58 @@ function isDirectionParamKey(key: string): boolean {
   return DIRECTION_PARAM_KEYS.indexOf(key) !== -1;
 }
 
-/** 统一错误前缀：`ERROR: <api>() error: <原因>`（D-15）。 */
-function resolverError(api: string, reason: string): Error {
-  return new Error(`ERROR: ${api}() error: ${reason}`);
+/**
+ * 合法的 `type` 取值（四个家族名，ASCII、大小写敏感）。
+ */
+const VALID_TYPES: ReadonlyArray<EffectMapping['type']> = ['in', 'out', 'attention', 'path'];
+
+/**
+ * 机器可读的错误码（D-10）。
+ *
+ * 一个码对应一个错误站点：码挂在 `error.code` 上，文案首部带 `[<code>]` 标记，
+ * 两处同时给 —— 下游既能按码分支，也能按文案匹配。
+ *
+ * 本表**不导出**：它是 `registry.ts` 的内部细节；对外契约面仍是 6 个契约符号 +
+ * 5 个非契约兼容符号 = 11 个运行时导出（D-14）。
+ */
+const ERROR_CODES = Object.freeze({
+  /** 未知名：效果名不在注册表里。 */
+  UNKNOWN_EFFECT: 'E-ANIM-101',
+  /** 保留名：`__proto__` / `constructor` / `prototype`（原型链防御）。 */
+  RESERVED_NAME: 'E-ANIM-102',
+  /** 家族不符：`opts.type` 与条目家族不一致。 */
+  TYPE_MISMATCH: 'E-ANIM-103',
+  /** 方向被拒：方向已折进键名，不再单独传。 */
+  DIRECTION_REJECTED: 'E-ANIM-104',
+  /** 参数被拒：白名单为空，任何参数键都不接受。 */
+  PARAMS_REJECTED: 'E-ANIM-105',
+  /** 未知 presetKey：模板键不在四张模板表里。 */
+  UNKNOWN_PRESET_KEY: 'E-ANIM-106',
+  /** 非法 type：不是 in / out / attention / path 四个家族名之一。 */
+  INVALID_TYPE: 'E-ANIM-107',
+});
+
+/**
+ * 统一错误出口：`ERROR: <api>() error: [<code>] <原因>`（D-15 + D-10）。
+ *
+ * 给了 `code` 时：文案首部插入 `[<code>]` 标记，并在错误对象上挂 `error.code`；
+ * 没给 `code` 时退回纯文案形态（`ERROR: <api>() error: <原因>`）。
+ *
+ * @param {string} api 出错的 API 名
+ * @param {string} reason 失败原因
+ * @param {string} [code] 机器可读错误码（见 `ERROR_CODES`）
+ * @returns {Error} 构造好的错误对象
+ */
+function resolverError(api: string, reason: string, code?: string): Error {
+  const message =
+    code === undefined
+      ? `ERROR: ${api}() error: ${reason}`
+      : `ERROR: ${api}() error: [${code}] ${reason}`;
+  const error = new Error(message);
+  if (code !== undefined) {
+    (error as Error & { code?: string }).code = code;
+  }
+  return error;
 }
 
 /** 把调用方给的取值转义后再放进错误信息，避免回显被当成结构化内容。 */
@@ -290,13 +339,15 @@ function unknownEffectError(effect: unknown): Error {
     return resolverError(
       'resolveEffect',
       `拒绝保留属性名 "${shown}"：它会顺着原型链伪装成注册表条目（原型防御）。` +
-        `可用效果名（共 ${available.length} 个）：${available.join('、')}`
+        `可用效果名（共 ${available.length} 个）：${available.join('、')}`,
+      ERROR_CODES.RESERVED_NAME
     );
   }
   return resolverError(
     'resolveEffect',
     `未知效果名 "${shown}"（效果名大小写敏感；键名形如 entrance_fade、exit_zoom_out_bottom）。` +
-      `可用效果名（共 ${available.length} 个）：${available.join('、')}`
+      `可用效果名（共 ${available.length} 个）：${available.join('、')}`,
+    ERROR_CODES.UNKNOWN_EFFECT
   );
 }
 
@@ -335,27 +386,30 @@ function validateParamsCore(
 
   for (const key of Object.keys(params)) {
     if (!Object.prototype.hasOwnProperty.call(rules, key)) {
-      throw resolverError(api, rejectText(key));
+      throw resolverError(api, rejectText(key), ERROR_CODES.PARAMS_REJECTED);
     }
 
     const raw = params[key];
     if (typeof raw !== 'string') {
       throw resolverError(
         api,
-        `参数 "${escapeForMessage(key)}" 的值必须是字符串，收到 ${typeof raw}（文档 §8：params 的值一律用字符串）。`
+        `参数 "${escapeForMessage(key)}" 的值必须是字符串，收到 ${typeof raw}（文档 §8：params 的值一律用字符串）。`,
+        ERROR_CODES.PARAMS_REJECTED
       );
     }
     if (/[<>"'\r\n]/.test(raw)) {
       throw resolverError(
         api,
-        `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 含非法字符（< > " ' 或换行）。`
+        `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 含非法字符（< > " ' 或换行）。`,
+        ERROR_CODES.PARAMS_REJECTED
       );
     }
     if (!PARAM_VALUE_PATTERNS.some((pattern) => pattern.test(raw))) {
       throw resolverError(
         api,
         `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 形状不合法：` +
-          `只接受裸数字、px、%、deg、var(--ppt-*)、calc(var(--ppt-*) * -1) 或两段坐标（如 "0% 0%"）。`
+          `只接受裸数字、px、%、deg、var(--ppt-*)、calc(var(--ppt-*) * -1) 或两段坐标（如 "0% 0%"）。`,
+        ERROR_CODES.PARAMS_REJECTED
       );
     }
 
@@ -365,26 +419,30 @@ function validateParamsCore(
       if (!numeric) {
         throw resolverError(
           api,
-          `参数 "${escapeForMessage(key)}" 需要数值，收到 "${escapeForMessage(raw)}"。`
+          `参数 "${escapeForMessage(key)}" 需要数值，收到 "${escapeForMessage(raw)}"。`,
+          ERROR_CODES.PARAMS_REJECTED
         );
       }
       const value = Number(numeric[1]);
       if (!Number.isFinite(value)) {
         throw resolverError(
           api,
-          `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 不是有限数值。`
+          `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 不是有限数值。`,
+          ERROR_CODES.PARAMS_REJECTED
         );
       }
       if (typeof rule.min === 'number' && value < rule.min) {
         throw resolverError(
           api,
-          `参数 "${escapeForMessage(key)}" 的值 ${value} 小于下限 ${rule.min}（文档 §6）。`
+          `参数 "${escapeForMessage(key)}" 的值 ${value} 小于下限 ${rule.min}（文档 §6）。`,
+          ERROR_CODES.PARAMS_REJECTED
         );
       }
       if (typeof rule.max === 'number' && value > rule.max) {
         throw resolverError(
           api,
-          `参数 "${escapeForMessage(key)}" 的值 ${value} 大于上限 ${rule.max}（文档 §6）。`
+          `参数 "${escapeForMessage(key)}" 的值 ${value} 大于上限 ${rule.max}（文档 §6）。`,
+          ERROR_CODES.PARAMS_REJECTED
         );
       }
     }
@@ -498,7 +556,8 @@ export function getTemplateByPresetKey(presetKey: string): string {
   throw resolverError(
     'getTemplateByPresetKey',
     `未知 presetKey "${escapeForMessage(presetKey)}"（键是实例键，如 entrance_fade；三元组 ` +
-      `entr:10:0 已不再作为键）。可用 presetKey（共 ${available.length} 个）：${available.join('、')}`
+      `entr:10:0 已不再作为键）。可用 presetKey（共 ${available.length} 个）：${available.join('、')}`,
+    ERROR_CODES.UNKNOWN_PRESET_KEY
   );
 }
 
@@ -644,12 +703,23 @@ export function resolveEffect(effect: string, opts: ResolveOptions = {}): Resolv
     throw unknownEffectError(effect);
   }
 
-  if (opts.type && opts.type !== entry.type) {
-    throw resolverError(
-      'resolveEffect',
-      `效果 "${escapeForMessage(effect)}" 属于 "${entry.type}"，却被请求为 "${opts.type}"。` +
-        `type 必须与效果家族一致（文档 §8 第②项；可用 type：in、out、attention、path）。`
-    );
+  if (opts.type !== undefined) {
+    if (VALID_TYPES.indexOf(opts.type) === -1) {
+      throw resolverError(
+        'resolveEffect',
+        `效果 "${escapeForMessage(effect)}" 的 type "${escapeForMessage(opts.type)}" 不是合法的家族名。` +
+          `可用 type：${VALID_TYPES.join('、')}。`,
+        ERROR_CODES.INVALID_TYPE
+      );
+    }
+    if (opts.type !== entry.type) {
+      throw resolverError(
+        'resolveEffect',
+        `效果 "${escapeForMessage(effect)}" 属于 "${entry.type}"，却被请求为 "${opts.type}"。` +
+          `type 必须与效果家族一致（文档 §8 第②项；可用 type：${VALID_TYPES.join('、')}）。`,
+        ERROR_CODES.TYPE_MISMATCH
+      );
+    }
   }
 
   if (opts.direction !== undefined) {
@@ -657,7 +727,8 @@ export function resolveEffect(effect: string, opts: ResolveOptions = {}): Resolv
       'resolveEffect',
       `效果 "${escapeForMessage(effect)}" 的方向已折进动画键名（文档 §5），不再接受 ` +
         `direction="${escapeForMessage(opts.direction)}"。要换方向请直接换带方向的键名` +
-        `（例：entrance_fly_bottom / exit_zoom_out_right）；可用方向取值：${VALID_DIRECTIONS.join('、')}。`
+        `（例：entrance_fly_bottom / exit_zoom_out_right）；可用方向取值：${VALID_DIRECTIONS.join('、')}。`,
+      ERROR_CODES.DIRECTION_REJECTED
     );
   }
 
@@ -668,7 +739,8 @@ export function resolveEffect(effect: string, opts: ResolveOptions = {}): Resolv
     throw resolverError(
       'resolveEffect',
       `效果 "${escapeForMessage(effect)}" 的方向已折进动画键名（文档 §5），不再接受方向参数 ` +
-        `${requestedDirectionKeys.map((key) => `"${escapeForMessage(key)}"`).join('、')}。`
+        `${requestedDirectionKeys.map((key) => `"${escapeForMessage(key)}"`).join('、')}。`,
+      ERROR_CODES.PARAMS_REJECTED
     );
   }
 

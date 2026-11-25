@@ -11,6 +11,8 @@
  *   2. **一条真实效果名的端到端追踪切片**（tracer）：拿 exit_fade 这一个键，
  *      把「语料页 → 占位符化模板 → 注册表条目 → 只读查询面 → 解析面 →
  *      复合查询面」整条链路一次跑完。后续计划再把这条链路横向铺开到 103 个键。
+ *   3. **错误契约与边界断言**（D-10 / D-11 / D-12）：七个错误站点逐个断言错误码
+ *      与文案要点；D-12 的五条边界与「只读面不抛」逐条钉住。
  *
  * 边界：
  *   - 只读：只加载仓库内模块，不写盘、不碰语料目录（T-02-31）。
@@ -51,6 +53,26 @@ const EXPECTED_RUNTIME_EXPORT_COUNT = 11;
 
 /** tracer 切片唯一追踪的键。 */
 const TRACKED_PRESET_KEY = 'exit_fade';
+
+/**
+ * D-10 的机器可读错误码（期望值写死在本守卫里）。
+ *
+ * 这里刻意**不**从 registry.ts 读期望值：守卫是外部契约的独立副本；改了
+ * registry.ts 的错误码表就必须红（反向验证：把 UNKNOWN_EFFECT 改成
+ * E-ANIM-999 后本守卫以退出码 1 失败）。
+ */
+const EXPECTED_ERROR_CODES = {
+  UNKNOWN_EFFECT: 'E-ANIM-101',
+  RESERVED_NAME: 'E-ANIM-102',
+  TYPE_MISMATCH: 'E-ANIM-103',
+  DIRECTION_REJECTED: 'E-ANIM-104',
+  PARAMS_REJECTED: 'E-ANIM-105',
+  UNKNOWN_PRESET_KEY: 'E-ANIM-106',
+  INVALID_TYPE: 'E-ANIM-107',
+};
+
+/** AC-31：可用名清单的数量必须逐字为 103。 */
+const EXPECTED_AVAILABLE_NAME_COUNT = 103;
 
 /**
  * 家族映射（镜像 src/animations/registry.ts 的 FAMILY_BY_CLASS）。
@@ -250,6 +272,244 @@ function checkTrackedKey(registryModule, exitModule) {
 }
 
 /**
+ * 捕获一次调用的错误对象；没抛就失败。
+ *
+ * @param {string} label 断言标签
+ * @param {Function} fn 待执行的调用
+ * @returns {Error} 捕获到的错误对象
+ */
+function captureError(label, fn) {
+  try {
+    fn();
+  } catch (error) {
+    if (error instanceof Error) return error;
+    fail(`${label}: threw a non-Error value: ${brief(error)}`);
+  }
+  return fail(`${label}: expected a throw but the call returned normally`);
+}
+
+/**
+ * 断言一个错误的形态：文案前缀 + 错误码（D-10）。
+ *
+ * 文案逐字为 `ERROR: <api>() error: [<code>] <原因>`，错误码挂在 `error.code` 上。
+ *
+ * @param {string} label 断言标签
+ * @param {Error} error 捕获到的错误
+ * @param {string} api 期望的 API 名
+ * @param {string} code 期望的错误码
+ */
+function checkErrorShape(label, error, api, code) {
+  const prefix = `ERROR: ${api}() error: [${code}] `;
+  checkTrue(
+    `${label}: 文案前缀是 ${prefix}`,
+    typeof error.message === 'string' && error.message.indexOf(prefix) === 0,
+    `got ${brief(error.message)}`
+  );
+  check(`${label}: error.code`, error.code, code);
+}
+
+/**
+ * 守卫三：七个错误站点逐个断言（错误码 + 文案要点）。
+ *
+ * @param {object} registryModule registry.ts 的运行时命名空间
+ */
+function checkErrorContract(registryModule) {
+  const codes = EXPECTED_ERROR_CODES;
+
+  // (1) 未知名。
+  const unknown = captureError('resolveEffect("nope_not_real")', () =>
+    registryModule.resolveEffect('nope_not_real')
+  );
+  checkErrorShape('resolveEffect(unknown)', unknown, 'resolveEffect', codes.UNKNOWN_EFFECT);
+  checkTrue(
+    'resolveEffect(unknown): 文案说明效果名大小写敏感',
+    unknown.message.indexOf('效果名大小写敏感') !== -1
+  );
+  checkTrue(
+    'resolveEffect(unknown): 文案回显被拒值',
+    unknown.message.indexOf('nope_not_real') !== -1
+  );
+  checkTrue(
+    `resolveEffect(unknown): 文案列出 ${EXPECTED_AVAILABLE_NAME_COUNT} 个可用效果名`,
+    unknown.message.indexOf(`可用效果名（共 ${EXPECTED_AVAILABLE_NAME_COUNT} 个）：`) !== -1
+  );
+
+  // (2) 三个保留名：原型防御分支。
+  for (const reserved of ['__proto__', 'constructor', 'prototype']) {
+    const error = captureError(`resolveEffect("${reserved}")`, () =>
+      registryModule.resolveEffect(reserved)
+    );
+    checkErrorShape(
+      `resolveEffect(reserved ${reserved})`,
+      error,
+      'resolveEffect',
+      codes.RESERVED_NAME
+    );
+    checkTrue(
+      `resolveEffect(reserved ${reserved}): 文案提到原型链`,
+      error.message.indexOf('原型链') !== -1
+    );
+  }
+
+  // (3) 非法 type。
+  const invalidType = captureError('resolveEffect(exit_fade, type="bogus")', () =>
+    registryModule.resolveEffect('exit_fade', { type: 'bogus' })
+  );
+  checkErrorShape(
+    'resolveEffect(invalid type)',
+    invalidType,
+    'resolveEffect',
+    codes.INVALID_TYPE
+  );
+  checkTrue(
+    'resolveEffect(invalid type): 文案列出可用 type',
+    invalidType.message.indexOf('可用 type') !== -1
+  );
+
+  // (4) 家族不符。
+  const mismatch = captureError('resolveEffect(exit_fade, type="in")', () =>
+    registryModule.resolveEffect('exit_fade', { type: 'in' })
+  );
+  checkErrorShape('resolveEffect(type mismatch)', mismatch, 'resolveEffect', codes.TYPE_MISMATCH);
+  checkTrue(
+    'resolveEffect(type mismatch): 文案点名两个家族',
+    mismatch.message.indexOf('"out"') !== -1 && mismatch.message.indexOf('"in"') !== -1
+  );
+
+  // (5) direction。
+  const direction = captureError('resolveEffect(exit_fade, direction="left")', () =>
+    registryModule.resolveEffect('exit_fade', { direction: 'left' })
+  );
+  checkErrorShape(
+    'resolveEffect(direction)',
+    direction,
+    'resolveEffect',
+    codes.DIRECTION_REJECTED
+  );
+  checkTrue(
+    'resolveEffect(direction): 文案说明方向已折进键名',
+    direction.message.indexOf('方向已折进动画键名') !== -1
+  );
+
+  // (6) params。
+  const params = captureError('resolveEffect(exit_fade, params={foo:1})', () =>
+    registryModule.resolveEffect('exit_fade', { params: { foo: '1' } })
+  );
+  checkErrorShape('resolveEffect(params)', params, 'resolveEffect', codes.PARAMS_REJECTED);
+  checkTrue(
+    'resolveEffect(params): 文案点名被拒的参数键',
+    params.message.indexOf('foo') !== -1
+  );
+
+  // (7) 未知 presetKey。
+  const presetKey = captureError('getTemplateByPresetKey("entr:10:0")', () =>
+    registryModule.getTemplateByPresetKey('entr:10:0')
+  );
+  checkErrorShape(
+    'getTemplateByPresetKey(unknown)',
+    presetKey,
+    'getTemplateByPresetKey',
+    codes.UNKNOWN_PRESET_KEY
+  );
+  checkTrue(
+    `getTemplateByPresetKey(unknown): 文案列出 ${EXPECTED_AVAILABLE_NAME_COUNT} 个可用 presetKey`,
+    presetKey.message.indexOf(`可用 presetKey（共 ${EXPECTED_AVAILABLE_NAME_COUNT} 个）：`) !== -1
+  );
+
+  // 守卫顺序：type → direction → params（AC-35），先触发的独占报错。
+  const orderAll = captureError('resolveEffect(type+direction+params)', () =>
+    registryModule.resolveEffect('exit_fade', {
+      type: 'bogus',
+      direction: 'left',
+      params: { foo: '1' },
+    })
+  );
+  check('resolveEffect(type 压过 direction/params): error.code', orderAll.code, codes.INVALID_TYPE);
+
+  const orderTwo = captureError('resolveEffect(direction+params)', () =>
+    registryModule.resolveEffect('exit_fade', { direction: 'left', params: { foo: '1' } })
+  );
+  check(
+    'resolveEffect(direction 压过 params): error.code',
+    orderTwo.code,
+    codes.DIRECTION_REJECTED
+  );
+}
+
+/**
+ * 守卫四：D-12 的五条边界断言。
+ *
+ * @param {object} registryModule registry.ts 的运行时命名空间
+ */
+function checkD12Boundaries(registryModule) {
+  // ① direction 为 null 抛。
+  const nullDirection = captureError('resolveEffect(direction=null)', () =>
+    registryModule.resolveEffect('exit_fade', { direction: null })
+  );
+  check(
+    'resolveEffect(direction=null): error.code',
+    nullDirection.code,
+    EXPECTED_ERROR_CODES.DIRECTION_REJECTED
+  );
+
+  // ② direction 为空串抛。
+  const emptyDirection = captureError('resolveEffect(direction="")', () =>
+    registryModule.resolveEffect('exit_fade', { direction: '' })
+  );
+  check(
+    'resolveEffect(direction=""): error.code',
+    emptyDirection.code,
+    EXPECTED_ERROR_CODES.DIRECTION_REJECTED
+  );
+
+  // ③ params 为 {} 不抛。
+  let emptyParamsError = null;
+  try {
+    registryModule.resolveEffect('exit_fade', { params: {} });
+  } catch (error) {
+    emptyParamsError = error;
+  }
+  checkTrue(
+    'resolveEffect(params={}) 不抛错',
+    emptyParamsError === null,
+    emptyParamsError ? emptyParamsError.message : ''
+  );
+
+  // ④ 缺省 params 不抛。
+  let defaultParamsError = null;
+  try {
+    registryModule.resolveEffect('exit_fade');
+  } catch (error) {
+    defaultParamsError = error;
+  }
+  checkTrue(
+    'resolveEffect(effect) 缺省 opts 不抛错',
+    defaultParamsError === null,
+    defaultParamsError ? defaultParamsError.message : ''
+  );
+
+  // ⑤ validateParamsForPresetKey('entrance_fade', {}) 返回空对象。
+  const validated = registryModule.validateParamsForPresetKey('entrance_fade', {});
+  checkTrue(
+    "validateParamsForPresetKey('entrance_fade', {}) 返回空对象",
+    validated !== null &&
+      typeof validated === 'object' &&
+      Object.keys(validated).length === 0,
+    brief(validated)
+  );
+}
+
+/**
+ * 守卫五：只读面不抛（查不到就是查不到，D-11）。
+ *
+ * @param {object} registryModule registry.ts 的运行时命名空间
+ */
+function checkReadOnlySurface(registryModule) {
+  check("getRegistryEntry('')", registryModule.getRegistryEntry(''), undefined);
+  check('getRegistryEntry(123)', registryModule.getRegistryEntry(123), undefined);
+}
+
+/**
  * 跑完整道闸门。
  *
  * @returns {{ exportCount: number, trackedKey: string }} 摘要
@@ -259,6 +519,9 @@ function checkRegistryContract() {
   const exitModule = loadModule('../src/animations/exit.ts', 'src/animations/exit.ts');
   checkRuntimeExportSurface(registryModule);
   checkTrackedKey(registryModule, exitModule);
+  checkErrorContract(registryModule);
+  checkD12Boundaries(registryModule);
+  checkReadOnlySurface(registryModule);
   return { exportCount: EXPECTED_RUNTIME_EXPORT_COUNT, trackedKey: TRACKED_PRESET_KEY };
 }
 
