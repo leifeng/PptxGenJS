@@ -75,6 +75,27 @@ const EXPECTED_ERROR_CODES = {
 const EXPECTED_AVAILABLE_NAME_COUNT = 103;
 
 /**
+ * D-09 / X-03：分族轴是**名字前缀**（键名第一个下划线之前的片段）。
+ *
+ * 族序按前缀字典序；族计数固定为 14 / 64 / 24 / 1，合计 103。
+ */
+const EXPECTED_NAME_FAMILIES = [
+  { prefix: 'emphasis', count: 14 },
+  { prefix: 'entrance', count: 64 },
+  { prefix: 'exit', count: 24 },
+  { prefix: 'path', count: 1 },
+];
+
+/** AC-31：两条清单的第一行必须逐字命中（一个字都不能改、不能插别的字）。 */
+const AVAILABLE_EFFECT_HEADER = `可用效果名（共 ${EXPECTED_AVAILABLE_NAME_COUNT} 个）：`;
+const AVAILABLE_PRESET_KEY_HEADER = `可用 presetKey（共 ${EXPECTED_AVAILABLE_NAME_COUNT} 个）：`;
+
+/** 清单第二行：分族说明（逐字）。 */
+const AVAILABLE_LIST_DESCRIPTION =
+  `按名字前缀分族（${EXPECTED_NAME_FAMILIES.map((family) => family.prefix).join(' / ')}），` +
+  '每族一行并标注条数。';
+
+/**
  * 家族映射（镜像 src/animations/registry.ts 的 FAMILY_BY_CLASS）。
  *
  * registry.ts 没有导出它，这里留一份只读镜像 —— 它只用来把 entry.presetClass
@@ -510,6 +531,81 @@ function checkReadOnlySurface(registryModule) {
 }
 
 /**
+ * 守卫六：可用名清单按名字前缀分族、带每族计数、不截断（D-09 / AC-28..AC-31）。
+ *
+ * @param {object} registryModule registry.ts 的运行时命名空间
+ */
+function checkAvailableNameLists(registryModule) {
+  const expectedNames = registryModule.listEffects();
+  check('listEffects() 恰有 103 项', expectedNames.length, EXPECTED_AVAILABLE_NAME_COUNT);
+
+  const cases = [
+    {
+      label: '可用效果名',
+      header: AVAILABLE_EFFECT_HEADER,
+      error: captureError('resolveEffect(nope_not_real)', () =>
+        registryModule.resolveEffect('nope_not_real')
+      ),
+    },
+    {
+      label: '可用 presetKey',
+      header: AVAILABLE_PRESET_KEY_HEADER,
+      error: captureError('getTemplateByPresetKey(entr:10:0)', () =>
+        registryModule.getTemplateByPresetKey('entr:10:0')
+      ),
+    },
+  ];
+
+  for (const item of cases) {
+    const message = item.error.message;
+    const start = message.indexOf(item.header);
+    checkTrue(`${item.label}: 文案含清单首行`, start !== -1, brief(message.slice(0, 200)));
+    const lines = message.slice(start).split('\n');
+    check(`${item.label}: 清单第一行逐字`, lines[0], item.header);
+    check(`${item.label}: 清单第二行是分族说明`, lines[1], AVAILABLE_LIST_DESCRIPTION);
+
+    const families = [];
+    for (const line of lines.slice(2)) {
+      const match = /^ {2}(\S+)（(\d+) 个）：(.*)$/.exec(line);
+      checkTrue(
+        `${item.label}: 族行格式为「两空格 + 前缀（N 个）：名字」`,
+        match !== null,
+        brief(line)
+      );
+      families.push({ prefix: match[1], count: Number(match[2]), names: match[3].split('、') });
+    }
+    check(`${item.label}: 族数`, families.length, EXPECTED_NAME_FAMILIES.length);
+
+    const flattened = [];
+    families.forEach((family, index) => {
+      const expected = EXPECTED_NAME_FAMILIES[index];
+      check(`${item.label}: 第 ${index + 1} 族前缀`, family.prefix, expected.prefix);
+      check(`${item.label}: ${family.prefix} 族计数`, family.count, expected.count);
+      checkTrue(
+        `${item.label}: 含族头「${expected.prefix}（${expected.count} 个）：」`,
+        message.indexOf(`  ${expected.prefix}（${expected.count} 个）：`) !== -1
+      );
+      flattened.push(...family.names);
+    });
+
+    check(`${item.label}: 展平后的名字数`, flattened.length, EXPECTED_AVAILABLE_NAME_COUNT);
+    check(`${item.label}: 展平序列与 listEffects() 逐项相同`, flattened, expectedNames);
+  }
+
+  // 被拒值必须经 escapeForMessage 转义后再进入文案（AC-29）。
+  const escaped = captureError('resolveEffect(a&b<c>"d")', () =>
+    registryModule.resolveEffect('a&b<c>"d"')
+  );
+  const text = escaped.message;
+  checkTrue('被拒值：出现 &amp;', text.indexOf('&amp;') !== -1);
+  checkTrue('被拒值：出现 &lt;', text.indexOf('&lt;') !== -1);
+  checkTrue('被拒值：出现 &gt;', text.indexOf('&gt;') !== -1);
+  checkTrue('被拒值：不出现未转义的 & 片段', text.indexOf('a&b') === -1);
+  checkTrue('被拒值：不出现未转义的 < 片段', text.indexOf('b<c') === -1);
+  checkTrue('被拒值：不出现未转义的 > 片段', text.indexOf('c>') === -1);
+}
+
+/**
  * 跑完整道闸门。
  *
  * @returns {{ exportCount: number, trackedKey: string }} 摘要
@@ -522,6 +618,7 @@ function checkRegistryContract() {
   checkErrorContract(registryModule);
   checkD12Boundaries(registryModule);
   checkReadOnlySurface(registryModule);
+  checkAvailableNameLists(registryModule);
   return { exportCount: EXPECTED_RUNTIME_EXPORT_COUNT, trackedKey: TRACKED_PRESET_KEY };
 }
 

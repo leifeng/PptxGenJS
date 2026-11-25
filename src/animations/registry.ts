@@ -320,33 +320,21 @@ function escapeForMessage(value: unknown): string {
   return escapeTemplateValue(typeof value === 'string' ? value : String(value));
 }
 
-/** 列出全部模板键（= 全部实例键）。 */
-function listPresetKeys(): string[] {
-  const keys: string[] = [];
-  for (const className of Object.keys(TEMPLATE_TABLES)) {
-    for (const key of Object.keys(TEMPLATE_TABLES[className])) {
-      keys.push(key);
-    }
-  }
-  return keys.sort();
-}
-
 /** 未知效果名的错误：必须点名被拒的名字，并列出全部可用效果名（不截断）。 */
 function unknownEffectError(effect: unknown): Error {
   const shown = escapeForMessage(effect);
-  const available = listEffects();
   if (typeof effect === 'string' && FORBIDDEN_EFFECT_NAMES.indexOf(effect) !== -1) {
     return resolverError(
       'resolveEffect',
-      `拒绝保留属性名 "${shown}"：它会顺着原型链伪装成注册表条目（原型防御）。` +
-        `可用效果名（共 ${available.length} 个）：${available.join('、')}`,
+      `拒绝保留属性名 "${shown}"：它会顺着原型链伪装成注册表条目（原型防御）。\n` +
+        formatAvailableNames('可用效果名'),
       ERROR_CODES.RESERVED_NAME
     );
   }
   return resolverError(
     'resolveEffect',
-    `未知效果名 "${shown}"（效果名大小写敏感；键名形如 entrance_fade、exit_zoom_out_bottom）。` +
-      `可用效果名（共 ${available.length} 个）：${available.join('、')}`,
+    `未知效果名 "${shown}"（效果名大小写敏感；键名形如 entrance_fade、exit_zoom_out_bottom）。\n` +
+      formatAvailableNames('可用效果名'),
     ERROR_CODES.UNKNOWN_EFFECT
   );
 }
@@ -533,6 +521,45 @@ export function listEffects(type?: 'in' | 'out' | 'attention' | 'path'): string[
 }
 
 /**
+ * 渲染「可用名清单」：按名字前缀分族、每族带计数、不截断（D-09 / X-03）。
+ *
+ * 分族轴是**名字前缀**（键名第一个下划线之前的片段），不是 presetClass、也不是
+ * type：8 个 `entrance_spin_*` 键的 presetClass 是 emph、type 是 attention，但名字
+ * 前缀是 entrance —— 只有按名字前缀分族，展平后的序列才与 `listEffects()` 的全局
+ * 字典序逐项相同（AC-30）。
+ *
+ * 族序按前缀字典序（emphasis < entrance < exit < path），族内用默认
+ * `Array.prototype.sort()`（禁止 localeCompare，AC-20）。名字集合取自
+ * `ANIMATION_REGISTRY` —— 不另建第二份真相源（D-07）。
+ *
+ * @param {string} label 清单标题（「可用效果名」或「可用 presetKey」）
+ * @returns {string} 多行清单文本
+ */
+function formatAvailableNames(label: string): string {
+  const names = Object.keys(ANIMATION_REGISTRY).sort();
+  const families = new Map<string, string[]>();
+  for (const name of names) {
+    const cut = name.indexOf('_');
+    const prefix = cut === -1 ? name : name.slice(0, cut);
+    const bucket = families.get(prefix);
+    if (bucket) {
+      bucket.push(name);
+    } else {
+      families.set(prefix, [name]);
+    }
+  }
+  const prefixes = Array.from(families.keys()).sort();
+  const lines: string[] = [];
+  lines.push(`${label}（共 ${names.length} 个）：`);
+  lines.push(`按名字前缀分族（${prefixes.join(' / ')}），每族一行并标注条数。`);
+  for (const prefix of prefixes) {
+    const bucket = families.get(prefix) as string[];
+    lines.push(`  ${prefix}（${bucket.length} 个）：${bucket.join('、')}`);
+  }
+  return lines.join('\n');
+}
+
+/**
  * 按模板键取模板正文。
  *
  * 函数名保留（引擎与 `gen-xml` 都按这个名字调用），但键的含义已经换成实例键：
@@ -552,11 +579,10 @@ export function getTemplateByPresetKey(presetKey: string): string {
       }
     }
   }
-  const available = listPresetKeys();
   throw resolverError(
     'getTemplateByPresetKey',
     `未知 presetKey "${escapeForMessage(presetKey)}"（键是实例键，如 entrance_fade；三元组 ` +
-      `entr:10:0 已不再作为键）。可用 presetKey（共 ${available.length} 个）：${available.join('、')}`,
+      `entr:10:0 已不再作为键）。\n` + formatAvailableNames('可用 presetKey'),
     ERROR_CODES.UNKNOWN_PRESET_KEY
   );
 }
