@@ -60,7 +60,7 @@
 - [x] 02-03-PLAN.md — 生成器与语料比较器的守卫：生成物逐字节幂等比对 + WPS 语料映射表比对；落点主责 TPL-01 / TPL-02 / TPL-03
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-02-PLAN.md — 效果命名映射面与错误契约（映射表、错误码文案、可用名清单计数文案）；落点主责 TPL-05
+- [x] 02-02-PLAN.md — 效果命名映射面与错误契约（映射表、错误码文案、可用名清单计数文案）；落点主责 TPL-05
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 02-04-PLAN.md — 阶段级终检收口：四道 --check 闸门编排复检 + 需求与决策覆盖复核；阶段级守门主责 TPL-03 / TPL-04 / TPL-05
@@ -149,7 +149,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 2/4 | In Progress |  |
+| 2. 动画模板库与效果命名映射 | v1.1 | 3/4 | In Progress |  |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 4/4 | Complete    | 2026-11-19 |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | Complete    | 2026-11-18 |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
