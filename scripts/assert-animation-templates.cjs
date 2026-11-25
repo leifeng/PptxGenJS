@@ -26,9 +26,18 @@
  *   附加一：带 ppt_x / ppt_y / ppt_w / ppt_h 的 `fmla` 取值必须带 `#` 前缀；
  *   附加二：行为节点的 `<p:cBhvr><p:cTn … dur>` 必须是 `__DUR__`，
  *      而 `<p:set>` 节点的 `dur` 必须保持字面值（OQ-08 的两半都要守住）。
+ *
+ * 本文件同时是 Phase 02 的闸门 CLI：`node scripts/assert-animation-templates.cjs --all`
+ * 先逐条断言全库模板，再跑四组聚合探针（占位符覆盖 / 退场特征 / 属性白名单 /
+ * 占位符位置与空值），成功打印单行 OK 摘要，失败抛带统一前缀的错误。
  */
 
 'use strict';
+
+const path = require('path');
+
+/** 全仓统一的错误前缀（D-06）：'ERROR: <source>() error: <reason>'。 */
+const ERROR_PREFIX = 'ERROR: assert-animation-templates.cjs() error: ';
 
 /** 允许出现在模板里的元素名前缀。 */
 const ALLOWED_PREFIXES = ['p:', 'a:'];
@@ -160,6 +169,21 @@ function nthCTn(frag, index) {
 }
 
 /**
+ * 抛出带统一前缀的错误。
+ *
+ * @param {string} reason 原因（不含前缀）
+ * @param {string} [code] 机器可读的错误码，如 E-ANIM-005B
+ * @throws {Error} 总是抛错
+ */
+function failWithPrefix(reason, code) {
+  const error = new Error(`${ERROR_PREFIX}${reason}`);
+  if (code) {
+    error.code = code;
+  }
+  throw error;
+}
+
+/**
  * 断言一条模板满足全部不变量。
  *
  * @param {string} frag 模板正文
@@ -169,11 +193,7 @@ function nthCTn(frag, index) {
 function assertTemplate(frag, meta) {
   const key = meta && meta.key ? meta.key : '<unknown>';
   const fail = (message, code) => {
-    const error = new Error(`Template ${key}: ${message}`);
-    if (code) {
-      error.code = code;
-    }
-    throw error;
+    failWithPrefix(`Template ${key}: ${message}`, code);
   };
 
   if (typeof frag !== 'string' || !frag.length) {
@@ -343,4 +363,363 @@ function assertTemplate(frag, meta) {
   }
 }
 
-module.exports = { assertTemplate, countOf };
+/**
+ * 全库模板记录（懒加载后的缓存）。
+ *
+ * @type {Array<object>|null}
+ */
+let templateRecords = null;
+
+/**
+ * 懒加载生成器模块。
+ *
+ * 必须在函数体内调用：生成器在模块顶层 require 本文件，本文件若在模块顶层再
+ * require 生成器，就会形成「生成器 → harness → 生成器」的循环引用。
+ *
+ * @returns {object} scripts/gen-animation-templates.cjs 的导出命名空间
+ */
+function loadGenerator() {
+  return require(path.join(__dirname, 'gen-animation-templates.cjs'));
+}
+
+/**
+ * 取出全库模板记录（带缓存，保证结论与调用次数无关）。
+ *
+ * @returns {Array<object>} extractTemplates() 的 103 条记录
+ */
+function loadTemplateRecords() {
+  if (!templateRecords) {
+    templateRecords = loadGenerator().extractTemplates();
+  }
+  return templateRecords;
+}
+
+/**
+ * 对全库模板逐条跑 assertTemplate。
+ *
+ * @returns {{total:number, counts:{entr:number, emph:number, exit:number, path:number}}} 条数与分类计数
+ * @throws {Error} 首个违反不变量的模板
+ */
+function assertAllTemplates() {
+  const records = loadTemplateRecords();
+  const counts = { entr: 0, emph: 0, exit: 0, path: 0 };
+  for (const record of records) {
+    assertTemplate(record.xml, { key: record.presetKey, hasGrpId: record.hasGrpId });
+    if (Object.prototype.hasOwnProperty.call(counts, record.presetClass)) {
+      counts[record.presetClass] += 1;
+    }
+  }
+  return { total: records.length, counts };
+}
+
+/**
+ * 模板里是否存在把 style.visibility 置为 hidden 的 `<p:set>`。
+ *
+ * @param {string} xml 模板正文
+ * @returns {boolean} 是否存在这样的 `<p:set>`
+ */
+function hasVisibilityHide(xml) {
+  const blocks = xml.match(/<p:set\b[^>]*>[\s\S]*?<\/p:set>/g) || [];
+  return blocks.some(
+    (block) =>
+      block.indexOf('<p:attrName>style.visibility</p:attrName>') !== -1 &&
+      block.indexOf('<p:strVal val="hidden"/>') !== -1
+  );
+}
+
+/**
+ * 探针一：占位符覆盖。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @param {object} baseline 2026-11-24 实测基线
+ * @throws {Error} 任一占位符覆盖与实测基线不符
+ */
+function probePlaceholderCoverage(records, baseline) {
+  const expectedTotal = baseline.total;
+  const expectedDelayPerTemplate = baseline.delayPerTemplate;
+  const expectedDelayTotal = baseline.delayTotal;
+  const expectedDurTemplates = baseline.durTemplates;
+  const expectedDurAbsent = baseline.durAbsent;
+  const expectedGrpIdTemplates = baseline.grpIdTemplates;
+  const expectedPlaceholders = baseline.placeholders;
+
+  const seen = new Set();
+  const durAbsent = [];
+  let delayTotal = 0;
+  let durTemplates = 0;
+  let grpIdTemplates = 0;
+
+  for (const record of records) {
+    const xml = record.xml;
+    for (const token of xml.match(/__[A-Z]+__/g) || []) {
+      seen.add(token);
+    }
+    for (const required of ['__ID__', '__SPID__', '__NODETYPE__']) {
+      if (xml.indexOf(required) === -1) {
+        failWithPrefix(`Template ${record.presetKey}: placeholder ${required} is missing`);
+      }
+    }
+    const delays = countOf(xml, /__DELAY__/g);
+    if (delays !== expectedDelayPerTemplate) {
+      failWithPrefix(
+        `Template ${record.presetKey}: carries ${delays} __DELAY__ (expected ${expectedDelayPerTemplate})`
+      );
+    }
+    delayTotal += delays;
+    if (xml.indexOf('__DUR__') === -1) {
+      durAbsent.push(record.presetKey);
+    } else {
+      durTemplates += 1;
+    }
+    if (xml.indexOf('__GRPID__') !== -1) {
+      grpIdTemplates += 1;
+    }
+  }
+
+  const actualPlaceholders = Array.from(seen).sort();
+  const sortedExpected = expectedPlaceholders.slice().sort();
+  if (JSON.stringify(actualPlaceholders) !== JSON.stringify(sortedExpected)) {
+    failWithPrefix(
+      `Library: the placeholder set is [${actualPlaceholders.join(', ')}] ` +
+        `(expected [${sortedExpected.join(', ')}])`
+    );
+  }
+  if (records.length !== expectedTotal) {
+    failWithPrefix(`Library: ${records.length} template(s) (expected ${expectedTotal})`);
+  }
+  if (delayTotal !== expectedDelayTotal) {
+    failWithPrefix(
+      `Library: ${delayTotal} __DELAY__ in total (expected ${expectedDelayTotal})`
+    );
+  }
+  if (durTemplates !== expectedDurTemplates) {
+    failWithPrefix(
+      `Library: ${durTemplates} template(s) carry __DUR__ (expected ${expectedDurTemplates})`
+    );
+  }
+  const sortedAbsent = durAbsent.slice().sort();
+  const sortedDurAbsent = expectedDurAbsent.slice().sort();
+  if (JSON.stringify(sortedAbsent) !== JSON.stringify(sortedDurAbsent)) {
+    failWithPrefix(
+      `Library: the template(s) without __DUR__ are [${sortedAbsent.join(', ')}] ` +
+        `(expected [${sortedDurAbsent.join(', ')}])`
+    );
+  }
+  if (grpIdTemplates !== expectedGrpIdTemplates) {
+    failWithPrefix(
+      `Library: ${grpIdTemplates} template(s) carry __GRPID__ (expected ${expectedGrpIdTemplates})`
+    );
+  }
+}
+
+/**
+ * 探针二：退场特征。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @param {object} baseline 2026-11-24 实测基线
+ * @throws {Error} 任一退场特征与实测基线不符
+ */
+function probeExitCharacteristics(records, baseline) {
+  const expectedExitTemplates = baseline.exitTemplates;
+  const expectedTransitionOut = baseline.transitionOut;
+  const expectedTransitionOutKeys = baseline.transitionOutKeys;
+
+  const exits = records.filter((record) => record.presetClass === 'exit');
+  if (exits.length !== expectedExitTemplates) {
+    failWithPrefix(
+      `Library: ${exits.length} template(s) are presetClass "exit" (expected ${expectedExitTemplates})`
+    );
+  }
+
+  const transitionOut = [];
+  for (const record of records) {
+    const hides = hasVisibilityHide(record.xml);
+    if (record.presetClass === 'exit') {
+      if (!hides) {
+        failWithPrefix(
+          `Template ${record.presetKey}: the exit template has no <p:set> hiding style.visibility`
+        );
+      }
+      if (record.xml.indexOf('transition="out"') !== -1) {
+        transitionOut.push(record.presetKey);
+      }
+      continue;
+    }
+    if (record.xml.indexOf('presetClass="exit"') !== -1) {
+      failWithPrefix(
+        `Template ${record.presetKey}: a non-exit template declares presetClass="exit"`
+      );
+    }
+    if (hides) {
+      failWithPrefix(
+        `Template ${record.presetKey}: a non-exit template hides style.visibility`
+      );
+    }
+  }
+
+  const actualKeys = transitionOut.slice().sort();
+  const sortedExpected = expectedTransitionOutKeys.slice().sort();
+  if (actualKeys.length !== expectedTransitionOut) {
+    failWithPrefix(
+      `Library: ${actualKeys.length} exit template(s) carry transition="out" ` +
+        `(expected ${expectedTransitionOut})`
+    );
+  }
+  if (JSON.stringify(actualKeys) !== JSON.stringify(sortedExpected)) {
+    failWithPrefix(
+      `Library: the transition="out" exit templates are [${actualKeys.join(', ')}] ` +
+        `(expected [${sortedExpected.join(', ')}])`
+    );
+  }
+}
+
+/**
+ * 探针三：属性白名单。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @param {object} baseline 2026-11-24 实测基线
+ * @throws {Error} 任一属性名越界或正文里混入文本节点
+ */
+function probeAttributeAllowlist(records, baseline) {
+  const allowed = baseline.attrNames;
+
+  for (const record of records) {
+    const tags = record.xml.match(/<p:attrName>([^<]*)<\/p:attrName>/g) || [];
+    for (const tag of tags) {
+      const value = tag.slice('<p:attrName>'.length, tag.length - '</p:attrName>'.length);
+      if (allowed.indexOf(value) === -1) {
+        failWithPrefix(
+          `Template ${record.presetKey}: <p:attrName>${value}</p:attrName> is outside the allow list`
+        );
+      }
+    }
+    if (record.xml.indexOf('<a:t') !== -1) {
+      failWithPrefix(`Template ${record.presetKey}: the template body carries a text run (<a:t)`);
+    }
+    if (record.xml.indexOf('<p:txBody') !== -1) {
+      failWithPrefix(`Template ${record.presetKey}: the template body carries a <p:txBody>`);
+    }
+  }
+}
+
+/**
+ * 探针四：占位符位置与空值。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @throws {Error} 任一占位符位置错位或出现空替换值
+ */
+function probePlaceholderPlacement(records) {
+  for (const record of records) {
+    const xml = record.xml;
+    const indefinite = countOf(xml, /delay="indefinite"/g);
+    if (indefinite !== 1) {
+      failWithPrefix(
+        `Template ${record.presetKey}: ${indefinite} delay="indefinite" condition(s) (expected 1)`
+      );
+    }
+    let cursor = xml.indexOf('__DELAY__');
+    while (cursor !== -1) {
+      const tagStart = xml.lastIndexOf('<p:cond', cursor);
+      const tagEnd = xml.indexOf('>', cursor);
+      const tag = tagStart === -1 || tagEnd === -1 ? '' : xml.slice(tagStart, tagEnd + 1);
+      if (tag !== '<p:cond delay="__DELAY__"/>') {
+        failWithPrefix(
+          `Template ${record.presetKey}: __DELAY__ does not sit on a <p:cond delay="__DELAY__"/> ` +
+            `(found ${tag || '<none>'})`
+        );
+      }
+      cursor = xml.indexOf('__DELAY__', cursor + 1);
+    }
+    if (xml.indexOf('spid=""') !== -1) {
+      failWithPrefix(`Template ${record.presetKey}: carries an empty spid="" replacement`);
+    }
+    if (/(?<![\w:])id=""/.test(xml)) {
+      failWithPrefix(`Template ${record.presetKey}: carries an empty id="" replacement`);
+    }
+  }
+}
+
+/**
+ * 跑四组聚合探针（先跑全库断言，再跑探针）。
+ *
+ * @returns {number} 通过的模板条数
+ * @throws {Error} 任一聚合断言与实测基线不符
+ */
+function probeLibrary() {
+  const result = assertAllTemplates();
+  const records = loadTemplateRecords();
+  const baseline = {
+    total: 103,
+    delayPerTemplate: 2,
+    delayTotal: 206,
+    durTemplates: 102,
+    durAbsent: ['entrance_appear'],
+    grpIdTemplates: 95,
+    placeholders: ['__ID__', '__SPID__', '__GRPID__', '__NODETYPE__', '__DUR__', '__DELAY__'],
+    exitTemplates: 24,
+    transitionOut: 10,
+    transitionOutKeys: [
+      'exit_fade',
+      'exit_wheel_1',
+      'exit_wheel_2',
+      'exit_wheel_3',
+      'exit_wheel_4',
+      'exit_wheel_8',
+      'exit_wipe_top',
+      'exit_wipe_right',
+      'exit_wipe_bottom',
+      'exit_wipe_left',
+    ],
+    attrNames: [
+      'ppt_x',
+      'ppt_y',
+      'ppt_w',
+      'ppt_h',
+      'r',
+      'style.rotation',
+      'style.visibility',
+    ],
+  };
+  probePlaceholderCoverage(records, baseline);
+  probeExitCharacteristics(records, baseline);
+  probeAttributeAllowlist(records, baseline);
+  probePlaceholderPlacement(records);
+  return result.total;
+}
+
+/**
+ * CLI 入口。
+ *
+ * @param {string[]} argv 命令行参数
+ * @returns {number} 退出码（0 通过、2 缺少 --all）
+ */
+function main(argv) {
+  const args = Array.isArray(argv) ? argv : [];
+  if (args.indexOf('--all') === -1) {
+    process.stdout.write('usage: node scripts/assert-animation-templates.cjs --all\n');
+    return 2;
+  }
+  const result = assertAllTemplates();
+  probeLibrary();
+  const counts = result.counts;
+  process.stdout.write(
+    `OK: ${result.total} template(s) passed assertions ` +
+      `(entr=${counts.entr},emph=${counts.emph},exit=${counts.exit},path=${counts.path})\n`
+  );
+  return 0;
+}
+
+module.exports = { assertTemplate, countOf, assertAllTemplates, probeLibrary };
+
+if (require.main === module) {
+  let exitCode = 0;
+  try {
+    exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`${error && error.message ? error.message : String(error)}\n`);
+    exitCode = 1;
+  }
+  if (exitCode) {
+    process.exit(exitCode);
+  }
+}
