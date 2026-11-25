@@ -63,7 +63,7 @@ const { loadTsModule } = require(path.join(REPO, 'tests', 'load-animation-module
 const JSZip = require(path.join(REPO, 'node_modules', 'jszip'));
 
 const PptxGenJS = loadTsModule('src/pptxgen.ts').default;
-const { listEffects } = loadTsModule('src/animations/registry.ts');
+const { listEffects, ANIMATION_REGISTRY } = loadTsModule('src/animations/registry.ts');
 const { buildPageAnimationTiming } = loadTsModule('src/animations/engine.ts');
 
 /** 挂了动画的页（页号集合；一页可以挂多次 addAnimation，库会合并成一棵 timing）。 */
@@ -109,8 +109,10 @@ function attachAnimation(slide, slideNo, elId, config) {
  * @param {string} note 底部说明
  */
 function annotate(slide, title, note) {
-	slide.addText(title, { x: 0.35, y: 0.18, w: 9.3, h: 0.45, fontSize: 16, bold: true });
-	slide.addText(note, { x: 0.35, y: 4.7, w: 9.3, h: 0.75, fontSize: 11, color: '595959' });
+	// 固定中文字体：主题字体是 Calibri，粗体中文会落到回退字体，
+	// PowerPoint 导出成图时字形会叠压（UAT 目视核对要用得到）。
+	slide.addText(title, { x: 0.35, y: 0.18, w: 9.3, h: 0.45, fontSize: 16, bold: true, fontFace: 'Microsoft YaHei' });
+	slide.addText(note, { x: 0.35, y: 4.7, w: 9.3, h: 0.75, fontSize: 11, color: '595959', fontFace: 'Microsoft YaHei' });
 }
 
 /**
@@ -151,8 +153,8 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	annotate(slide, 'UAT-1 ｜ 同一形状 + 两个效果', '看动画窗格：文件不提示修复；两个效果各自独立成组（两条 <p:bldP> 同 spid、不同 grpId）。');
 	slide.addShape('rect', { id: 'card-a', x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: '4472C4' } });
 	const xml = attachAnimation(slide, 1, 'card-a', [
-		{ effect: 'fadeIn', duration: 500, trigger: 'click' },
-		{ effect: 'zoomIn', duration: 500, trigger: 'click' },
+		{ effect: 'entrance_fade', duration: 500, trigger: 'click' },
+		{ effect: 'entrance_zoom_in', duration: 500, trigger: 'click' },
 	]);
 	report.push({ page: 1, what: 'UAT-1 同一形状两效果', ...inspect(xml), xml });
 }
@@ -164,8 +166,8 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	slide.addShape('rect', { id: 'seq-a', x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: 'ED7D31' } });
 	// 触发树按「整页」规划 —— 同一页上的效果会排成一条序列。
 	const xml = attachAnimation(slide, 2, 'seq-a', [
-		{ effect: 'fadeIn', duration: 500, trigger: 'click' },
-		{ effect: 'zoomIn', duration: 500, trigger: 'meantime' },
+		{ effect: 'entrance_fade', duration: 500, trigger: 'click' },
+		{ effect: 'entrance_zoom_in', duration: 500, trigger: 'meantime' },
 	]);
 	report.push({ page: 2, what: 'UAT-2 click+meantime', ...inspect(xml), xml });
 }
@@ -175,7 +177,7 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	const slide = pptx.addSlide();
 	annotate(slide, 'UAT-3a ｜ 入场效果的 fill 极性', '真实样本：入场用 fill="hold"；修复后当前实现（engine.ts deriveFillForEffect）同样是 fill="hold"（debug 会话 node-demo-animation-noop 已修）。');
 	slide.addShape('rect', { id: 'entrance-1', x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: '70AD47' } });
-	const xml = attachAnimation(slide, 3, 'entrance-1', { effect: 'fadeIn', duration: 500 });
+	const xml = attachAnimation(slide, 3, 'entrance-1', { effect: 'entrance_fade', duration: 500 });
 	report.push({ page: 3, what: 'UAT-3a 入场 fill', ...inspect(xml), xml });
 }
 
@@ -184,7 +186,7 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	const slide = pptx.addSlide();
 	annotate(slide, 'UAT-3b ｜ 退场效果的 fill 极性', '真实样本里没有退场行为，退场极性无实证：按 OOXML 终态语义与注册表 defaultFill 取 hold（待真机验证）；当前实现给的是 fill="hold"。两页对照着看播放结果。');
 	slide.addShape('rect', { id: 'exit-1', x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: 'C00000' } });
-	const xml = attachAnimation(slide, 4, 'exit-1', { effect: 'fadeOut', duration: 500 });
+	const xml = attachAnimation(slide, 4, 'exit-1', { effect: 'exit_fade', duration: 500 });
 	report.push({ page: 4, what: 'UAT-3b 退场 fill', ...inspect(xml), xml });
 }
 
@@ -194,8 +196,8 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 	annotate(slide, 'SC-1 ｜ 两次 addAnimation 合并成一棵 timing', '两个形状各挂一个效果：调用顺序累积，写盘时合并成**一棵** <p:timing>（第二个是 meantime，挂在第一个后面）。');
 	slide.addShape('rect', { id: 'merge-a', x: 2.2, y: 2.1, w: 2.2, h: 1.3, fill: { color: '4472C4' } });
 	slide.addShape('rect', { id: 'merge-b', x: 5.6, y: 2.1, w: 2.2, h: 1.3, fill: { color: 'ED7D31' } });
-	attachAnimation(slide, 5, 'merge-a', { effect: 'fadeIn', duration: 500, trigger: 'click' });
-	const xml = attachAnimation(slide, 5, 'merge-b', { effect: 'zoomIn', duration: 500, trigger: 'meantime' });
+	attachAnimation(slide, 5, 'merge-a', { effect: 'entrance_fade', duration: 500, trigger: 'click' });
+	const xml = attachAnimation(slide, 5, 'merge-b', { effect: 'entrance_zoom_in', duration: 500, trigger: 'meantime' });
 	report.push({ page: 5, what: 'SC-1 两次调用合并', ...inspect(xml), xml });
 }
 
@@ -206,15 +208,17 @@ console.log(`效果目录：${effects.length} 个（来自 src/animations/regist
 effects.forEach((effect, index) => {
 	const slide = pptx.addSlide();
 	const slideNo = index + 6;
-	annotate(slide, `${index + 1}. ${effect}`, 'F5 连播：每页一个效果，动画只挂在这个蓝块上。');
+	annotate(slide, `第 ${slideNo} 页 ｜ ${index + 1}. ${effect}`, 'F5 连播：每页一个效果，动画只挂在这个蓝块上。');
 	const elId = `fx-${index}`;
 	slide.addShape('rect', { id: elId, x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: '5B9BD5' } });
 	try {
 		const xml = attachAnimation(slide, slideNo, elId, { effect, duration: 500 });
 		const info = inspect(xml);
+		const entry = ANIMATION_REGISTRY[effect];
+		const preset = entry ? `presetID=${entry.presetId} presetSubtype=${entry.presetSubtype}` : '(无映射)';
 		// 把事实写回页面上，翻页时不用回头查控制台。
-		slide.addText(`fill=${info.fills.join(',')}  ·  ${info.nodeTypes.join(' / ')}`, {
-			x: 0.35, y: 0.62, w: 9.3, h: 0.3, fontSize: 10, color: '808080',
+		slide.addText(`${preset}  ·  fill=${info.fills.join(',')}  ·  ${info.nodeTypes.join(' / ')}`, {
+			x: 0.35, y: 0.62, w: 9.3, h: 0.3, fontSize: 10, color: '808080', fontFace: 'Microsoft YaHei',
 		});
 		report.push({ page: slideNo, what: effect, ...info, xml });
 	} catch (err) {
@@ -229,7 +233,7 @@ effects.forEach((effect, index) => {
 await pptx.writeFile({ fileName: OUT_FILE });
 
 // ---------------------------------------------------------------------------
-// Phase 5 / VLD-01：生成之后自动跑一次整篇静态校验（基线 122 页 / 134 效果）
+// Phase 5 / VLD-01：生成之后自动跑一次整篇静态校验（基线：5 页场景 + 每个注册表效果 1 页）
 // ---------------------------------------------------------------------------
 
 // 整篇静态校验：与写盘闸门走同一套规则、同一份渲染结果（口径一致，D-15）。
@@ -383,12 +387,12 @@ console.log(`用 PowerPoint 打开后按 F5 逐页播放；控制台上的 bldP 
 
 // --- 静态校验报告（Phase 5 / VLD-01） ----------------------------------------
 console.log(`\n--- 动画静态校验（pptx.validateAnimations()，Phase 5 / VLD-01）---`);
-console.log(`页数：${validation.pages.length}（基线 122）`);
+console.log(`页数：${validation.pages.length}（基线 5 + ${effects.length} = ${5 + effects.length}）`);
 console.log(
 	`失败规则数：${validation.failedRules.length}` +
 		(validation.failedRules.length > 0 ? `（${validation.failedRules.join(', ')}）` : '')
 );
-console.log(`效果总数：${effectTotal}（基线 134）`);
+console.log(`效果总数：${effectTotal}（基线 ${effects.length} + 8 = ${effects.length + 8}）`);
 console.log(`结论：${validation.ok ? '全部规则通过' : '存在未通过的规则'} —— ${validation.summary}`);
 console.log('逐规则状态（pass / fail / na，按页统计）：');
 for (const stat of [...ruleStats.values()].sort((a, b) => a.rule.localeCompare(b.rule))) {
@@ -396,14 +400,22 @@ for (const stat of [...ruleStats.values()].sort((a, b) => a.rule.localeCompare(b
 }
 
 // --- 基线断言：模板改动之后页数 / 效果数不得漂移（D-36 / D-83） --------------
+// 页数 = 5 页场景页 + 每个注册表效果 1 页；效果总数 = 场景页那 8 个 + 注册表效果数。
+// EFFECT_COUNT 是**注册表效果数**的基线：Phase 2 重建后库里是 103 个效果
+// （重建前这个 demo 录的是 122 页 / 134 效果，是旧库的数，早已过时）。
+// 库里效果数自身的契约由 scripts/assert-registry-contract.cjs 守；这里守的是
+// 「5 页场景 + 每效果一页」这套结构没被动过（某效果挂不上 ⇒ 页数或效果数对不上）。
+const EFFECT_COUNT = 103;
+const EXPECTED_PAGE_COUNT = 5 + EFFECT_COUNT;
+const EXPECTED_EFFECT_TOTAL = EFFECT_COUNT + 8;
 const baselineProblems = [];
-const pageCountOk = validation.pages.length === 122;
-const effectCountOk = effectTotal === 134;
+const pageCountOk = validation.pages.length === EXPECTED_PAGE_COUNT;
+const effectCountOk = effectTotal === EXPECTED_EFFECT_TOTAL;
 if (!pageCountOk) {
-	baselineProblems.push(`页数 ${validation.pages.length} ≠ 基线 122`);
+	baselineProblems.push(`页数 ${validation.pages.length} ≠ 基线 ${EXPECTED_PAGE_COUNT}`);
 }
 if (!effectCountOk) {
-	baselineProblems.push(`效果总数 ${effectTotal} ≠ 基线 134`);
+	baselineProblems.push(`效果总数 ${effectTotal} ≠ 基线 ${EXPECTED_EFFECT_TOTAL}`);
 }
 if (!validation.ok) {
 	baselineProblems.push(`静态校验未通过（失败规则：${validation.failedRules.join(', ') || '未知'}）`);
