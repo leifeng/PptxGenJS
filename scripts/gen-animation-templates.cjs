@@ -109,7 +109,8 @@ function readCorpus() {
   const names = listCorpusFiles();
   if (names.length !== EXPECTED_CORPUS_PAGES) {
     throw new Error(
-      `ERROR: the corpus holds ${names.length} slide files (expected ${EXPECTED_CORPUS_PAGES}) in ${WPS_CORPUS_DIR}`
+      `${ERROR_PREFIX}the corpus holds ${names.length} slide files ` +
+        `(expected ${EXPECTED_CORPUS_PAGES}) in ${WPS_CORPUS_DIR}`
     );
   }
   return names.map((absolute) => ({
@@ -131,11 +132,13 @@ function parseHeader(text, name) {
   const triplet = text.match(/presetID=(\d+)\s+presetClass=([a-z]+)\s+presetSubtype=(\d+)/);
   const behaviour = text.match(/行为节点:\s*([^>]*?)-->/);
   if (!page || !key || !triplet) {
-    throw new Error(`ERROR: ${name} header does not carry a page, an animation key and a preset triplet`);
+    throw new Error(
+      `${ERROR_PREFIX}${name} header does not carry a page, an animation key and a preset triplet`
+    );
   }
   const named = CORPUS_NAME_RE.exec(name);
   if (named && named[2] !== key[1]) {
-    throw new Error(`ERROR: ${name} header key "${key[1]}" disagrees with the file name`);
+    throw new Error(`${ERROR_PREFIX}${name} header key "${key[1]}" disagrees with the file name`);
   }
   return {
     page: Number(page[1]),
@@ -160,11 +163,11 @@ function parseHeader(text, name) {
 function findMainSequenceStart(xml, name) {
   const mainSeq = xml.indexOf('nodeType="mainSeq"');
   if (mainSeq === -1) {
-    throw new Error(`ERROR: no mainSeq found in ${name}`);
+    throw new Error(`${ERROR_PREFIX}no mainSeq found in ${name}`);
   }
   const open = xml.indexOf('<p:childTnLst>', mainSeq);
   if (open === -1) {
-    throw new Error(`ERROR: mainSeq has no <p:childTnLst> in ${name}`);
+    throw new Error(`${ERROR_PREFIX}mainSeq has no <p:childTnLst> in ${name}`);
   }
   return open + '<p:childTnLst>'.length;
 }
@@ -205,7 +208,7 @@ function extractRawContainers(xml, name) {
   }
 
   if (open !== -1) {
-    throw new Error(`ERROR: unbalanced <p:par> in ${name || 'the corpus file'}`);
+    throw new Error(`${ERROR_PREFIX}unbalanced <p:par> in ${name || 'the corpus file'}`);
   }
   return containers;
 }
@@ -244,11 +247,13 @@ function readMeta(slice) {
     match = cTnRe.exec(slice);
   }
   if (tags.length < 3) {
-    throw new Error('ERROR: template does not have the three-layer <p:cTn> skeleton');
+    throw new Error(`${ERROR_PREFIX}template does not have the three-layer <p:cTn> skeleton`);
   }
   const attrs = parseAttributes(tags[2]);
   if (!attrs.presetID || !attrs.presetClass || attrs.presetSubtype === undefined) {
-    throw new Error('ERROR: inner <p:cTn> misses presetID / presetClass / presetSubtype');
+    throw new Error(
+      `${ERROR_PREFIX}inner <p:cTn> misses presetID / presetClass / presetSubtype`
+    );
   }
   return {
     presetId: Number(attrs.presetID),
@@ -386,13 +391,16 @@ function collectEasing(slice) {
 function extractTemplates() {
   const corpus = readCorpus();
   const byKey = new Map();
+  // 键冲突收集箱（D-05）：先全部收齐，循环结束后一次报出。
+  const conflicts = [];
 
   for (const file of corpus) {
     const header = parseHeader(file.text, file.name);
     const containers = extractRawContainers(file.text, file.name);
     if (containers.length !== 1) {
       throw new Error(
-        `ERROR: ${file.name} carries ${containers.length} top-level <p:par> containers (expected exactly 1)`
+        `${ERROR_PREFIX}${file.name} carries ${containers.length} top-level ` +
+          `<p:par> containers (expected exactly 1)`
       );
     }
 
@@ -400,7 +408,9 @@ function extractTemplates() {
     // 属性与自闭合形式都没变，只是标签内的填充空白，assertTemplate 的骨架断言也认这一种写法。
     const raw = containers[0].replace(/\s+\/>/g, '/>');
     if (raw.indexOf('\n') !== -1) {
-      throw new Error(`ERROR: ${file.name} does not keep its timing fragment on a single line`);
+      throw new Error(
+        `${ERROR_PREFIX}${file.name} does not keep its timing fragment on a single line`
+      );
     }
     const meta = readMeta(raw);
     if (
@@ -409,7 +419,7 @@ function extractTemplates() {
       meta.presetSubtype !== header.presetSubtype
     ) {
       throw new Error(
-        `ERROR: ${file.name} header triplet disagrees with its body ` +
+        `${ERROR_PREFIX}${file.name} header triplet disagrees with its body ` +
           `(body says ${meta.presetClass}:${meta.presetId}:${meta.presetSubtype})`
       );
     }
@@ -421,10 +431,13 @@ function extractTemplates() {
     if (byKey.has(header.key)) {
       const known = byKey.get(header.key);
       if (known.xml !== template) {
-        throw new Error(
-          `ERROR: pages ${known.slides.join(' / ')} and ${header.page} share the key "${header.key}" ` +
-            'but carry different template bodies'
-        );
+        // 收集而不是立刻抛（D-05）：一次把所有冲突报齐，别让人修一个跑一次。
+        // 正文不回显 —— 只记键名、两个页码与首个差异行。
+        conflicts.push({
+          key: header.key,
+          pages: [known.slides[0], header.page],
+          line: firstDifferingLine(known.xml, template),
+        });
       }
       known.slides.push(header.page);
       continue;
@@ -446,12 +459,31 @@ function extractTemplates() {
     });
   }
 
+  // 键冲突一次报齐（D-05）：逐条列出键名、两个页码与首个差异行。
+  if (conflicts.length > 0) {
+    const details = conflicts.map(
+      (conflict) =>
+        `${conflict.key}（页 ${conflict.pages[0]} 与 页 ${conflict.pages[1]} ` +
+        `正文不同，首个差异行 ${conflict.line}）`
+    );
+    throw new Error(
+      `${ERROR_PREFIX}${conflicts.length} key conflict(s) in the corpus:\n` +
+        details.join('\n')
+    );
+  }
+
   if (byKey.size !== EXPECTED_CORPUS_KEYS) {
-    throw new Error(`ERROR: the corpus yields ${byKey.size} animation keys (expected ${EXPECTED_CORPUS_KEYS})`);
+    throw new Error(
+      `${ERROR_PREFIX}the corpus yields ${byKey.size} animation keys ` +
+        `(expected ${EXPECTED_CORPUS_KEYS})`
+    );
   }
   const pages = [...byKey.values()].reduce((sum, one) => sum + one.slides.length, 0);
   if (pages !== EXPECTED_CORPUS_PAGES) {
-    throw new Error(`ERROR: the corpus templates cover ${pages} pages (expected ${EXPECTED_CORPUS_PAGES})`);
+    throw new Error(
+      `${ERROR_PREFIX}the corpus templates cover ${pages} pages ` +
+        `(expected ${EXPECTED_CORPUS_PAGES})`
+    );
   }
 
   // 全库条数自校验：发射出去的库必须正好是这些数。
@@ -465,16 +497,22 @@ function extractTemplates() {
     const expected = LIBRARY_COUNTS[definition.presetClass];
     if (actual !== expected) {
       throw new Error(
-        `ERROR: the ${definition.presetClass} class carries ${actual} templates (expected ${expected})`
+        `${ERROR_PREFIX}the ${definition.presetClass} class carries ${actual} templates ` +
+          `(expected ${expected})`
       );
     }
     total += actual;
   }
   if (total !== EXPECTED_LIBRARY_TOTAL) {
-    throw new Error(`ERROR: the library stores ${total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`);
+    throw new Error(
+      `${ERROR_PREFIX}the library stores ${total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`
+    );
   }
   if (total !== EXPECTED_CORPUS_BODIES) {
-    throw new Error(`ERROR: the library stores ${total} distinct bodies (expected ${EXPECTED_CORPUS_BODIES})`);
+    throw new Error(
+      `${ERROR_PREFIX}the library stores ${total} distinct bodies ` +
+        `(expected ${EXPECTED_CORPUS_BODIES})`
+    );
   }
 
   const templates = [...byKey.values()];
@@ -659,12 +697,17 @@ function checkAll() {
   for (const relativePath of Object.keys(files).sort()) {
     const absolute = path.join(REPO_ROOT, relativePath);
     if (!fs.existsSync(absolute)) {
-      throw new Error(`ERROR: ${relativePath} does not exist — run node scripts/gen-animation-templates.cjs`);
+      throw new Error(
+        `${ERROR_PREFIX}${relativePath} does not exist — ` +
+          'run node scripts/gen-animation-templates.cjs'
+      );
     }
     const current = fs.readFileSync(absolute, 'utf8');
     if (current !== files[relativePath]) {
       const line = firstDifferingLine(current, files[relativePath]);
-      throw new Error(`ERROR: ${relativePath} differs from the generator output at line ${line}`);
+      throw new Error(
+        `${ERROR_PREFIX}${relativePath} differs from the generator output at line ${line}`
+      );
     }
     checked.push(relativePath);
   }
