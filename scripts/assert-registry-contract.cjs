@@ -192,10 +192,27 @@ function checkRuntimeExportSurface(registryModule) {
     actual.length === expected.length && actual.every((name, index) => name === expected[index]);
   if (actual.length !== EXPECTED_RUNTIME_EXPORT_COUNT || !sameNameList) {
     fail(
-      `registry.ts exports ${actual.length} runtime symbols ` +
-        `(expected ${EXPECTED_RUNTIME_EXPORT_COUNT}): ${actual.join(', ')}`
+      `registry.ts runtime export surface does not match the expected ` +
+        `${EXPECTED_RUNTIME_EXPORT_COUNT} symbols ` +
+        `(got ${actual.length}: ${actual.join(', ')})`
     );
   }
+}
+
+/**
+ * 窄接口：只断言 registry.ts 的运行时导出面恰 11 个符号（D-14）。
+ *
+ * 供 `node scripts/gen-animation-templates.cjs --check` 内嵌调用：只加载
+ * src/animations/registry.ts 并核对「6 个契约符号 + 5 个非契约兼容符号」，
+ * 不触发 103 键 / 错误文案 / 排序等其余守卫，也不打印任何输出。
+ *
+ * @returns {number} 运行时导出符号数（恰 11）
+ * @throws {Error} 导出面不符时抛出（统一前缀）
+ */
+function checkRegistryExportSurface() {
+  const registryModule = loadModule('../src/animations/registry.ts', 'src/animations/registry.ts');
+  checkRuntimeExportSurface(registryModule);
+  return EXPECTED_RUNTIME_EXPORT_COUNT;
 }
 
 /**
@@ -727,6 +744,7 @@ function checkRegistryContract() {
 
 module.exports = {
   checkRegistryContract,
+  checkRegistryExportSurface,
   CONTRACT_SYMBOLS,
   COMPAT_SYMBOLS,
   EXPECTED_RUNTIME_EXPORT_COUNT,

@@ -817,11 +817,33 @@ function assertNothingWritten(before, generatedFiles, corpusFiles) {
 }
 
 /**
- * `--check` 的三步编排（D-02 / G-10）。
+ * 把内嵌守卫的失败原因包装成生成器自己的统一前缀。
+ *
+ * 守卫自己的前缀（`ERROR: <守卫脚本名>() error: `）会被摘掉，避免双前缀；
+ * 原因文本原样保留 —— 原始原因不得丢失。
+ *
+ * @param {string} label 守卫标签（registry / publish）
+ * @param {*} error 守卫抛出的错误
+ * @returns {Error} 包装后的错误
+ */
+function wrapGuardFailure(label, error) {
+  const raw = error && error.message ? error.message : String(error);
+  const marker = raw.indexOf('() error: ');
+  const reason =
+    raw.indexOf('ERROR: ') === 0 && marker !== -1 ? raw.slice(marker + '() error: '.length) : raw;
+  return new Error(`${ERROR_PREFIX}${label} guard failed: ${reason}`);
+}
+
+/**
+ * `--check` 的四步编排（D-02 / G-10 / D-14）。
  *
  * 第一步：5 个生成文件的逐字节比对（checkAll）。
  * 第二步：103 次 assertTemplate —— 同一进程内连跑两次，两次结论必须一致（AC-47）。
- * 第三步：写盘自证 —— 三步跑完，5 个生成文件与 104 个语料文件一个字节都没动过。
+ * 第三步：registry.ts 的运行时导出面恰 11 个（内嵌守卫 D-14）。
+ * 第四步：package.json 的发布面恰为 ['dist','types']（内嵌守卫 D-14）。
+ *
+ * 四步全过、且写盘自证确认一个字节都没写之后，才按固定顺序一次性打印五行 OK；
+ * 任一步失败都只报该步的错误，五行 OK 一行都不许打印。
  *
  * @returns {void}
  * @throws {Error} 任一步失败时抛出（统一前缀）
@@ -836,10 +858,9 @@ function runCheck() {
 
   // 第一步：5 个生成文件的逐字节比对。
   const checked = checkAll();
-  console.log(`OK: ${checked.length} generated file(s) match the committed sources:`);
-  for (const relativePath of checked) {
-    console.log(`  - ${relativePath}`);
-  }
+  const okGenerated = [`OK: ${checked.length} generated file(s) match the committed sources:`]
+    .concat(checked.map((relativePath) => `  - ${relativePath}`))
+    .join('\n');
 
   // 第二步：103 次 assertTemplate。连跑两次，两次结论必须一致（AC-47）。
   const first = assertAllTemplates();
@@ -862,14 +883,34 @@ function runCheck() {
       `${ERROR_PREFIX}the library stores ${first.total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`
     );
   }
-  console.log(
+  const okTemplates =
     `OK: ${first.total} template(s) passed assertions ` +
-      `(entr=${counts.entr},emph=${counts.emph},exit=${counts.exit},path=${counts.path})`
-  );
+    `(entr=${counts.entr},emph=${counts.emph},exit=${counts.exit},path=${counts.path})`;
 
-  // 第三步：写盘自证。
+  // 第三步：registry.ts 的运行时导出面恰 11 个（内嵌守卫 D-14）。
+  let registryExportCount = 0;
+  try {
+    registryExportCount = require('./assert-registry-contract.cjs').checkRegistryExportSurface();
+  } catch (error) {
+    throw wrapGuardFailure('registry', error);
+  }
+  const okRegistry = `OK: registry export surface = ${registryExportCount} runtime symbols`;
+
+  // 第四步：package.json 的发布面恰为 ['dist','types']（内嵌守卫 D-14）。
+  let publishFiles = [];
+  try {
+    publishFiles = require('./assert-publish-surface.cjs').checkPublishSurface();
+  } catch (error) {
+    throw wrapGuardFailure('publish', error);
+  }
+  const okPublish = `OK: publish surface is exactly [${publishFiles.join(', ')}]`;
+
+  // 写盘自证：四步跑完，5 个生成文件与 104 个语料文件一个字节都没动过。
   assertNothingWritten(before, generatedFiles, corpusFiles);
-  console.log('OK: --check wrote nothing (mtime/size unchanged)');
+  const okNoWrite = 'OK: --check wrote nothing (mtime/size unchanged)';
+
+  // 五行 OK 一次性打印，顺序固定。
+  console.log([okGenerated, okTemplates, okNoWrite, okRegistry, okPublish].join('\n'));
 }
 
 /**

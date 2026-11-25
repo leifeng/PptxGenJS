@@ -276,11 +276,11 @@ function checkScripts(pkg, problems) {
 }
 
 /**
- * 跑完整道发布面守卫。
+ * 跑完整道发布面守卫（CLI 用：三条断言一起收）。
  *
  * @returns {string[]} 全部违规项（空数组表示通过）
  */
-function checkPublishSurface() {
+function collectPublishSurfaceProblems() {
   const pkg = readPackageJson();
   const problems = [];
   checkFilesWhitelist(pkg, problems);
@@ -290,12 +290,38 @@ function checkPublishSurface() {
 }
 
 /**
+ * 窄接口：只做发布面的两条断言（files 白名单 + 发布字段扫描）。
+ *
+ * 供 `node scripts/gen-animation-templates.cjs --check` 内嵌调用：package.json
+ * 的 files 必须严格等于 ['dist','types']，发布字段里不得漏出语料路径特征。
+ * 不打印任何输出 —— 失败时抛带统一前缀的错误，由调用方决定退出码与文案。
+ *
+ * @returns {string[]} 通过校验的 files 白名单
+ * @throws {Error} 任一条断言不成立时抛出（统一前缀）
+ */
+function checkPublishSurface() {
+  const pkg = readPackageJson();
+  const problems = [];
+  checkFilesWhitelist(pkg, problems);
+  checkPublishFields(pkg, problems);
+  if (problems.length) {
+    throw new Error(
+      ERROR_PREFIX +
+        problems.length +
+        ' publish-surface violation(s):\n  ' +
+        problems.join('\n  ')
+    );
+  }
+  return pkg.files.slice();
+}
+
+/**
  * CLI 入口。
  *
  * @returns {number} 退出码（0 通过、1 有违规）
  */
 function main() {
-  const problems = checkPublishSurface();
+  const problems = collectPublishSurfaceProblems();
   if (problems.length) {
     process.stderr.write(
       ERROR_PREFIX +
