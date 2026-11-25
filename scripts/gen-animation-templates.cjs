@@ -23,6 +23,8 @@
  * 用法：
  *   node scripts/gen-animation-templates.cjs            写入 src/animations/*
  *   node scripts/gen-animation-templates.cjs --check    只比对，不写盘
+ *
+ * 旗标白名单：除 `--check` 外的任何参数都会被拒绝（退出码 2），不会落进写盘分支。
  */
 
 'use strict';
@@ -508,9 +510,12 @@ function extractTemplates() {
       `${ERROR_PREFIX}the library stores ${total} templates (expected ${EXPECTED_LIBRARY_TOTAL})`
     );
   }
-  if (total !== EXPECTED_CORPUS_BODIES) {
+  // 「distinct bodies」必须真的去重统计：模板条数与去重后的正文条数是两个量，
+  // 用同一个 total 比两次是恒真断言，等于没有断言。
+  const distinctBodies = new Set([...byKey.values()].map((one) => one.xml)).size;
+  if (distinctBodies !== EXPECTED_CORPUS_BODIES) {
     throw new Error(
-      `${ERROR_PREFIX}the library stores ${total} distinct bodies ` +
+      `${ERROR_PREFIX}the library stores ${distinctBodies} distinct bodies ` +
         `(expected ${EXPECTED_CORPUS_BODIES})`
     );
   }
@@ -916,10 +921,21 @@ function runCheck() {
 /**
  * CLI 入口。
  *
+ * 旗标白名单：只认 `--check`。未知旗标（例如把 `--check` 拼成 `--chek`）一律
+ * 拒绝并以退出码 2 结束 —— 绝不静默落进写盘分支去覆盖 5 个受跟踪生成物。
+ *
  * @param {string[]} argv 命令行参数
+ * @returns {number} 退出码（0 正常、2 参数不合法）
  */
 function main(argv) {
-  const checkOnly = argv.indexOf('--check') !== -1;
+  const args = Array.isArray(argv) ? argv : [];
+  const unknownArgs = args.filter((arg) => arg !== '--check');
+  if (unknownArgs.length > 0) {
+    console.error(`${ERROR_PREFIX}unknown argument(s): ${unknownArgs.join(', ')}`);
+    console.log('usage: node scripts/gen-animation-templates.cjs [--check]');
+    return 2;
+  }
+  const checkOnly = args.indexOf('--check') !== -1;
 
   if (checkOnly) {
     runCheck();
@@ -962,10 +978,14 @@ module.exports = {
 };
 
 if (require.main === module) {
+  let exitCode = 0;
   try {
-    main(process.argv.slice(2));
+    exitCode = main(process.argv.slice(2));
   } catch (error) {
     console.error(error && error.message ? error.message : error);
-    process.exit(1);
+    exitCode = 1;
+  }
+  if (exitCode) {
+    process.exit(exitCode);
   }
 }

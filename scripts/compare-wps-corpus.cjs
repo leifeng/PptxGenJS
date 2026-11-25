@@ -9,7 +9,8 @@
  *   - src/animations/MANIFEST.json                  （生成器产物，与四张模板表同源）
  *
  * 产出：specs/wps-office-animation/KEY-MAPPING.md（生成物，勿手改）。
- * --check 只比对不写盘，发现不一致时以非零码退出。
+ * --check 只比对不写盘：既比对语料/规格/MANIFEST 三方，也把已入库的
+ * KEY-MAPPING.md 与内存里重建出来的正文逐字节比对，发现不一致时以非零码退出。
  *
  * 约定：语料是唯一权威。文档第 5 节表必须与语料逐条一致，MANIFEST.json 里的
  * 103 条模板必须与语料一一对应（实例键 + 三元组都要对上）。
@@ -135,6 +136,25 @@ function countByClass(triplets) {
     counts[cls] = (counts[cls] || 0) + 1;
   }
   return counts;
+}
+
+/**
+ * 找出两段文本第一处不同的行号（1 起算）。
+ *
+ * @param {string} current 已入库的文本
+ * @param {string} expected 重建出来的文本
+ * @returns {number} 行号；两段文本相同时返回 0
+ */
+function firstDifferingLine(current, expected) {
+  const a = current.split('\n');
+  const b = expected.split('\n');
+  const length = Math.max(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    if (a[i] !== b[i]) {
+      return i + 1;
+    }
+  }
+  return 0;
 }
 
 function main() {
@@ -267,7 +287,25 @@ function main() {
   }
   const report = lines.join('\n') + '\n';
 
-  if (!checkOnly) fs.writeFileSync(OUTPUT, report, 'utf8');
+  // KEY-MAPPING.md 是受跟踪的生成物：--check 必须把它一起纳入比对，否则它可以在
+  // 两次生成之间静默漂移（AC-11 / AC-68：它由本脚本的 --check 把关）。
+  const mappingProblems = [];
+  if (checkOnly) {
+    if (!fs.existsSync(OUTPUT)) {
+      mappingProblems.push('KEY-MAPPING.md is missing (run: node scripts/compare-wps-corpus.cjs)');
+    } else {
+      const onDisk = fs.readFileSync(OUTPUT, 'utf8');
+      if (onDisk !== report) {
+        mappingProblems.push(
+          'KEY-MAPPING.md differs from the rebuilt report at line ' +
+            firstDifferingLine(onDisk, report) +
+            ' (run: node scripts/compare-wps-corpus.cjs)'
+        );
+      }
+    }
+  } else {
+    fs.writeFileSync(OUTPUT, report, 'utf8');
+  }
   process.stdout.write(
     'pages=' + instances.length +
       ' keys=' + uniqueKeys.size +
@@ -280,6 +318,10 @@ function main() {
   );
   if (problems.length) {
     process.stderr.write(ERROR_PREFIX + problems.length + ' corpus/spec disagreement(s):\n  ' + problems.join('\n  ') + '\n');
+    process.exit(1);
+  }
+  if (mappingProblems.length) {
+    process.stderr.write(ERROR_PREFIX + mappingProblems.length + ' generated-file disagreement(s):\n  ' + mappingProblems.join('\n  ') + '\n');
     process.exit(1);
   }
   process.stdout.write('OK' + (checkOnly ? ' (check only, nothing written)' : ' -> ' + OUTPUT) + '\n');

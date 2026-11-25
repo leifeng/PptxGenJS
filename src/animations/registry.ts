@@ -682,46 +682,47 @@ export function getEffectByPreset(
  * 语料重建后没有降级映射、没有组合体、没有参数面：命中就是 1:1。
  *
  * @param {string} effect 效果名（实例键）
- * @param {ResolveOptions} [opts] 选项
+ * @param {ResolveOptions} [opts] 选项；传 `null` 等同于不传（缺省归一，不新增错误码）
  * @returns {ResolveResult} 解析结果
  * @throws {Error} 效果名不存在、type 不匹配、方向或参数不合法时抛错
  */
-export function resolveEffect(effect: string, opts: ResolveOptions = {}): ResolveResult {
+export function resolveEffect(effect: string, opts?: ResolveOptions | null): ResolveResult {
+  const options: ResolveOptions = opts || {};
   const entry = getRegistryEntry(effect);
   if (!entry) {
     throw unknownEffectError(effect);
   }
 
-  if (opts.type !== undefined) {
-    if (VALID_TYPES.indexOf(opts.type) === -1) {
+  if (options.type !== undefined) {
+    if (VALID_TYPES.indexOf(options.type) === -1) {
       throw resolverError(
         'resolveEffect',
-        `效果 "${escapeForMessage(effect)}" 的 type "${escapeForMessage(opts.type)}" 不是合法的家族名。` +
+        `效果 "${escapeForMessage(effect)}" 的 type "${escapeForMessage(options.type)}" 不是合法的家族名。` +
           `可用 type：${VALID_TYPES.join('、')}。`,
         ERROR_CODES.INVALID_TYPE
       );
     }
-    if (opts.type !== entry.type) {
+    if (options.type !== entry.type) {
       throw resolverError(
         'resolveEffect',
-        `效果 "${escapeForMessage(effect)}" 属于 "${entry.type}"，却被请求为 "${opts.type}"。` +
+        `效果 "${escapeForMessage(effect)}" 属于 "${entry.type}"，却被请求为 "${options.type}"。` +
           `type 必须与效果家族一致（文档 §8 第②项；可用 type：${VALID_TYPES.join('、')}）。`,
         ERROR_CODES.TYPE_MISMATCH
       );
     }
   }
 
-  if (opts.direction !== undefined) {
+  if (options.direction !== undefined) {
     throw resolverError(
       'resolveEffect',
       `效果 "${escapeForMessage(effect)}" 的方向已折进动画键名（文档 §5），不再接受 ` +
-        `direction="${escapeForMessage(opts.direction)}"。要换方向请直接换带方向的键名` +
+        `direction="${escapeForMessage(options.direction)}"。要换方向请直接换带方向的键名` +
         `（例：entrance_fly_bottom / exit_zoom_out_right）；可用方向取值：${VALID_DIRECTIONS.join('、')}。`,
       ERROR_CODES.DIRECTION_REJECTED
     );
   }
 
-  const requested = opts.params || {};
+  const requested = options.params || {};
   const requestedKeys = Object.keys(requested);
   const requestedDirectionKeys = requestedKeys.filter(isDirectionParamKey);
   if (requestedDirectionKeys.length > 0) {
