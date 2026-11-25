@@ -28,13 +28,17 @@
  *      而 `<p:set>` 节点的 `dur` 必须保持字面值（OQ-08 的两半都要守住）。
  *
  * 本文件同时是 Phase 02 的闸门 CLI：`node scripts/assert-animation-templates.cjs --all`
- * 先逐条断言全库模板，再跑四组聚合探针（占位符覆盖 / 退场特征 / 属性白名单 /
- * 占位符位置与空值），成功打印单行 OK 摘要，失败抛带统一前缀的错误。
+ * 先逐条断言全库模板，再跑六组聚合探针（占位符覆盖 / 退场特征 / 属性白名单 /
+ * 占位符位置与空值 / MANIFEST 形状与分表顺序 / 库容边界），成功打印单行 OK 摘要，
+ * 失败抛带统一前缀的错误。
  */
 
 'use strict';
 
+const fs = require('fs');
 const path = require('path');
+
+const { ANIMATIONS_DIR } = require('./paths.cjs');
 
 /** 全仓统一的错误前缀（D-06）：'ERROR: <source>() error: <reason>'。 */
 const ERROR_PREFIX = 'ERROR: assert-animation-templates.cjs() error: ';
@@ -62,6 +66,62 @@ const DURATION_ELEMENTS = [
   'p:animClr',
   'p:animMotion',
 ];
+
+/**
+ * MANIFEST 的顶层键集合（形状契约）。
+ *
+ * @type {string[]}
+ */
+const MANIFEST_TOP_LEVEL_KEYS = [
+  'manifestVersion',
+  'generator',
+  'sourceOfTruth',
+  'notes',
+  'counts',
+  'templates',
+];
+
+/**
+ * MANIFEST 里每条模板记录的键集合（形状契约）。
+ *
+ * @type {string[]}
+ */
+const MANIFEST_TEMPLATE_KEYS = [
+  'key',
+  'presetClass',
+  'presetId',
+  'presetSubtype',
+  'slides',
+  'defaultDuration',
+  'easing',
+  'hasFormula',
+  'hasGrpId',
+  'behaviour',
+];
+
+/**
+ * MANIFEST 的分表顺序（AC-57：先 emph，再 entr，再 exit，最后 path —— 不是字典序）。
+ *
+ * @type {string[]}
+ */
+const MANIFEST_CLASS_ORDER = ['emph', 'entr', 'exit', 'path'];
+
+/**
+ * 四类分表的期望条数。
+ *
+ * @type {{entr:number,emph:number,exit:number,path:number}}
+ */
+const EXPECTED_CLASS_COUNTS = { entr: 56, emph: 22, exit: 24, path: 1 };
+
+/**
+ * 唯一允许承载两页的模板（第 64 / 65 页同源）。
+ *
+ * @type {{key:string, slides:number[]}}
+ */
+const EXPECTED_MULTI_SLIDE_TEMPLATE = {
+  key: 'emphasis_grow_shrink_grow_vertical',
+  slides: [64, 65],
+};
 
 /**
  * 统计匹配数。
@@ -640,7 +700,264 @@ function probePlaceholderPlacement(records) {
 }
 
 /**
- * 跑四组聚合探针（先跑全库断言，再跑探针）。
+ * 把一个普通对象拆成排序后的键值对（比较时忽略键序）。
+ *
+ * @param {object} value 待拆分的对象
+ * @returns {Array<[string, *]>} 排序后的键值对
+ */
+function sortedEntries(value) {
+  return Object.keys(value)
+    .sort()
+    .map((key) => [key, value[key]]);
+}
+
+/**
+ * 把 presetClass 序列压成「类×条数」的短描述。
+ *
+ * @param {string[]} sequence presetClass 序列
+ * @returns {string} 短描述（例：emph×22, entr×56, exit×24, path×1）
+ */
+function describeClassRuns(sequence) {
+  const runs = [];
+  for (const name of sequence) {
+    const last = runs[runs.length - 1];
+    if (last && last.name === name) {
+      last.count += 1;
+      continue;
+    }
+    runs.push({ name, count: 1 });
+  }
+  return runs.map((run) => `${run.name}×${run.count}`).join(', ');
+}
+
+/**
+ * 读出 MANIFEST.json 的原始字节与解析结果。
+ *
+ * @returns {{raw:Buffer, parsed:object}} 原始字节与解析后的清单
+ * @throws {Error} 文件缺失、带 BOM 或不是合法 JSON
+ */
+function readManifest() {
+  const manifestPath = path.join(ANIMATIONS_DIR, 'MANIFEST.json');
+  let raw;
+  try {
+    raw = fs.readFileSync(manifestPath);
+  } catch (error) {
+    failWithPrefix(`Manifest: cannot read ${manifestPath} (${error.message})`);
+  }
+  if (raw.length >= 3 && raw[0] === 0xef && raw[1] === 0xbb && raw[2] === 0xbf) {
+    failWithPrefix('Manifest: the file starts with a UTF-8 BOM');
+  }
+  try {
+    return { raw, parsed: JSON.parse(raw.toString('utf8')) };
+  } catch (error) {
+    failWithPrefix(`Manifest: the file is not valid JSON (${error.message})`);
+  }
+  return null;
+}
+
+/**
+ * 探针五：MANIFEST 的形状与分表顺序。
+ *
+ * @returns {number} 清单里的模板条数
+ * @throws {Error} 任一形状 / 顺序契约被违反
+ */
+function probeManifestShapeAndOrder() {
+  const manifest = readManifest();
+  const data = manifest.parsed;
+  const templates = Array.isArray(data.templates) ? data.templates : [];
+
+  if (data.manifestVersion !== 2) {
+    failWithPrefix(
+      `Manifest: manifestVersion is ${JSON.stringify(data.manifestVersion)} (expected 2)`
+    );
+  }
+
+  const topKeys = Object.keys(data).sort();
+  const expectedTopKeys = MANIFEST_TOP_LEVEL_KEYS.slice().sort();
+  if (JSON.stringify(topKeys) !== JSON.stringify(expectedTopKeys)) {
+    failWithPrefix(
+      `Manifest: the top-level keys are [${topKeys.join(', ')}] ` +
+        `(expected [${expectedTopKeys.join(', ')}])`
+    );
+  }
+
+  const counts = data.counts && typeof data.counts === 'object' ? data.counts : {};
+  if (counts.total !== 103) {
+    failWithPrefix(`Manifest: counts.total is ${JSON.stringify(counts.total)} (expected 103)`);
+  }
+  if (counts.total !== templates.length) {
+    failWithPrefix(
+      `Manifest: counts.total is ${counts.total} but the templates array holds ${templates.length} entr(y)`
+    );
+  }
+  if (counts.slides !== 104) {
+    failWithPrefix(`Manifest: counts.slides is ${JSON.stringify(counts.slides)} (expected 104)`);
+  }
+  const byPresetClass =
+    counts.byPresetClass && typeof counts.byPresetClass === 'object' ? counts.byPresetClass : {};
+  if (
+    JSON.stringify(sortedEntries(byPresetClass)) !== JSON.stringify(sortedEntries(EXPECTED_CLASS_COUNTS))
+  ) {
+    failWithPrefix(
+      `Manifest: counts.byPresetClass is ${JSON.stringify(byPresetClass)} ` +
+        `(expected ${JSON.stringify(EXPECTED_CLASS_COUNTS)})`
+    );
+  }
+  if (counts.source !== 'corpus') {
+    failWithPrefix(`Manifest: counts.source is ${JSON.stringify(counts.source)} (expected "corpus")`);
+  }
+
+  const multiSlide = [];
+  for (const template of templates) {
+    const key = template && typeof template.key === 'string' ? template.key : '<unknown>';
+    const keys = Object.keys(template).sort();
+    const expectedKeys = MANIFEST_TEMPLATE_KEYS.slice().sort();
+    if (JSON.stringify(keys) !== JSON.stringify(expectedKeys)) {
+      failWithPrefix(
+        `Manifest: template ${key} has the keys [${keys.join(', ')}] ` +
+          `(expected [${expectedKeys.join(', ')}])`
+      );
+    }
+    for (const name of MANIFEST_TEMPLATE_KEYS) {
+      if (name === 'easing') {
+        continue;
+      }
+      const value = template[name];
+      if (value === undefined || value === null) {
+        failWithPrefix(`Manifest: template ${key} has no ${name}`);
+      }
+      if (typeof value === 'string' && !value.trim()) {
+        failWithPrefix(`Manifest: template ${key} has an empty ${name}`);
+      }
+    }
+    const easing = template.easing;
+    if (easing !== null) {
+      if (!Array.isArray(easing)) {
+        failWithPrefix(`Manifest: template ${key} has a non-array easing ${JSON.stringify(easing)}`);
+      }
+      let previous = null;
+      for (const value of easing) {
+        if (typeof value !== 'number' || !isFinite(value) || value < 0 || value > 1) {
+          failWithPrefix(
+            `Manifest: template ${key} carries the easing ${JSON.stringify(value)} ` +
+              `(expected a number in [0, 1])`
+          );
+        }
+        if (previous !== null && value <= previous) {
+          failWithPrefix(
+            `Manifest: template ${key} carries the easing ${JSON.stringify(easing)} ` +
+              `(expected strictly ascending, de-duplicated values)`
+          );
+        }
+        previous = value;
+      }
+    }
+    const slides = template.slides;
+    if (!Array.isArray(slides) || !slides.length) {
+      failWithPrefix(`Manifest: template ${key} has no slide list`);
+    }
+    if (slides.length > 1) {
+      multiSlide.push(template);
+    }
+  }
+
+  // 分表顺序：先 emph，再 entr，再 exit，最后 path（AC-57 —— 不是字典序）。
+  const classSequence = templates.map((template) => template.presetClass);
+  const expectedSequence = [];
+  for (const name of MANIFEST_CLASS_ORDER) {
+    for (let index = 0; index < EXPECTED_CLASS_COUNTS[name]; index += 1) {
+      expectedSequence.push(name);
+    }
+  }
+  if (JSON.stringify(classSequence) !== JSON.stringify(expectedSequence)) {
+    failWithPrefix(
+      `Manifest: the presetClass sequence is ${describeClassRuns(classSequence)} ` +
+        `(expected emph×22, entr×56, exit×24, path×1)`
+    );
+  }
+
+  // 唯一允许承载两页的模板。
+  if (multiSlide.length !== 1) {
+    failWithPrefix(
+      `Manifest: ${multiSlide.length} template(s) span more than one slide (expected exactly 1)`
+    );
+  }
+  const onlyMulti = multiSlide[0];
+  if (
+    onlyMulti.key !== EXPECTED_MULTI_SLIDE_TEMPLATE.key ||
+    JSON.stringify(onlyMulti.slides) !== JSON.stringify(EXPECTED_MULTI_SLIDE_TEMPLATE.slides)
+  ) {
+    failWithPrefix(
+      `Manifest: the multi-slide template is ${onlyMulti.key} ${JSON.stringify(onlyMulti.slides)} ` +
+        `(expected ${EXPECTED_MULTI_SLIDE_TEMPLATE.key} ${JSON.stringify(EXPECTED_MULTI_SLIDE_TEMPLATE.slides)})`
+    );
+  }
+
+  return templates.length;
+}
+
+/**
+ * 探针六：库容边界（103 条记录的键、正文与分表归属）。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @returns {number} 通过边界检查的记录条数
+ * @throws {Error} 任一边界契约被违反
+ */
+function probeLibraryCapacityBoundaries(records) {
+  const keys = new Set();
+  const bodies = new Set();
+  const classCounts = { entr: 0, emph: 0, exit: 0, path: 0 };
+
+  for (const record of records) {
+    const key = record && record.presetKey ? record.presetKey : '<unknown>';
+    if (keys.has(key)) {
+      failWithPrefix(`Library: the template key ${key} appears more than once`);
+    }
+    keys.add(key);
+
+    if (typeof record.xml !== 'string' || !record.xml.trim()) {
+      failWithPrefix(`Template ${key}: the template body is empty`);
+    }
+    if (bodies.has(record.xml)) {
+      failWithPrefix(`Library: the template body of ${key} duplicates another template`);
+    }
+    bodies.add(record.xml);
+
+    const presetClass = record.presetClass;
+    if (
+      typeof presetClass !== 'string' ||
+      !Object.prototype.hasOwnProperty.call(classCounts, presetClass)
+    ) {
+      failWithPrefix(
+        `Template ${key}: the presetClass ${JSON.stringify(presetClass)} is not one of entr / emph / exit / path`
+      );
+    }
+    classCounts[presetClass] += 1;
+
+    const childTnLstAt = record.xml.lastIndexOf('<p:childTnLst>');
+    const innerTree = childTnLstAt === -1 ? '' : record.xml.slice(childTnLstAt);
+    const behaviour = BEHAVIOUR_ELEMENTS.filter((name) => innerTree.indexOf(`<${name}`) !== -1);
+    if (!behaviour.length) {
+      failWithPrefix(`Template ${key}: the inner behaviour tree carries no behaviour element`);
+    }
+  }
+
+  if (
+    JSON.stringify(sortedEntries(classCounts)) !== JSON.stringify(sortedEntries(EXPECTED_CLASS_COUNTS))
+  ) {
+    failWithPrefix(
+      `Library: the presetClass counts are ${JSON.stringify(classCounts)} ` +
+        `(expected ${JSON.stringify(EXPECTED_CLASS_COUNTS)})`
+    );
+  }
+  if (records.length !== 103) {
+    failWithPrefix(`Library: ${records.length} template record(s) (expected 103)`);
+  }
+  return records.length;
+}
+
+/**
+ * 跑六组聚合探针（先跑全库断言，再跑探针）。
  *
  * @returns {number} 通过的模板条数
  * @throws {Error} 任一聚合断言与实测基线不符
@@ -684,6 +1001,8 @@ function probeLibrary() {
   probeExitCharacteristics(records, baseline);
   probeAttributeAllowlist(records, baseline);
   probePlaceholderPlacement(records);
+  probeManifestShapeAndOrder();
+  probeLibraryCapacityBoundaries(records);
   return result.total;
 }
 
