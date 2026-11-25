@@ -54,7 +54,7 @@
   5. 开发者用传入效果名（如 `fadeIn`、`zoomIn`、`fxWipeIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致；映射不到时抛错并列出可用名
 **Plans**:
 **Wave 1**
-- [ ] 02-01-PLAN.md — 抽取与占位符化 + 三道断言闸门（模板产物断言、registry 契约面、对外发布面）；落点主责 TPL-01 / TPL-02 / TPL-03 / TPL-04
+- [x] 02-01-PLAN.md — 抽取与占位符化 + 三道断言闸门（模板产物断言、registry 契约面、对外发布面）；落点主责 TPL-01 / TPL-02 / TPL-03 / TPL-04
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-03-PLAN.md — 生成器与语料比较器的守卫：生成物逐字节幂等比对 + WPS 语料映射表比对；落点主责 TPL-01 / TPL-02 / TPL-03
@@ -149,7 +149,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete    | 2026-11-16 |
+| 2. 动画模板库与效果命名映射 | v1.1 | 1/4 | In Progress |  |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 4/4 | Complete    | 2026-11-19 |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | Complete    | 2026-11-18 |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
