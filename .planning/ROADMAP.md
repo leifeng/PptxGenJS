@@ -54,22 +54,21 @@
   5. 开发者用传入效果名（如 `fadeIn`、`zoomIn`、`fxWipeIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致；映射不到时抛错并列出可用名
 **Plans**:
 **Wave 1**
-- [x] 02-01-PLAN.md — 抽取与占位符化：从 `动画示例.xml` 拆出 81 条模板（`entr:24:0` 按空 `<p:attrName/>` 断言排除）、建立 `registry.ts` 与 D-15 查询面，tracer 验证 `resolveEffect('fadeIn')` 与 `getTemplateByPresetKey('entr:10:0')` 指向同一条模板
+- [ ] 02-01-PLAN.md — 抽取与占位符化 + 三道断言闸门（模板产物断言、registry 契约面、对外发布面）；落点主责 TPL-01 / TPL-02 / TPL-03 / TPL-04
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [x] 02-02-PLAN.md — 由同族入场模板派生 42 条退场模板并通过 TPL-04 特征校验（46 个退场名覆盖）
+- [ ] 02-03-PLAN.md — 生成器与语料比较器的守卫：生成物逐字节幂等比对 + WPS 语料映射表比对；落点主责 TPL-01 / TPL-02 / TPL-03
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [x] 02-03-PLAN.md — 新写其余 45 条模板（入场方向变体 30 + fx 7 + 强调 7 + 路径 1）并把全库条数固定为 168
+- [ ] 02-02-PLAN.md — 效果命名映射面与错误契约（映射表、错误码文案、可用名清单计数文案）；落点主责 TPL-05
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [x] 02-04-PLAN.md — 补全 117 条映射表、加固解析面（未知名 / 原型名 / 方向混用 / 参数越界）并补方向与参数专项测试
+- [ ] 02-04-PLAN.md — 阶段级终检收口：四道 --check 闸门编排复检 + 需求与决策覆盖复核；阶段级守门主责 TPL-03 / TPL-04 / TPL-05
 
-**Wave 5** *(blocked on Wave 4 completion)*
-- [x] 02-05-PLAN.md — 对外发布面：全库 168 条模板清单、纯 barrel、公开类型双写（含 `tests/animation-templates.test.cjs` 里的 dual-write grep 断言）、测试运行器与 npm 脚本（头注释写明 `npm test` 依赖 `npm run build`）
-
-**Wave 6** *(blocked on Wave 5 completion)*
-- [x] 02-06-PLAN.md — 口径回写与验证契约收口：把 117 / 82 / 81 / 87 / 168 写回 CONTEXT / ROADMAP / REQUIREMENTS、校正 RESEARCH 的预设名数、收口 `02-VALIDATION.md`（任务号、Wave 0 勾选、签核）
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- R3:encoding 已驳回（⛔ dismissed，理由见 02-SPEC.md）：契约面是导出符号集合，不涉及其字符长度或字节度量；名称字符集与大小写规则已由 R2 统一定义，本阶段不重复规定。
+- R6:concurrency 已消解（backstop → AC-39）：--check 只读不写盘，且不得与生成过程并发。
+- R7:concurrency 已消解（backstop → AC-47）：同一进程内重复调用断言结论一致，--check 与生成过程不得并发。
 
 ### Phase 3: XML 拼接引擎与触发时序
 **Goal**: 开发者给出元素的自定义 ID 与一条（或一组）动画配置，库能返回一段结构合法、可直接写入 `<p:timing>` 的 XML 字符串。

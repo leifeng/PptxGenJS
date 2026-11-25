@@ -56,7 +56,7 @@ Downstream agents MUST read `02-SPEC.md` before planning or implementing. Requir
 
 ### 6 个查询面的错误契约
 
-- **D-09:** 未知效果名的错误里全部 103 个可用名**按族分组并分行**（in / attention / out / path，每组标条数），仍不截断 — **Reversibility:** reversible — 只改文案排版，R4 的「不截断」不变
+- **D-09:** 未知效果名的错误里全部 103 个可用名**按族分组并分行**（emphasis / entrance / exit / path，每组标条数），仍不截断 — **Reversibility:** reversible — 只改文案排版，R4 的「不截断」不变 — **2026-11-24 编排器修订（分族轴校正）**：原轴写作 type 轴（in / attention / out / path），但 02-SPEC.md AC-04 / AC-30 要求可用名清单按全局字典序排列，且实测恰 8 个 entrance_spin_* 为 presetClass=emph / type=attention，type 轴展平后与全局字典序冲突，仅模板族轴（emphasis / entrance / exit / path）可满足 AC-30；D-09 的实质要求（列全 103 名 / 按族分组分行 / 每族标条数 / 不截断）不变
 - **D-10:** `registry.ts` 的错误加机器可读 `error.code`，并在文案首部带 `[E-ANIM-…]` 标记 — **Reversibility:** costly — 对外契约面新增 code，下游若按文案匹配需同步，故 code 与文案同时给
 - **D-11:** **分层抛错**：只读查询面（`getRegistryEntry` / `getEffectByPreset` / `listEffects`）查不到时返回 `undefined` / `{found:false}` / 数组，**不抛错**；只有解析面（`resolveEffect` / `getTemplateByPresetKey`）抛错 — **Reversibility:** one-way — 这是对外契约语义，Phase 04 的 `slide.addAnimation` 与下游调用方的 try/catch 预期都按它设计，中途改语义要连带改调用方
 - **D-12:** `resolveEffect` 的 `direction` / `params` 三条边界**写死并落成可执行检查**：① `opts` 出现 `direction` 键且值不是 `undefined`（含 `null` / 空串）一律报错；② `params` 传 `{}` 或不传都不报错；③ `params` 传任意键一律报错（白名单为空） — **Reversibility:** costly — 严格度直接决定调用方写法，放宽/收紧都要改检查与文案

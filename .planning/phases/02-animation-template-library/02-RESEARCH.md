@@ -499,7 +499,9 @@ npm run corpus:check
 | A-07 | Node ≥ 20 的 `node:test` 可用但**不采用** | D-01 禁止碰 `tests/`；仓内无框架 | 若允许写测试，`node:test` 是零依赖选项（但不改变本阶段结论） |
 | A-08 | npm registry 可达（本会话实测 `npm view` 成功） | `npm view typescript version` → 7.0.2 | 仅影响 Standard Stack 的版本核对，不影响闸门 |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+> 2026-11-24 编排器裁定：Q1–Q7 的研究推荐已全部被 02-01..02-04-PLAN.md 采纳（Q1 / Q3 / Q4 / Q5 / Q7 落在 02-02 的 registry 契约任务与守卫脚本任务，Q2 / Q6 落在 02-01 的 harness 与守卫脚本任务），Q8 由 `compare-wps-corpus.cjs` 现有输出直接解决（标「已解决」）；本阶段无遗留开放问题。
 
 | # | 问题 | 本研究的推荐（可由 planner 直接采纳） | 决策归属 |
 |---|---|---|---|
