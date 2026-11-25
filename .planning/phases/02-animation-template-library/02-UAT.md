@@ -1,35 +1,31 @@
 ---
-status: testing
+status: complete
 phase: 02-animation-template-library
 source: [02-VERIFICATION.md]
 started: 2026-11-25T07:00:54Z
-updated: 2026-11-25T07:00:54Z
+updated: 2026-11-25T08:17:55.694Z
 ---
 
 ## Current Test
 
-number: 1
-name: 103 条模板在 PowerPoint 中的实际渲染效果（打开/转图目视核对）
-expected: |
-  用真实 PowerPoint（或等价 Office 渲染管线）打开承载 103 条模板的样例，逐条核对：模板可被正常加载、动画按占位符化 <p:par> 模板的语义触发、动画表现与所选预设一致、无渲染错误。
-awaiting: user response
+[testing complete]
 
 ## Tests
 
 ### 1. 103 条模板在 PowerPoint 中的实际渲染效果（打开/转图目视核对）
 expected: 真实 PowerPoint 中 103 条模板全部正常渲染，动画行为与占位符化 <p:par> 模板语义一致，无渲染错误、无占位符残留。
-result: [pending]
+result: pass
 
 ### 2. 24 条退场模板的退场语义正确性（style.visibility→hidden 与 transition="out" 的实际退场表现）
 expected: 24 条退场模板在 PowerPoint 中确实隐藏目标元素并按 transition="out" 退场，无元素残留可见、无错误的淡入或跳帧。
-result: [pending]
+result: pass
 
 ## Summary
 
 total: 2
-passed: 0
+passed: 2
 issues: 0
-pending: 2
+pending: 0
 skipped: 0
 blocked: 0
 
