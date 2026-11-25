@@ -24,6 +24,14 @@ const paths = require('./paths.cjs');
 const MANIFEST = path.join(paths.ANIMATIONS_DIR, 'MANIFEST.json');
 const OUTPUT = path.join(paths.SPECS_DIR, 'KEY-MAPPING.md');
 
+// 统一错误前缀（D-06）：比较器的全部错误站点用同一句式，上层工具可按前缀解析。
+const ERROR_PREFIX = 'ERROR: compare-wps-corpus.cjs() error: ';
+
+// 104 页 vs 103 键：差值必须恰好来自一个共享键（页 64/65 共用同一条模板）。
+const EXPECTED_SHARED_KEY_COUNT = 1;
+const EXPECTED_SHARED_KEY = 'emphasis_grow_shrink_grow_vertical';
+const EXPECTED_SHARED_PAGES = [64, 65];
+
 /**
  * 读规格文档第 5 节表。
  *
@@ -33,7 +41,7 @@ function readSpecRows() {
   const text = fs.readFileSync(paths.WPS_SPEC_DOC, 'utf8').replace(/\r/g, '');
   const start = text.indexOf('## 5.');
   const end = text.indexOf('\n## 6.', start === -1 ? 0 : start);
-  if (start === -1) throw new Error('ERROR: section 5 not found in ' + paths.WPS_SPEC_DOC);
+  if (start === -1) throw new Error(ERROR_PREFIX + 'section 5 not found in ' + paths.WPS_SPEC_DOC);
   const section = text.slice(start, end === -1 ? text.length : end);
   const rows = [];
   for (const line of section.split('\n')) {
@@ -65,7 +73,7 @@ function readCorpusFile(file) {
   const head = headEnd === -1 ? text : text.slice(0, headEnd);
   const grab = (re, label) => {
     const m = head.match(re);
-    if (!m) throw new Error('ERROR: ' + label + ' missing from corpus header: ' + path.basename(file));
+    if (!m) throw new Error(ERROR_PREFIX + label + ' missing from corpus header: ' + path.basename(file));
     return m;
   };
   const page = Number(grab(/页码:\s*(\d+)/, 'page')[1]);
@@ -183,6 +191,32 @@ function main() {
   if (specRows.length !== instances.length) {
     problems.push('spec section 5 lists ' + specRows.length + ' rows (expected ' + instances.length + ')');
   }
+  // 共享键断言：104 页与 103 键的差值必须恰好来自一个共享键，且共享键与共享页码
+  // 都固定不变；否则 104 = 103 + 1 的关系失效，把漂移压进 problems[] 一并报出。
+  const pagesByKey = new Map();
+  for (const instance of instances) {
+    if (!pagesByKey.has(instance.key)) pagesByKey.set(instance.key, []);
+    pagesByKey.get(instance.key).push(instance.page);
+  }
+  const sharedKeys = [...pagesByKey.entries()].filter(entry => entry[1].length > 1);
+  if (sharedKeys.length !== EXPECTED_SHARED_KEY_COUNT) {
+    problems.push(
+      'corpus key sharing drifted: expected ' + EXPECTED_SHARED_KEY_COUNT + ' shared key(s), found ' +
+      sharedKeys.length + ' (' + sharedKeys.map(entry => entry[0] + ' -> pages ' + entry[1].join(',')).join('; ') + ')',
+    );
+  } else {
+    const sharedKey = sharedKeys[0][0];
+    const sharedPages = sharedKeys[0][1].slice().sort((a, b) => a - b);
+    if (sharedKey !== EXPECTED_SHARED_KEY) {
+      problems.push('corpus key sharing drifted: shared key is ' + sharedKey + ', expected ' + EXPECTED_SHARED_KEY);
+    }
+    if (sharedPages.join(',') !== EXPECTED_SHARED_PAGES.join(',')) {
+      problems.push(
+        'corpus key sharing drifted: shared key ' + sharedKey + ' covers pages ' + sharedPages.join(',') +
+        ', expected ' + EXPECTED_SHARED_PAGES.join(','),
+      );
+    }
+  }
   for (const instance of instances) {
     const spec = specRows.find(row => row.page === instance.page);
     if (!spec) {
@@ -245,7 +279,7 @@ function main() {
       '\n',
   );
   if (problems.length) {
-    process.stderr.write('ERROR: ' + problems.length + ' corpus/spec disagreement(s):\n  ' + problems.join('\n  ') + '\n');
+    process.stderr.write(ERROR_PREFIX + problems.length + ' corpus/spec disagreement(s):\n  ' + problems.join('\n  ') + '\n');
     process.exit(1);
   }
   process.stdout.write('OK' + (checkOnly ? ' (check only, nothing written)' : ' -> ' + OUTPUT) + '\n');
