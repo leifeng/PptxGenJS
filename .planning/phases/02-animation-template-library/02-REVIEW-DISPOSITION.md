@@ -5,20 +5,44 @@ titles: json
 findings:
   - id: WR-01
     severity: warning
-    disposition: fixed
-    title: "未知或拼错的旗标会静默走写盘分支，覆盖 5 个受跟踪生成物"
+    disposition: open
+    title: "效果名作废后整个动画回归套件一直红着，而这份债务的归属被基线选点掩盖了"
   - id: WR-02
     severity: warning
-    disposition: fixed
-    title: "恒真断言 —— 「distinct bodies」分支从不统计去重后的正文"
+    disposition: open
+    title: "D-35 让库内正文偏离语料，而没有任何闸门比对「库内正文 ↔ 语料切片」"
   - id: WR-03
     severity: warning
-    disposition: deferred
-    title: "`assertNothingWritten` 第 2/3 道检查复用错误文案，把「过期/不同批」误报为「--check 改了文件」"
+    disposition: open
+    title: "注入守卫的判定粒度错了 —— 它看的是\"整段有没有 grpId\"，真正要判的是\"内层行为 cTn 有没有 grpId\""
   - id: WR-04
     severity: warning
-    disposition: fixed
-    title: "受跟踪的生成物 KEY-MAPPING.md 在 --check 模式下从不被比对，可静默漂移"
+    disposition: open
+    title: "「找不到内层 cTn 就抛错」是不可达的状态守卫"
+  - id: IN-01
+    severity: info
+    disposition: open
+    title: "demo 基线里的 `EFFECT_COUNT = 103` 与 `+ 8` 是两处魔法数，注释描述的意图与断言实际守的东西对不上"
+  - id: IN-02
+    severity: info
+    disposition: open
+    title: "控制台把实时值印成了「基线」，与真正被断言的常量不是同一个数"
+  - id: IN-03
+    severity: info
+    disposition: open
+    title: "MANIFEST 的 `hasGrpId` 语义被 D-35 改掉了，但字段本身没有自解释"
+  - id: IN-04
+    severity: info
+    disposition: open
+    title: "决策号 D-35 被复用于两套不同内容，且上一套的说法还留在源码注释里"
+  - id: IN-05
+    severity: info
+    disposition: open
+    title: "D-35 的 8 键清单在生成器与测试里各存一份，靠人工同步"
+  - id: IN-06
+    severity: info
+    disposition: open
+    title: "工作树里还有未审查的改动、二进制产物，以及两个仍在用已作废效果名的新 demo 脚本"
   - id: WR-05
     severity: warning
     disposition: fixed
@@ -31,30 +55,6 @@ findings:
     severity: warning
     disposition: deferred
     title: "错误码挂在 Error 实例上但返回类型不可见，类型面上无法按码分支"
-  - id: IN-01
-    severity: info
-    disposition: deferred
-    title: "死代码 —— comboPresetKeys 恒为空集，其组合体分支不可达"
-  - id: IN-02
-    severity: info
-    disposition: deferred
-    title: "注册表以可变活对象导出，103 条不变量可被调用方改写"
-  - id: IN-03
-    severity: info
-    disposition: deferred
-    title: "CLI 把全库逐条断言跑了两遍，且 usage 出口码与其它脚本不一致"
-  - id: IN-04
-    severity: info
-    disposition: deferred
-    title: "四个新探针函数超 50 行，probeManifestShapeAndOrder 达 134 行"
-  - id: IN-05
-    severity: info
-    disposition: deferred
-    title: "103 / 104 以字面量在四处重复"
-  - id: IN-06
-    severity: info
-    disposition: deferred
-    title: "文件头约 330 行纯注释 AC 对照表，注释体量超过代码且无脚本校验其真伪"
   - id: IN-07
     severity: info
     disposition: deferred
@@ -87,36 +87,36 @@ findings:
     severity: info
     disposition: deferred
     title: "计划文档层仍以已作废口径描述 Phase 2 的交付（既存，非本阶段引入）"
-open: 0
+open: 10
 total: 21
-recorded: 2026-11-25T06:23:42.427Z
+recorded: 2026-11-25T09:22:18.516Z
 ---
 
 # Phase 02: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| WR-01 | warning | fixed | 02-REVIEW-FIX.md |
-| WR-02 | warning | fixed | 02-REVIEW-FIX.md |
-| WR-03 | warning | deferred | deferred to Phase 03 - 批次窗口/过期文案整改 |
-| WR-04 | warning | fixed | 02-REVIEW-FIX.md |
-| WR-05 | warning | fixed | 02-REVIEW-FIX.md |
-| WR-06 | warning | deferred | deferred to Phase 03/04/05 - 参数机制实例化或裁剪 |
-| WR-07 | warning | deferred | deferred to Phase 04/05 - 错误类型面可见性 |
-| IN-01 | info | deferred | deferred to Phase 03 - 组合体族命名分族 |
-| IN-02 | info | deferred | deferred to Phase 04/05 - 导出面收敛 |
-| IN-03 | info | deferred | deferred to Phase 03/04/05 - 断言 harness 双跑与退出码统一 |
-| IN-04 | info | deferred | deferred to Phase 03/04/05 - 探针函数拆分 |
-| IN-05 | info | deferred | deferred to Phase 03/04/05 - 103/104 常量收敛 |
-| IN-06 | info | deferred | deferred to Phase 05 - 注释对照表自校验 |
-| IN-07 | info | deferred | deferred to Phase 03/04/05 - 行为标记表校正 |
-| IN-08 | info | deferred | deferred to Phase 03/04/05 - 守卫错误包装形态 |
-| IN-09 | info | deferred | deferred to Phase 03/04/05 - main() try/catch 包装 |
-| IN-10 | info | deferred | deferred to Phase 03/04/05 - 断言强度补强 |
-| IN-11 | info | deferred | deferred to Phase 04/05 - 守卫脚本解耦 tests/ 加载器 |
-| IN-12 | info | deferred | deferred to Phase 05 - 发布面检查合流 |
-| IN-13 | info | deferred | deferred to phase close-out - 同步 STATE.md/ROADMAP.md 完成度口径 |
-| IN-14 | info | deferred | deferred to phase close-out - 同步 PROJECT.md/ROADMAP.md/REQUIREMENTS.md 旧口径 |
+| WR-01 | warning | open | - |
+| WR-02 | warning | open | - |
+| WR-03 | warning | open | - |
+| WR-04 | warning | open | - |
+| IN-01 | info | open | - |
+| IN-02 | info | open | - |
+| IN-03 | info | open | - |
+| IN-04 | info | open | - |
+| IN-05 | info | open | - |
+| IN-06 | info | open | - |
+| WR-05 | warning | fixed | 02-REVIEW-FIX.md (not in the current review) |
+| WR-06 | warning | deferred | deferred to Phase 03/04/05 - 参数机制实例化或裁剪 (not in the current review) |
+| WR-07 | warning | deferred | deferred to Phase 04/05 - 错误类型面可见性 (not in the current review) |
+| IN-07 | info | deferred | deferred to Phase 03/04/05 - 行为标记表校正 (not in the current review) |
+| IN-08 | info | deferred | deferred to Phase 03/04/05 - 守卫错误包装形态 (not in the current review) |
+| IN-09 | info | deferred | deferred to Phase 03/04/05 - main() try/catch 包装 (not in the current review) |
+| IN-10 | info | deferred | deferred to Phase 03/04/05 - 断言强度补强 (not in the current review) |
+| IN-11 | info | deferred | deferred to Phase 04/05 - 守卫脚本解耦 tests/ 加载器 (not in the current review) |
+| IN-12 | info | deferred | deferred to Phase 05 - 发布面检查合流 (not in the current review) |
+| IN-13 | info | deferred | deferred to phase close-out - 同步 STATE.md/ROADMAP.md 完成度口径 (not in the current review) |
+| IN-14 | info | deferred | deferred to phase close-out - 同步 PROJECT.md/ROADMAP.md/REQUIREMENTS.md 旧口径 (not in the current review) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
