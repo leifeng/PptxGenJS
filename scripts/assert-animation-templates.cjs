@@ -33,6 +33,321 @@
  * 失败抛带统一前缀的错误。
  */
 
+/**
+ * ==========================================================================
+ * 阶段收口对照表：AC-01 .. AC-71 共 71 条的守卫落点与错误码对照
+ * ==========================================================================
+ *
+ * 本段是纯注释（Phase 02 计划 02-04 任务 3 的产物）：不改变任何运行时行为、
+ * 不新增断言，也不改本文件的导出面（assertTemplate / countOf /
+ * assertAllTemplates / probeLibrary 四个名字与签名保持不变）。
+ *
+ * 主表出处：.planning/phases/02-animation-template-library/02-SPEC.md
+ *   —— 完整列出 AC-01 .. AC-71 共 71 条（distinctAC = 71，missing = none）。
+ *   .planning/phases/02-animation-template-library/02-VALIDATION.md 只覆盖其中
+ *   7 条（AC-02 / AC-24 / AC-28 / AC-31 / AC-39 / AC-57 / AC-69），只作「怎么验」
+ *   的抽样补充，不作主表。
+ *
+ * 落点文件（逐条用 `git ls-files --error-unmatch` 校验过：真实存在且被 git 跟踪）：
+ *   scripts/gen-animation-templates.cjs
+ *   scripts/compare-wps-corpus.cjs
+ *   scripts/assert-animation-templates.cjs（本文件）
+ *   scripts/assert-registry-contract.cjs
+ *   scripts/assert-publish-surface.cjs
+ *   src/animations/MANIFEST.json
+ *   src/animations/emphasis.ts / src/animations/entrance.ts
+ *   src/animations/exit.ts / src/animations/path.ts
+ *   src/animations/registry.ts
+ *   specs/wps-office-animation/KEY-MAPPING.md
+ *   package.json
+ *
+ * 分发约定（与 02-04-PLAN.md 的任务 3 一致）：
+ *   R1 / R6 / R9 / R11 → 生成物闸门与语料闸门；
+ *   R2 / R3 / R4 / R5   → scripts/assert-registry-contract.cjs；
+ *   R7 / R8 / R10 与 R1 的结构部分 → 本文件；
+ *   AC-69 / AC-70 / AC-71 → scripts/assert-publish-surface.cjs /
+ *                         --check 的逐字节比对 / 本文件的属性白名单探针；
+ *   AC-39 与 AC-47 两个 backstop → 写盘自证快照与同进程重复断言。
+ *
+ * ── R1 语料驱动的模板库（生成物闸门 + 语料闸门 + 本文件的结构断言）────────────
+ * AC-01 → scripts/gen-animation-templates.cjs · checkAll() 逐字节比对 5 个生成文件
+ *         ＋ 本文件 · 探针五（counts.total / counts.slides / counts.byPresetClass /
+ *           counts.source）＋ 探针六（键唯一、正文唯一、四模块合计 103 条）
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-12 → 本文件 · 探针五（counts.total = 103、counts.slides = 104）
+ *         ＋ 探针六（四类计数 56/22/24/1、总条数 103）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-13 → 本文件 · 探针六 probeLibraryCapacityBoundaries
+ *         （每条恰属一个 presetClass、只落一个分表；64/65 页共用
+ *           emphasis_grow_shrink_grow_vertical 是有意合并）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-14 → 本文件 · 探针六（模板正文非空、内层行为树非空）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-15 → scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *         （listEffects() 字典序 103 项）
+ *         ＋ 本文件 · 探针五（MANIFEST 分表顺序 emphasis → entrance → exit → path）
+ *         · node scripts/assert-registry-contract.cjs
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-16 → 本文件 · 探针五（counts.byPresetClass 精确）＋ 探针六（四类计数，零 ±1 容差）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *
+ * ── R2 实例键唯一主键（scripts/assert-registry-contract.cjs）──────────────────
+ * AC-02 → scripts/assert-registry-contract.cjs · checkTrackedKey
+ *         （键大小写敏感、不折叠空格、键 ↔ 模板一一对应；fadeIn 之类旧效果名报未知）
+ *         ＋ checkAvailableNameLists（103 项、展平序列与 listEffects() 逐项相同）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-17 → scripts/assert-registry-contract.cjs · checkTrackedKey
+ *         （注册表条目与模板正文逐字节相等）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-18 → scripts/assert-registry-contract.cjs · checkReadOnlySurface
+ *         （getRegistryEntry('') 与 getRegistryEntry(123) → undefined）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-19 → scripts/assert-registry-contract.cjs · checkTrackedKey
+ *         （键只接受小写 ASCII 字母数字下划线）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-20 → scripts/assert-registry-contract.cjs · checkEffectByPresetOrdering
+ *         （presetKeys 已按默认 sort() 排序）＋ checkAvailableNameLists
+ *         （展平序列与 listEffects() 逐项相同）
+ *         · node scripts/assert-registry-contract.cjs
+ *
+ * ── R3 对外只暴露 6 个查询面（scripts/assert-registry-contract.cjs）──────────
+ * AC-03 → scripts/assert-registry-contract.cjs · checkRuntimeExportSurface
+ *         （契约面恰 6 个：ANIMATION_REGISTRY / getRegistryEntry / listEffects /
+ *           getTemplateByPresetKey / resolveEffect / getEffectByPreset）
+ *         ＋ checkAvailableNameLists（listEffects() 恰 103 项）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-21 → scripts/assert-registry-contract.cjs · checkRuntimeExportSurface
+ *         ＋ checkCompatLayer（六个契约符号都在「非契约兼容层」区块之外）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-22 → scripts/assert-registry-contract.cjs · checkEffectByPresetOrdering
+ *         （未命中只读不抛：found=false、templateCount=0）
+ *         ＋ checkErrorContract（resolveEffect / getTemplateByPresetKey 未命中必抛）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-23 → scripts/assert-registry-contract.cjs · checkReadOnlySurface
+ *         （查不到即 undefined）＋ checkAvailableNameLists（listEffects() 恒 103 项）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-24 → scripts/assert-registry-contract.cjs · checkEffectByPresetOrdering
+ *         （getEffectByPreset 的 presetKeys 字典序）
+ *         ＋ checkAvailableNameLists（listEffects() 字典序）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-25 → scripts/assert-registry-contract.cjs · checkEffectByPresetOrdering
+ *         （只按 presetClass + presetID 匹配、忽略 presetSubtype；命中返回全部，
+ *           emph/6 → 12 条；未命中 found=false 且 templateCount=0）
+ *         · node scripts/assert-registry-contract.cjs
+ *
+ * ── R4 未知即报错（scripts/assert-registry-contract.cjs）────────────────────
+ * AC-04 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （未知效果名 / 未知 presetKey 抛错，文案点名被拒值并列出 103 个可用名）
+ *         ＋ checkAvailableNameLists（两处清单不截断）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-26 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （保留名 __proto__ / constructor / prototype 走原型防御分支）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-27 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （未知名与保留名的错误文案必须不同）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-28 → scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *         （可用值清单不得为空：两处各列 103 个名字且不截断）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-29 → scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *         （被拒值经 escapeForMessage 转义：出现 &amp; &lt; &gt; 且无未转义片段）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-30 → scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *         （清单按名字字典序、展平序列与 listEffects() 逐项相同）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-31 → scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *         （清单首行逐字比对「可用效果名（共 103 个）：」「可用 presetKey（共 103 个）：」）
+ *         · node scripts/assert-registry-contract.cjs
+ *
+ * ── R5 只接受 effect 与 type（scripts/assert-registry-contract.cjs）──────────
+ * AC-05 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （守卫顺序 type → direction → params；族不符 / 方向 / 参数三类文案）
+ *         ＋ checkD12Boundaries
+ *         （validateParamsForPresetKey('entrance_fade', {}) 返回空对象）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-32 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （type 与家族一致：entr↔in、emph↔attention、exit↔out、path↔path）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-33 → scripts/assert-registry-contract.cjs · checkD12Boundaries
+ *         （direction=null / '' 抛；params={} 不抛；缺省 opts 不抛）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-34 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （非法 type 抛错，文案列出可用 type）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-35 → scripts/assert-registry-contract.cjs · checkErrorContract
+ *         （type 压过 direction/params、direction 压过 params 的两次顺序断言）
+ *         · node scripts/assert-registry-contract.cjs
+ *
+ * ── R6 生成器独占 + --check 闸门（生成物闸门）──────────────────────────────
+ * AC-06 → scripts/gen-animation-templates.cjs · checkAll()（5 个生成文件逐字节一致）
+ *         ＋ 写盘自证（mtime / size 快照不变）
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-36 → scripts/gen-animation-templates.cjs · checkAll()
+ *         （生成物集合恰 5 个：MANIFEST.json / emphasis.ts / entrance.ts /
+ *           exit.ts / path.ts）
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-37 → scripts/gen-animation-templates.cjs · checkAll()
+ *         （逐字节比对 + 第一行 OK 列出 5 个文件名与 103 条计数）
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-38 → scripts/gen-animation-templates.cjs · checkAll()
+ *         （连续两次生成逐字节相同、两次断言结论一致）
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-39 → 🧪 backstop · scripts/gen-animation-templates.cjs · 写盘自证快照
+ *         （--check 只读不写盘：mtime / size 前后不变；且 --check 与任何生成过程
+ *           不得并发，两条闸门一律串行）
+ *         · node scripts/gen-animation-templates.cjs --check
+ *
+ * ── R7 共享断言 ①–⑤ + ⑤-b（本文件）────────────────────────────────────────
+ * AC-07 → 本文件 · assertTemplate 的 ①–⑤ + ⑤-b 逐条断言（103/103 通过）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-40 → 本文件 · assertTemplate ④（外层 cond delay="indefinite" 恰 1 处，
+ *           中 / 内层 cond delay="0" 恰 2 处）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-41 → 本文件 · assertTemplate ④（恰三层 p:par 嵌套）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-42 → 本文件 · assertTemplate ⑤ + ⑤-b（内层行为树非空；
+ *           每条 p:anim 至少指名一个非空属性，空 <p:attrName/> 失败）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-43 → 本文件 · assertTemplate ③（元素名只用 p: / a: 前缀且无 xmlns）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-44 → 本文件 · assertTemplate ①–⑤（占位符替换只改属性值，不改属性顺序与
+ *           自闭合形式）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-45 → 本文件 · assertTemplate ②（nodeType 恰出现一次且为 __NODETYPE__）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-46 → scripts/gen-animation-templates.cjs · --check 第二步
+ *         （同一进程内连续两次 assertAllTemplates()，判定与错误码完全相同）
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-47 → 🧪 backstop · 本文件承载 ①–⑤ + ⑤-b，以
+ *           node scripts/gen-animation-templates.cjs --check 为强制闸门
+ *         （--check 与生成不得并发；同一进程内重复调用断言结论一致；
+ *           tests/animation-exit.test.cjs、tests/animation-templates.test.cjs
+ *           等旧口径文件归 Phase 03 / 04 / 05）
+ *         · node scripts/gen-animation-templates.cjs --check
+ *
+ * ── R8 退场模板特征（本文件；页级比对归语料闸门）──────────────────────────
+ * AC-08 → 本文件 · 探针二 probeExitCharacteristics
+ *         （exit.ts 24 条全部含 style.visibility→hidden 的 p:set，
+ *           恰 10 条另带 transition="out"；其余三表无 presetClass=exit）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-48 → 本文件 · 探针二（退场判据三选一：实测 24/24 满足 visibility→hidden）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-49 → 本文件 · 探针二 ＋ 探针六（退场模板只落 exit 分表）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-50 → 本文件 · 探针二（每条退场模板都含 p:set）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-51 → scripts/compare-wps-corpus.cjs · --check 逐页正文比对（只读不写盘）
+ *         ＋ 本文件 · 探针二（退场模板正文顺序与语料一致）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-52 → 本文件 · 探针二（24 条中恰 10 条 transition="out"，10 个键名逐个断言：
+ *           exit_fade、exit_wheel_1..4、exit_wheel_8、exit_wipe_top/right/bottom/left）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *
+ * ── R9 MANIFEST.json 是生成物（生成物闸门 + 本文件探针五）──────────────────
+ * AC-09 → 本文件 · 探针五 probeManifestShapeAndOrder
+ *         （manifestVersion 2、顶层六键、每模板十字段、分表顺序而非字典序）
+ *         ＋ scripts/gen-animation-templates.cjs · checkAll()（MANIFEST 逐字节比对）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-53 → 本文件 · 探针五（counts.total = 103 且等于 templates.length；
+ *           counts.slides = 104 为语料页数）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-54 → scripts/compare-wps-corpus.cjs · --check（MANIFEST 键集合与语料映射表
+ *           比对）＋ 本文件 · 探针五（templates 的 key 集合）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-55 → 本文件 · 探针五（每模板十键；除 easing 允许 null 外不得缺字段或为空串）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-56 → 本文件 · 探针五 readManifest（首三字节不是 UTF-8 BOM）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-57 → 本文件 · 探针五（presetClass 序列必须 emph×22 → entr×56 → exit×24 →
+ *           path×1，是分表顺序而不是字典序）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-58 → 本文件 · 探针五（counts.byPresetClass 精确 entr 56 / emph 22 / exit 24 /
+ *           path 1；counts.source 恒为 "corpus"）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *
+ * ── R10 占位符与转义（本文件；转义子句归 registry 守卫的转义断言）──────────
+ * AC-10 → 本文件 · 探针一 probePlaceholderCoverage（占位符集合恰 6 个；
+ *           103/103 含 __ID__ / __SPID__ / __NODETYPE__；__DELAY__ 恰 2 处；
+ *           __DUR__ 恰 102 条；__GRPID__ 非全覆盖；无残留真实 spid / id / 时长 / 延时）
+ *           转义子句 escapeTemplateValue('a&b<c>"d"') 的等价断言归
+ *           scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *           （同一套 escape 家族的转义断言：被拒值必须转义后入文案）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-59 → 本文件 · 探针一（占位符集合恰为 6 个，多一个少一个都失败）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-60 → 本文件 · 探针一 ＋ 探针四（__ID__ 只落 cTn@id、__SPID__ 只落 spTgt@spid、
+ *           __NODETYPE__ 只落 nodeType；三者互不重叠）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-61 → 本文件 · 探针四 probePlaceholderPlacement（禁止 spid="" 与 id=""）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-62 → scripts/assert-registry-contract.cjs · checkAvailableNameLists
+ *           （回填必须经 escapeTemplateValue 转义：& < > " 转实体）
+ *         · node scripts/assert-registry-contract.cjs
+ * AC-63 → 本文件 · 探针四（__DELAY__ 恰在中 / 内层 cond delay 两处）
+ *           ＋ assertTemplate 附加二（__DUR__ 只落行为节点 cBhvr / cTn，
+ *             p:set 的 dur 保持字面值）
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-64 → 本文件 · 探针一（103/103 含三个占位符且 __DELAY__ 恰 2 处；
+ *           __DUR__ 102/103；__GRPID__ 非全覆盖）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *
+ * ── R11 语料只读 + 差异上报（语料闸门）─────────────────────────────────────
+ * AC-11 → scripts/compare-wps-corpus.cjs · --check 只读比对
+ *         （104 页 ↔ 103 键，差额恰为第 64/65 页共用一键）
+ *         ＋ scripts/gen-animation-templates.cjs · checkAll()（差异必被报出）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ *         · node scripts/gen-animation-templates.cjs --check
+ * AC-65 → scripts/compare-wps-corpus.cjs · --check
+ *         （语料边界：动画XML配置/ 下恰 104 个 slideNNN XML，增删必然 --check 失败）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ * AC-66 → scripts/compare-wps-corpus.cjs · --check
+ *         （共享键显式断言：个数 1、键 emphasis_grow_shrink_grow_vertical、页 [64, 65]）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ * AC-67 → scripts/compare-wps-corpus.cjs · --check（只读不写盘，重复读取语料无副作用）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ * AC-68 → scripts/compare-wps-corpus.cjs · --check（差异报告：不一致即非零退出并列出
+ *           差异）＋ scripts/gen-animation-templates.cjs · checkAll()
+ *           （不得手改生成物消除差异，KEY-MAPPING.md 同理由语料闸门把关）
+ *         · node scripts/compare-wps-corpus.cjs --check
+ *         · node scripts/gen-animation-templates.cjs --check
+ *
+ * ── 负向验收（AC-69 .. AC-71）──────────────────────────────────────────────
+ * AC-69 → scripts/assert-publish-surface.cjs · 断言一（package.json 的 files 白名单
+ *         严格等于 ["dist", "types"]）＋ 断言二（发布字段不得出现语料特征）
+ *         · node scripts/assert-publish-surface.cjs
+ * AC-70 → scripts/gen-animation-templates.cjs · checkAll()
+ *         （四个模板模块与 MANIFEST.json 的逐字节比对：手工编辑必红）
+ *         ＋ 本文件 · 探针五（counts.source 恒为 "corpus"，不得把非语料派生模板
+ *           标为 corpus）
+ *         · node scripts/gen-animation-templates.cjs --check
+ *         · node scripts/assert-animation-templates.cjs --all
+ * AC-71 → 本文件 · 探针三 probeAttributeAllowlist
+ *         （属性白名单 ppt_x / ppt_y / ppt_w / ppt_h / r / style.rotation /
+ *           style.visibility；禁止 <a:t> 与 <p:txBody>）
+ *         · node scripts/assert-animation-templates.cjs --all
+ *
+ * ── 错误码对照（恰好七个，与 src/animations/registry.ts 的 ERROR_CODES 逐项一致）
+ *    ────────────────────────────────────────────────────────────────────
+ *  七条的守卫脚本都是 scripts/assert-registry-contract.cjs，
+ *  命令都是 node scripts/assert-registry-contract.cjs。
+ *
+ *  E-ANIM-101 未知名    → AC-04、AC-26、AC-27、AC-28、AC-30、AC-31
+ *  E-ANIM-102 保留名    → AC-04、AC-26、AC-27
+ *  E-ANIM-103 族不符    → AC-05、AC-32、AC-35
+ *  E-ANIM-104 direction 一律拒绝 → AC-05、AC-33、AC-35
+ *  E-ANIM-105 params 被拒      → AC-05、AC-33、AC-35
+ *  E-ANIM-106 未知 presetKey  → AC-04、AC-28、AC-31
+ *  E-ANIM-107 非法 type       → AC-05、AC-34、AC-35
+ *
+ *  本对照注释只出现上面这七个错误码：既不含其它 E-ANIM 系列错误码，
+ *  也不含本 harness 运行时代码里的「空 <p:attrName/>」错误码（那属于 harness 侧，
+ *  不在 registry 的错误码表里）。
+ */
+
 'use strict';
 
 const fs = require('fs');
