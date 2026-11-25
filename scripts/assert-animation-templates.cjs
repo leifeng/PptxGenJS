@@ -1286,7 +1286,7 @@ function probeLibrary() {
     delayTotal: 206,
     durTemplates: 102,
     durAbsent: ['entrance_appear'],
-    grpIdTemplates: 95,
+    grpIdTemplates: 103,
     placeholders: ['__ID__', '__SPID__', '__GRPID__', '__NODETYPE__', '__DUR__', '__DELAY__'],
     exitTemplates: 24,
     transitionOut: 10,

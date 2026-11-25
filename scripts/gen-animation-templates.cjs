@@ -94,6 +94,32 @@ const TEMPLATE_CLASSES = [
 const LIBRARY_COUNTS = { entr: 56, emph: 22, exit: 24, path: 1 };
 const EXPECTED_LIBRARY_TOTAL = 103;
 
+/**
+ * D-35 补齐名单：语料里内层 `<p:cTn>` **不带** `grpId` 的那 8 条模板。
+ *
+ * WPS 导出这 8 页时省略了内层 `cTn@grpId`（语料头里写 `grpId=None`），
+ * 但库内每个效果段都会写一条 `<p:bldP spid grpId="N" animBg="1"/>` ——
+ * 行为节点缺 grpId 时，R2 的「grpId ↔ bldLst 双向覆盖」在写盘闸门上直接翻红
+ * （真实案例：`exit_fade` 让 `write()` 抛「第 N 页动画静态校验失败」）。
+ *
+ * 真实 PowerPoint 写出的内层 `<p:cTn>` 是**带** grpId 的（clickEffect=grpId 0 /
+ * withEffect=grpId 1），所以这里给这 8 条补上 `grpId="__GRPID__"` 占位符，
+ * 由引擎按效果段回填。改的是**生成器**这一层（唯一真相源），
+ * `src/animations/*.ts` 仍然只由本脚本产出，绝不手改。
+ *
+ * 键名 = 语料头里的「动画键」（实例键，103 个键唯一）。
+ */
+const GRP_ID_INJECTION_KEYS = [
+  'entrance_bounce', // entr:26:0
+  'entrance_fadedswivel', // entr:45:0
+  'entrance_descend', // entr:47:0
+  'exit_fade', // exit:10:0
+  'exit_wipe_top', // exit:22:1
+  'exit_wipe_right', // exit:22:2
+  'exit_wipe_bottom', // exit:22:4
+  'exit_wipe_left', // exit:22:8
+];
+
 /** 语料自身的条数（页 / 唯一键 / 唯一模板体）。 */
 const EXPECTED_CORPUS_PAGES = 104;
 const EXPECTED_CORPUS_KEYS = 103;
@@ -307,7 +333,8 @@ function placeholderize(slice) {
   // spTgt@spid → __SPID__（一个模板里有 1~15 个 spTgt）
   out = out.replace(/spid="[^"]*"/g, `spid="${PLACEHOLDER.spid}"`);
 
-  // 内层 cTn@grpId → __GRPID__（语料 104 页全部带 grpId="0"）
+  // 内层 cTn@grpId → __GRPID__（语料 96 页自带 grpId="0"；其余 8 条由
+  // GRP_ID_INJECTION_KEYS 补齐，见 injectGrpIdPlaceholder）
   out = out.replace(/grpId="[^"]*"/g, `grpId="${PLACEHOLDER.grpId}"`);
 
   // 内层 cTn@nodeType → __NODETYPE__
@@ -333,6 +360,41 @@ function placeholderize(slice) {
   }
 
   return out;
+}
+
+/**
+ * 给内层 `<p:cTn>` 注入 `grpId="__GRPID__"` 占位符（D-35）。
+ *
+ * 语料里有 8 条模板的内层 `<p:cTn>` **不带** `grpId`（WPS 导出时省略的，
+ * 语料头里写 `grpId=None`）。库内每个效果段都会写一条
+ * `<p:bldP spid grpId="N" animBg="1"/>`，行为节点缺 grpId 时 R2 的
+ * 「grpId ↔ bldLst 双向覆盖」在写盘闸门上直接翻红 —— 缺陷由模板本体修，
+ * 不让引擎少发 `<p:bldP>`（空表本身就是 R2 的 fail）。
+ *
+ * 真实 PowerPoint 写出的内层 `<p:cTn>` 是**带** grpId 的
+ * （clickEffect=grpId 0 / withEffect=grpId 1），所以这里补齐。属性位置跟
+ * 语料自带 grpId 的那 96 页一致：`fill="hold"` 之后、`nodeType` 之前。
+ *
+ * @param {string} xml 占位符化后的模板正文
+ * @returns {string} 注入 grpId 占位符后的模板正文
+ */
+function injectGrpIdPlaceholder(xml) {
+  if (xml.indexOf('grpId=') !== -1) {
+    return xml;
+  }
+  const innerRe = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/;
+  const match = xml.match(innerRe);
+  if (!match) {
+    throw new Error(
+      ERROR_PREFIX + 'the inner <p:cTn> carries no presetID (cannot inject grpId)'
+    );
+  }
+  const tag = match[0];
+  const injected =
+    tag.indexOf('nodeType="') !== -1
+      ? tag.replace(/(\snodeType=")/, ' grpId="' + PLACEHOLDER.grpId + '"$1')
+      : tag.slice(0, -1) + ' grpId="' + PLACEHOLDER.grpId + '">';
+  return xml.replace(innerRe, () => injected);
 }
 
 /**
@@ -426,9 +488,14 @@ function extractTemplates() {
       );
     }
 
-    const template = placeholderize(raw);
+    // D-35：语料缺 grpId 的那几条补上占位符（补完 hasGrpId 才为真）。
+    const needsGrpIdInjection = GRP_ID_INJECTION_KEYS.indexOf(header.key) !== -1;
+    const template = needsGrpIdInjection
+      ? injectGrpIdPlaceholder(placeholderize(raw))
+      : placeholderize(raw);
+    const hasGrpId = meta.hasGrpId || needsGrpIdInjection;
     // 共享 harness说了算：任何一条不变量被违反都拦下这条模板。
-    assertTemplate(template, { key: header.key, hasGrpId: meta.hasGrpId });
+    assertTemplate(template, { key: header.key, hasGrpId });
 
     if (byKey.has(header.key)) {
       const known = byKey.get(header.key);
@@ -456,7 +523,7 @@ function extractTemplates() {
       defaultDuration: computeDefaultDuration(raw),
       easing: collectEasing(raw),
       hasFormula: raw.indexOf('fmla="') !== -1,
-      hasGrpId: meta.hasGrpId,
+      hasGrpId,
       behaviour: header.behaviour,
     });
   }
@@ -630,6 +697,7 @@ function buildManifestText(templates) {
       '第 64 / 65 页共用 emphasis_grow_shrink_grow_vertical，一个键承载两页（slides 记两页）。',
       'easing 取自模板正文 <p:cTn> 的 accel / decel（100000 = 100%，归一成 0–1 小数、升序去重）；没有则 null。',
       'emph:6:0（放大缩小族）由 12 条实例共用同一个三元组，差异在 animScale 的取值与旋转/尺寸参数上。',
+      'D-35：语料缺 grpId 的 8 条模板（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）由生成器补上 grpId="__GRPID__" 占位符；引擎按效果段回填，R2 的 grpId ↔ bldLst 双向覆盖才成立。',
     ],
     counts: {
       total: templates.length,
