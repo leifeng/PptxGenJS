@@ -30,6 +30,7 @@ created: "2026-11-24"
 | 闸门实测 | 6 条命令**连续两轮全绿**（exit 0），输出见 §2 |
 | frontmatter 变更 | status: draft → **validated**；nyquist_compliant: false → **false（保持 false，见 §8 的 PARTIAL 判定）**；wave_0_complete: false → **true** |
 | 分流 | **PARTIAL**：69/71 条 AC 有专属机器断言，2 条子句升级为 Manual-Only |
+| 2026-11-26 缺口闭合复核 | 计划 02-05（GAP-2 / T22）与 02-06（GAP-1 / T21）落地后，6 条闸门复跑全绿；**F-02-02 已闭合**（证据见 §12.2）、**F-02-01 仍为 Manual-Only**（§12.3）；分流仍为 **PARTIAL** |
 | 本轮执行边界 | 按硬约束**未**生成任何测试文件（不写 src/ scripts/ tests/），**未**执行 git add/commit |
 
 ---
@@ -113,11 +114,11 @@ ROUND 2 GREEN
 
 ## 4. Per-Task Verification Map（按实际计划任务对齐）
 
-> **任务 ID 的对齐规则**：本阶段 4 份 PLAN（02-01 / 02-02 / 02-03 / 02-04）共 12 个任务，其 `<task>` 块**没有分配显式任务号**（实测全文不存在 02-0X-0Y 形式的 ID 串）。本表按「计划号 + 任务序号」给出可复核的稳定 ID：02-01-T1 … 02-04-T3，与 PLAN 文件的 `<tasks>` 块顺序一一对应。
+> **任务 ID 的对齐规则**：本阶段现共 6 份 PLAN（02-01 / 02-02 / 02-03 / 02-04 / 02-05 / 02-06）共 16 个任务，其 `<task>` 块**没有分配显式任务号**（实测全文不存在 02-0X-0Y 形式的 ID 串）。本表按「计划号 + 任务序号」给出可复核的稳定 ID：02-01-T1 … 02-06-T2，与 PLAN 文件的 `<tasks>` 块顺序一一对应。02-05 / 02-06 是 2026-11-26 落地的缺口闭合计划（wave 5 / wave 6）。
 >
-> **威胁编号**：本阶段实际登记的威胁为 T-02-30..T-02-43（共 13 条，T-02-36 已并入 T-02-34 不再使用，见 `02-SECURITY.md` 的编号沿革）。旧轮 T-02-01..T-02-29 随作废基线整体作废、不承接。
+> **威胁编号**：本阶段实际登记的威胁为 T-02-30..T-02-51（共 21 条 = 前 4 份计划的 13 条 + 计划 02-05 的 T-02-44..T-02-47 + 计划 02-06 的 T-02-48..T-02-51；T-02-36 已并入 T-02-34 不再使用，见 `02-SECURITY.md` 的编号沿革）。旧轮 T-02-01..T-02-29 随作废基线整体作废、不承接。
 >
-> **DAG**：01（wave 1）→ 03（wave 2）→ 02（wave 3）→ 04（wave 4），无环。
+> **DAG**：01（wave 1）→ 03（wave 2）→ 02（wave 3）→ 04（wave 4）→ 05（wave 5）→ 06（wave 6），无环。
 
 | Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
 |---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
@@ -133,6 +134,10 @@ ROUND 2 GREEN
 | 02-04-T1 守卫内嵌闸门 | 04 | 4 | D-14 / D-15：`--check` 第三步（11 导出守卫）+ 第四步（发布面守卫）内嵌进唯一闸门命令 | T-02-41 | 窄接口只做集合断言、不打印，避免内嵌路径产生第二套输出契约 | integration | `node scripts/gen-animation-templates.cjs --check` | ✅ 存在 | ✅ green |
 | 02-04-T2 MANIFEST 与库容边界 | 04 | 4 | R1 / R9 / AC-53..AC-58：MANIFEST 形状与顺序断言 + 库容边界断言 | T-02-42 | 直接读 `src/animations/MANIFEST.json` 的实际字节；分表顺序 emph→entr→exit→path | unit | `node scripts/assert-animation-templates.cjs --all` | ✅ 存在 | ✅ green |
 | 02-04-T3 阶段终检 | 04 | 4 | 71 条 AC 的守卫落点对照 + 全套命令连续两轮绿 | T-02-43 | 对照表写在受版本控制的脚本注释里，逐条核对文件存在性与 git 跟踪状态 | integration | §1 的完整套件 | ✅ 存在 | ✅ green |
+| 02-05-T1 内层 cTn 判定 + 三个 grpId 负例 | 05 | 5 | TPL-03 / R7 / AC-07 / D-35 / GAP-2 / T22：`assertTemplate` 的 grpId 判定只读内层 `<p:cTn>` 属性；三个构造反例（A 搬到中层、B 删内层、C 中层多一个）必须全部被拒 | T-02-46 / T-02-47 | 断言只读内层标签属性；生成器未导出 8 键名单即 fail closed（`GRP_ID_INJECTION_KEYS is not exported by the generator`） | integration | `node scripts/assert-animation-templates.cjs --all` | ✅ 存在 | ✅ green |
+| 02-05-T2 hasGrpId 取语料真相 + MANIFEST 再生成 | 05 | 5 | TPL-01 / TPL-03 / R9 / AC-09 / AC-53..AC-58 / D-08 / GAP-2：`record.hasGrpId = meta.hasGrpId`；两条互斥 throw 锁死 95 + 8 = 103；MANIFEST 保持十字段并由 8 键清单推导来源 | T-02-44 / T-02-45 | hasGrpId 不再由注入方自证；名单与语料事实冲突时报出键名而非静默取其一 | unit | `node scripts/gen-animation-templates.cjs --check` | ✅ 存在 | ✅ green |
+| 02-06-T1 逐键模板体 ↔ 语料切片闸门 | 06 | 6 | TPL-03 / TPL-04 / R11 / AC-68 / GAP-1 / T21：104 个页切片逐键比对——96 个 byte-equal、8 个仅差注入的 `grpId="__GRPID__"`，非白名单差异即 exit 1 | T-02-48 / T-02-49 | 只允许剥离注入的那一个占位符，其余逐字节比较；库侧正文只接受发射器格式的单引号行，反斜杠或重复键 fail closed | integration | `node scripts/compare-wps-corpus.cjs --check` | ✅ 存在 | ✅ green |
+| 02-06-T2 闸门自检 + MANIFEST 来源交叉断言 | 06 | 6 | TPL-04 / R11 / AC-09 / AC-70：4 个构造反例（A 单字节改写、B 缺占位符、C 多占位符、D 占位符搬到中层 cTn）4/4 被拒；injected 8 / corpus 95 与清单逐项对齐 | T-02-50 / T-02-51 | 期望计数由来源推出（slices 总数 − 清单长度），不落字面常量；夹具不可构造即 fail closed、不静默跳过 | integration | `node scripts/compare-wps-corpus.cjs --check` + `node scripts/assert-animation-templates.cjs --all` | ✅ 存在 | ✅ green |
 | X-L6 类型体检（跨计划） | — | 每波末 | 类型层在任何编辑后保持完好 | — | — | static | `npx tsc --noEmit -p tsconfig.json` | ✅ 存在 | ✅ green |
 | X-L7 旧口径回归（跨计划，**仅观察**） | — | 每波末 | 记录 `tests/run-all.cjs` 的旧口径债务现状（17 files / 16 failed），归 Phase 03/04/05 | — | — | integration | `node tests/run-all.cjs` | ✅ 存在 | ⚠️ observation only（非验收闸门，见 D-04） |
 
@@ -226,7 +231,9 @@ ROUND 2 GREEN
 | **AC-10 的转义子句**：`escapeTemplateValue('a&b<c>"d"')` 必须得到 `a&amp;b&lt;c&gt;&quot;d&quot;` | R10 / TPL-03 | 本阶段 6 条闸门只断言该符号**存在于导出集**（AC-21 / checkCompatLayer），不断言其 XML 转义行为；补断言需要改 `scripts/assert-registry-contract.cjs`，本轮硬约束禁止写 scripts/ | 建议在 Phase 03/04/05 的守卫里补一条等值断言；本阶段最贴近的既有断言是 `scripts/assert-registry-contract.cjs:616-621`（错误文案侧转义，AC-29） |
 | **AC-62「回填必须经 `escapeTemplateValue()`」** | R10 / TPL-03 | 回填发生在运行期 `src/animations/engine.ts`（导入 :99，替换点 :293、:1542、:1550、:1557、:1560、:1565-1567、:1605、:1609、:1616、:1619-1622、:2056）；本阶段的模板 harness 是静态生成物、不执行回填，因此没有任何闸门能覆盖该行为 | 建议在 Phase 03/04/05 增加一条针对 `engine.ts` 回填路径的断言（对 __ID__ / __SPID__ / __NODETYPE__ 等占位符注入含 & / < 的用户数据并断言输出已转义） |
 
-*Manual 行不阻断本阶段验收：通过依据是 L1–L6 闸门全绿（D-02 / D-03 / D-04）。上表后两行是本轮审计**新升级**的项，来源见 §5.1 与 §9。*
+| **F-02-01：`resolveEffect()` 第二参整体传 `null` 的分支** | R5 / TPL-05 / AC-33 | `src/animations/registry.ts:689-690` 已把第二参放宽为 `opts?: ResolveOptions \| null` 并以 `const options: ResolveOptions = opts \|\| {}` 归一，但 `scripts/assert-registry-contract.cjs` 的负向用例只有 `{ direction: null }`（`:488-489`），**没有**整参为 null 的调用；本阶段硬约束禁止改 `scripts/`，无法补断言 | 闭口路径：Phase 03/04/05 在 `scripts/assert-registry-contract.cjs` 补两条——`resolveEffect('exit_fade', null)` 返回 `presetKeys=1`、`resolveEffect('nope_effect_xyz', null)` 仍抛 `[E-ANIM-101]`（见 §12.3） |
+
+*Manual 行不阻断本阶段验收：通过依据是 L1–L6 闸门全绿（D-02 / D-03 / D-04）。上表第 3、4 行是 2026-11-25 审计**新升级**的项（来源见 §5.1 与 §9）；第 5 行是 2026-11-26 缺口闭合复核后**仍然成立**的 F-02-01（见 §12.3）。上一轮的 F-02-02（grpId 判定粒度）已由计划 02-05 闭合，不再是 Manual-Only（见 §12.2）。*
 
 ---
 
@@ -237,9 +244,9 @@ ROUND 2 GREEN
 - [x] Wave 0 覆盖全部 MISSING 引用（G-01..G-10 全部落地并全绿，见 §6）
 - [x] 无 watch-mode 标志（全部命令是一次性执行）
 - [x] 反馈延迟 < 40 秒（实测：两条 `--check` 合计 < 1 s，`tsc --noEmit` ~32.5 s）
-- [ ] `nyquist_compliant: true` —— **保持 false**：71 条 AC 中 69 条有专属机器断言，AC-10 的转义子句与 AC-62 无专属运行时断言，已升级为 Manual-Only（见 §7）。按 audit-milestone §5.5，frontmatter 为 `status: validated` + `nyquist_compliant: false` 时该阶段判定为 **PARTIAL**，不是 NOT-VALIDATED。
+- [ ] `nyquist_compliant: true` —— **保持 false**：71 条 AC 中 69 条有专属机器断言，AC-10 的转义子句与 AC-62 无专属运行时断言，已升级为 Manual-Only（见 §7）；2026-11-26 的缺口闭合计划把 F-02-02（grpId 判定粒度）闭合，但 F-02-01（AC-33 的 `opts = null` 分支）仍无机器断言、仍为 Manual-Only（§7 第 5 行）。按 audit-milestone §5.5，frontmatter 为 `status: validated` + `nyquist_compliant: false` 时该阶段判定为 **PARTIAL**，不是 NOT-VALIDATED。
 
-**Approval:** approved 2026-11-25（PARTIAL：2 条 Manual-Only 已登记，闭口路径见 §9）
+**Approval:** approved 2026-11-25 · re-audited 2026-11-26（PARTIAL：3 条 Manual-Only 已登记——AC-10 转义子句、AC-62 回填路径、F-02-01 `opts = null` 分支；F-02-02 已由计划 02-05 闭合，闭口路径见 §9 与 §12）
 
 ---
 
@@ -251,7 +258,8 @@ ROUND 2 GREEN
 | 2 | AC-62（引擎回填必须经 `escapeTemplateValue`） | 本阶段升级为 Manual-Only（§7） | Phase 03/04/05 增加覆盖 `src/animations/engine.ts` 回填路径的断言 |
 | 3 | **旧口径测试债务**：`node tests/run-all.cjs` = 17 files / 16 failed，全部源于本阶段把库容基线从旧的 117/168 改为 103/104（旧测试仍断言 117 个效果名 / 42 条退场模板）。按 **D-01** 本阶段禁止改动 tests/，该债务登记给后续阶段（`02-CONTEXT.md` 的 **D-04**）。**这不是本阶段的验收失败信号**，仅登记现状 | Phase 03/04/05 | 后续阶段更新旧测试的期望值到 103/104 |
 | 4 | `.planning/STATE.md` 与 `.planning/PROJECT.md` 仍写着作废的旧口径（117 / 168 / 82 / 81 / 87） | 本阶段不修改（不属本阶段产物） | 后续阶段或 milestone 收口时统一刷新 |
-| 5 | 上一轮遗留文件待归档/覆盖：`02-05-SUMMARY.md`、`02-06-SUMMARY.md`、`02-REVIEW.md`、`02-VERIFICATION.md` | 本阶段不删不改 | 归档或覆盖时处理 |
+| 5 | 上一轮遗留文件待归档/覆盖：`02-REVIEW.md`、`02-VERIFICATION.md`（`02-05-SUMMARY.md` / `02-06-SUMMARY.md` 已分别由 `fdc5c9b1` / `e53ead59` 提交，不再是遗留项） | 本阶段不删不改 | 归档或覆盖时处理 |
+| 6 | **F-02-01**：`resolveEffect('exit_fade', null)`（AC-33 的 `opts = null` 分支）无机器断言 | 本阶段升级为 Manual-Only（§7） | Phase 03/04/05 在 `scripts/assert-registry-contract.cjs` 补 `resolveEffect('exit_fade', null)` ⇒ `presetKeys=1` 与 `resolveEffect('nope_effect_xyz', null)` ⇒ `[E-ANIM-101]` 两条断言 |
 
 ---
 
@@ -354,3 +362,95 @@ ROUND 2 GREEN
 - 路由：**PHASE 02 VALIDATED (PARTIAL)**。
 
 **工作区影响面**：本轮只写入 `.planning/phases/02-animation-template-library/02-VALIDATION.md`；未写入 `src/` `scripts/` `tests/` `demos/` 下任何文件；未执行任何 git 写操作。
+
+---
+
+## 12. 缺口闭合复核轮次（2026-11-26 17:22，State A 增量复核）
+
+> 触发：`gsd-validate-phase` 工作流 Step 0–Step 8，目标 phase "02"。按 Step 1 的 State A 分支（`02-VALIDATION.md` 已存在），本轮**不重建文件**：§0–§11 与 2026-11-25 的审计结论原样保留，只在其后追加本节、更新 §4 / §7 / §8 / §9 并改写 §0 速览。
+> 复核对象：`HEAD` = `44a0fe64`（`git rev-parse --short HEAD` 实测），重点是 §11 记录的上一轮复核之后落地的 9 个提交（`4164d38c`…`44a0fe64`）。
+> 输入集：`02-01-PLAN.md` … `02-06-PLAN.md`（6 份）、`02-01-SUMMARY.md` … `02-06-SUMMARY.md`（6 份，**其中 `02-05-SUMMARY.md` / `02-06-SUMMARY.md` 为本轮新增**）、`02-VERIFICATION.md`、`02-SPEC.md`、`02-CONTEXT.md`、`02-SECURITY.md`、以及 §1 的 6 条闸门脚本。
+
+### 12.1 复核口径
+
+- 库口径不变：**103 键 / 103 模板 / 104 语料页 / entr 56 · emph 22 · exit 24 · path 1**（§0–§5 沿用，旧的 117/168 口径仍作废）。
+- AC 口径不变：**71 条 AC（AC-01..AC-71，distinct = 71、missing = none）**——本轮实测脚本头部对照表的 AC 集合仍为 71 条无缺号。
+- 闸门口径不变：§1 的 6 条命令，串行执行。
+
+### 12.2 已闭合的缺口（1 条：F-02-02 / GAP-2 / T22）
+
+| 项 | 结论 |
+|---|---|
+| 缺口 | 「语料没有 grpId、库里有 grpId」这一偏差没有独立断言，且 `hasGrpId` 由注入方自证（§11.4 F-02-02） |
+| 闭口计划 | 计划 **02-05**（wave 5，gap_closure: true），提交 `4164d38c`（断言侧）+ `ac8870c0`（生成器侧 + MANIFEST 再生成） |
+| 判定粒度 | `scripts/assert-animation-templates.cjs:663-664` 的注释显式写明「grpId 的判定只读**内层** `<p:cTn>` 的属性（语料事实），不再看整段文本」，并标注来源 GAP-2 / T22；:671-672、:684-688 的两处失败文案改为「… from/on the inner p:cTn」，:674-678 与 :690-694 改为「the template carries N grpId attributes (expected exactly 1 on the inner p:cTn)」；原按整段判定的两个 `frag.indexOf('grpId=')` 分支已删除，:696-698 只保留非注入键的整段拒绝 |
+| 语料真相 | `scripts/gen-animation-templates.cjs:525` 为 `const hasGrpId = meta.hasGrpId;`（不再是 `meta.hasGrpId || needsGrpIdInjection`）；:514-519 与 :520-524 两条互斥 throw 把 95 + 8 = 103 的划分锁死（名单与语料事实冲突时报出键名，不静默取其一）；:508 的 `needsGrpIdInjection` 只决定**是否注入**，不决定 **hasGrpId** |
+| 计数自证 | `scripts/gen-animation-templates.cjs:131-132` 导出 `EXPECTED_GRP_ID_CORPUS_NATIVE = 95` / `EXPECTED_GRP_ID_INJECTED = 8`；实测 `src/animations/MANIFEST.json` 中 `"hasGrpId": false` 恰 **8** 处（行 1062 / 1090 / 1104 / 1246 / 1330 / 1344 / 1358 / 1372）、`"hasGrpId": true` 恰 **95** 处、`"grpId[A-Za-z]+":` **0** 处（D-08 十字段保持） |
+| 反向能力 | `scripts/assert-animation-templates.cjs:1459` 的 `probeGrpIdNegatives()` 用库内真实模板造 3 个夹具（A grpId 搬到中层 cTn、B 删内层 grpId、C 中层多一个 grpId），:1569 在 `probeLibrary()` 内被调用；只在 3/3 全被拒时打印 `OK: grpId negatives (3/3 rejected)` |
+| fail closed | `scripts/assert-animation-templates.cjs:804-815` 的 `loadInjectionKeys()` 在生成器未导出 8 键名单时以 `GRP_ID_INJECTION_KEYS is not exported by the generator` 失败关闭 |
+| 实测回执 | `node scripts/assert-animation-templates.cjs --all` → `OK: grpId negatives (3/3 rejected)` + `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)`，exit 0 |
+
+### 12.3 仍然成立的缺口（1 条：F-02-01 → Manual-Only）
+
+| 项 | 结论 |
+|---|---|
+| 缺口 | `resolveEffect()` 第二参**整体**传 `null` 的分支（AC-33）没有机器断言 |
+| 本轮实测 | 全仓检索 `scripts/` 下 `resolveEffect\([^)]*null` 只命中 `scripts/assert-registry-contract.cjs:488-489`——那是 `resolveEffect('exit_fade', { direction: null })`，**不是**整参为 null 的调用；计划 02-05 / 02-06 均未触碰该分支，故 F-02-01 **未被闭合** |
+| 处置 | 按 Step 4 的最小非破坏路径**升级为 Manual-Only**（本轮硬约束禁止改 `scripts/`，且不派发 nyquist 审计员）；已登记进 §7（第 5 行）与 §9（第 6 行） |
+| 闭口路径 | Phase 03/04/05 在 `scripts/assert-registry-contract.cjs` 补两条断言：`resolveEffect('exit_fade', null)` 返回 `presetKeys=1`、`resolveEffect('nope_effect_xyz', null)` 仍抛 `[E-ANIM-101]` |
+
+### 12.4 F-02-01 的姊妹行 T21 亦已闭合（由计划 02-06）
+
+| 项 | 结论 |
+|---|---|
+| 缺口 | 「库内正文 ↔ 语料切片」的逐键比对没有任何闸门（T21 / GAP-1，AC-68 的「库内正文」子句） |
+| 闭口计划 | 计划 **02-06**（wave 6，gap_closure: true），提交 `d400ae68`（闸门）+ `5a6a3bab`（反例自检） |
+| 实现 | `scripts/compare-wps-corpus.cjs:208` `readLibraryBodies()`、:251 `normaliseCorpusSlice()`、:276 `compareTemplateBody(template, body, slice, page)`：:280 由**语料切片**独立推导 `derivedHasGrpId`（不再取 MANIFEST 自报值作为判据），:281-286 比对 MANIFEST 与语料事实，:287-293 与 8 键清单做互补性校验，:294-314 注入键分支要求语料切片不含 grpId、库内正文恰含 1 处 `grpId="__GRPID__"` 且落在内层 `<p:cTn presetID="…">` 开标签上、剥离该占位符后与切片**逐字节相等**；:315-317 非注入键分支要求正文与切片逐字节相等 |
+| 计数自证 | :625-633 断言 `byte-equal + grpId-injection-only === comparisons`（104）且 `grpId-injection-only === INJECTION_KEYS.length`（8）；期望值由来源推出、不落字面常量（D-07）；:44-48 在清单不是 8 键数组时以 `GRP_ID_INJECTION_KEYS is not an 8-key array exported by gen-animation-templates.cjs` fail closed |
+| 失败出口 | :768-774 汇总为 `ERROR: compare-wps-corpus.cjs() error: N library/corpus body disagreement(s):` 并以退出码 1 结束 |
+| 反向能力 | :340 `probeLibraryGateNegatives()` 造 4 个夹具（A 单字节改写 `__ID__`→`__ID_MUT__`、B 注入键缺占位符、C 非注入键多占位符、D 占位符搬到第二个 cTn），:782 被调用，只在 4/4 全被拒时打印 `OK: library gate self-check (4/4 rejected)` |
+| 实测回执 | `node scripts/compare-wps-corpus.cjs --check` → `pages=104 keys=103 bodies=103 triplets=85 classes={"entr":56,"exit":24,"path":1,"emph":23} templates={"entr":56,"exit":24,"path":1,"emph":22} manifest=103 library-bodies=103 slices=104 byte-equal=96 grpId-injection-only=8` + `OK: library gate self-check (4/4 rejected)` + `OK (check only, nothing written)`，exit 0 |
+
+### 12.5 闸门复跑（2026-11-26 17:22，串行，全部 exit 0）
+
+| # | 命令 | 实测输出（摘） | 退出码 |
+|---|---|---|---|
+| L1 | `node scripts/gen-animation-templates.cjs --check` | `OK: 5 generated file(s) match the committed sources: src/animations/{MANIFEST.json,emphasis.ts,entrance.ts,exit.ts,path.ts}` / `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)` / `OK: --check wrote nothing (mtime/size unchanged)` / `OK: registry export surface = 11 runtime symbols` / `OK: publish surface is exactly [dist, types]` | 0 |
+| L2 | `node scripts/compare-wps-corpus.cjs --check` | `pages=104 … manifest=103 library-bodies=103 slices=104 byte-equal=96 grpId-injection-only=8` + `OK: library gate self-check (4/4 rejected)` + `OK (check only, nothing written)` | 0 |
+| L3 | `node scripts/assert-animation-templates.cjs --all` | `OK: grpId negatives (3/3 rejected)` + `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)` | 0 |
+| L4 | `node scripts/assert-registry-contract.cjs` | `OK: registry contract guard passed (exports=11, tracked key=exit_fade)` | 0 |
+| L5 | `node scripts/assert-publish-surface.cjs` | `OK: publish surface is exactly [dist, types]` | 0 |
+| L6 | `npx tsc --noEmit -p tsconfig.json` | 无 stdout、无诊断输出（只有 npm warn） | 0 |
+
+（非闸门观察项同 §9 第 3 项：`node tests/run-all.cjs` 仍是 17 files / 16 failed 的旧基线债，本轮未变。）
+
+### 12.6 本轮处置与执行边界
+
+| 工作流步骤 | 处置 | 原因 |
+|---|---|---|
+| Step 1 State A（文件已存在） | 走 A，不重建 | 本文件已存在且内容有效，只追加增量结论 |
+| Step 2 输入集 | 6 份 PLAN + 6 份 SUMMARY（新增 `02-05-SUMMARY.md` / `02-06-SUMMARY.md`）+ SPEC / CONTEXT / VERIFICATION / SECURITY | 规范要求读全部 PLAN 与 SUMMARY |
+| Step 3 缺口分析 | 完成，见 §12.2 / §12.3 / §12.4 | 逐条比对 71 条 AC 的守卫落点与当前源码 |
+| Step 4 用户闸门（修全部 / 标 Manual-Only / 取消） | **取最小非破坏路径：标记为 Manual-Only** | 本次是无人值守的 hook 步骤，硬约束禁止提问；F-02-01 的修复要改 `scripts/assert-registry-contract.cjs`（同样被硬约束禁止），故只能升级为 Manual-Only 并写明闭口路径 |
+| Step 5（派发 `gsd-nyquist-auditor`） | **跳过** | ①硬约束禁止修改 `scripts/`（补断言必须改 `scripts/assert-registry-contract.cjs`）；②D-01 禁止写 `tests/`；③本次执行处于委派深度上限（depth 1 = max 1）。F-02-01 的性质是「断言缺失」而非「断言失败」，不构成阻断 |
+| Step 6（本文件更新 + 审计计数块） | 完成：追加 §12、更新 §4 / §7 / §8 / §9 / §0，审计计数块由归属动词 `verification.append-audit` 写入 | 计数口径：本轮复核 3 条缺口 —— F-02-01（→ Manual-Only）、F-02-02 / GAP-2 / T22（→ 闭合）、T21 / GAP-1（→ 闭合），即 **Gaps found 3 / Resolved 2 / Escalated 1**；与上一轮（2/0/2）不同，动词会实际写入新块 |
+| Step 7（提交本文档） | 完成：按规范用 `gsd_run query commit` 只提交本文件 | 本轮硬约束只允许写本阶段三份工件，不提交任何 src/ scripts/ tests/ 文件 |
+
+**状态取值（frontmatter 未改）**：`status: validated`、`nyquist_compliant: false`、`wave_0_complete: true`、`created: 2026-11-24`。
+
+- `status` 保持 `validated`（Step 6 要求的状态本已正确）。
+- `nyquist_compliant` 保持 `false`：F-02-01 未闭合、AC-10 转义子句与 AC-62 回填路径仍未闭合。
+- §4 Per-Task Map：原 12 行结论逐条复核仍成立（全部 ✅ green，`X-L7` 仍为 ⚠️ 观察项）；本轮按实际落地的 4 个任务（02-05-T1/T2、02-06-T1/T2）新增 4 行 ✅ green，并把任务 ID 规则与威胁编号范围更新为 6 份 PLAN / 16 个任务 / T-02-30..T-02-51。
+- §7 Manual-Only：原 2 行保持不变；F-02-02 移除（已闭合，见 §12.2），新增 F-02-01（第 5 行）。
+- §8 Sign-Off 结论不变：**PARTIAL**（AC 级仍是 71 条中 69 条有专属机器断言；F-02-01 是分支 / 子句级缺口，不改变 AC 级计数，但同样按 Manual-Only 登记）。
+- 路由：**PHASE 02 VALIDATED (PARTIAL)**。
+
+**工作区影响面**：本轮只写入 `.planning/phases/02-animation-template-library/02-VALIDATION.md`；未写入 `src/` `scripts/` `tests/` `demos/` 下任何文件；未触碰 `.planning/state.json`、`.planning/config.json`、`05-powerpoint/05-RESEARCH.md` 等他人未提交改动。
+
+## Validation Audit 2026-11-26
+
+| Metric | Count |
+|---|---|
+| Gaps found | 3 |
+| Resolved | 2 |
+| Escalated | 1 |
