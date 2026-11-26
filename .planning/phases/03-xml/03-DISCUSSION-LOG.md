@@ -217,3 +217,195 @@
 - `src/core-enums.ts` 行尾被整文件改写（WR-01，仓内 EOL 混用且无 `.gitattributes`）→ 里程碑级 EOL 决策，不在本阶段
 - Phase 2 的 42 条 exit 模板 `fill="remove"` 与 §2.6 推导相反 → 本阶段渲染时覆写，模板本体统一留 Phase 5 定夺
 - 方向语义两套并存（D-10）→ 不在本阶段
+---
+
+# Session 2026-11-26 — 语料重建后重讨论（D3-25 ~ D3-39）
+
+**Date:** 2026-11-26
+**Trigger:** 模板库由 104 页 WPS/Office 真实语料完全重建（168 → 103 条模板、117 → 103 个实例键），旧 CONTEXT 的若干决策悬空或被推翻，按 check_existing 裁决「更新它 + 重做计划」重开一轮讨论。
+**Areas discussed:** 时长语义与多段模板, 退场隐藏时刻, bldLst 与 grpId 口径, 参数面收窄后的处置
+**参与灰区选择:** 4/4 全选（用户未裁剪任一灰区）
+
+## 时长语义与多段模板
+
+### Q1 · duration 的语义
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| duration = 整条链的总长，按语料比例缩放各段与字面延时 | 多段链共享一个总时长，用户给多少就是多少 | ✓ |
+| duration = 每段各自播这么久 | 沿用旧行为，多段链总长不可控 | |
+| duration 只作用于首段 | 其余段沿用语料原值 | |
+
+**User's choice:** duration = 整条链的总长（→ D3-25）
+**Notes:** 语料只有 2 页多段链（entrance_bounce 14 段 / emphasis_teeter 5 段），旧引擎「duration 不缩放整条链」是 Phase 5 记的已知缺陷 D-90。
+
+### Q2 · defaultDuration 的口径
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 整条链的总长 | bounce 1822 / teeter 560 / entrance_appear 1 | ✓ |
+| 首个非 `<p:set>` 行为节点的 dur（现状） | MANIFEST 现记 580 / 70 / 1 | |
+| 各段 dur 之和 | 与链长不等价（段间有字面延时） | |
+
+**User's choice:** 整条链的总长（→ D3-26）
+**Notes:** 生成器需改成写链长；D3-16 的错误建议值随之更新。
+
+### Q3 · 缩放数据的来源
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 生成器逐段占位符化（__DUR_n__ / __DELAY_n__） | 数据固化在模板里，引擎无需解析 XML | ✓ |
+| 引擎运行时解析模板里的每个 dur / delay | 免模板改动，但引擎要重造 XML | |
+| 只保留总长，段间按等分 | 与语料节奏不符 | |
+
+**User's choice:** 生成器逐段占位符化（→ D3-27）
+
+### Q4 · 缩放取整
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 逐段四舍五入 + 末段吸收误差 | 总长精确等于 duration，不产生 0ms 段 | ✓ |
+| 全部向下取整 | 总长会略短于 duration | |
+| 按最大余数法分配 | 总长精确但每段都可能变动 1ms | |
+
+**User's choice:** 逐段四舍五入 + 末段吸收误差（→ D3-28）
+
+## 退场隐藏时刻
+
+### Q5 · 隐藏 `<p:set>` 的延时怎么处理
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 引擎按链终点重算 | 语料的 499/699 是 500/700 链的产物 | ✓ |
+| 保留语料字面值不动 | duration 改成 2000ms 时仍在 499ms 隐藏 | |
+| 整条删掉隐藏 `<p:set>` | 退场后形状不会隐藏 | |
+
+**User's choice:** 引擎按链终点重算（→ D3-29）
+
+### Q6 · 隐藏基准
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 效果自身起点（delay）+ 渲染后链长 - 1ms | delay=0/500 → 499；delay=1000/2000 → 2999 | ✓ |
+| 只算链长，不含 delay | 与语料在 delay≠0 时不一致 | |
+| 以语料原值按比例缩放 | 多段链上会算错起点 | |
+
+**User's choice:** 起点 + 链长 - 1ms（→ D3-30）
+
+### Q7 · 引擎怎么认出隐藏时刻
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 生成器占位符化（__HIDEDELAY__） | 语义显式、不靠结构猜测 | ✓ |
+| 引擎按 XML 结构自行识别 | 免模板改动，但规则隐式且脆弱 | |
+| 引擎无条件改写所有 visibility set | 会误伤入场模板的 visible set | |
+
+**User's choice:** 生成器占位符化（→ D3-31）
+**Notes:** 语料不含 __ENDDELAY__（0 命中）⇒ 旧 `__ENDDELAY__` + `maxLiteralDelay()` 机制是死路径，本阶段替换。
+
+### Q8 · 占位符化范围
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 只占位符化 `<p:set>` + style.visibility + `<p:to>hidden</p:to>` | 退场 24/24 命中，入场 visible set 不碰 | ✓ |
+| 占位符化所有 style.visibility 的 set | 引擎要多区分 visible / hidden 回填值 | |
+| 按 presetClass=exit 区分 | 规则绑家族名，将来易误伤 | |
+
+**User's choice:** 只占位符化 hidden 那一条（→ D3-32）
+
+## bldLst 与 grpId 口径
+
+### Q9 · 还发不发 `<p:bldLst>`
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 默认不发出 bldLst / bldP | 真实语料 104/104 页没有 bldLst | ✓ |
+| 继续无条件每效果一条 bldP | 维持 D3-07 / SC3 原文字面 | |
+| 发 bldLst 但不强制一一对应 | 只对表格/图表发 | |
+
+**User's choice:** 默认不发出 bldLst（→ D3-33）
+
+### Q10 · grpId 还写不写
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 仍写，按效果递增分配 | 页内唯一仍成立，为将来 bldP 留口子 | ✓ |
+| 不再写 grpId 属性 | 保留模板字面 grpId="0"，多效果时重复 | |
+| 写但恒为 0 | 完全照语料单效果页 | |
+
+**User's choice:** 仍写 grpId，按效果递增（→ D3-33）
+
+### Q11 · SC3 怎么办
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 登记为口径修订 | 写在 CONTEXT.md，ROADMAP 文件不动，下游断言重写 | ✓ |
+| 保持输出 bldLst，不改 SC3 | 与 104 页真实语料不一致 | |
+| 输出空壳 `<p:bldLst></p:bldLst>` | 字面有标签，一一对应仍不成立 | |
+
+**User's choice:** 登记为口径修订（→ D3-34）
+**Notes:** `gsd-tools.cjs` 无修改 SC 的 handler，故 SC 修订只能登记在 CONTEXT 并由下游测试按新口径实现。
+
+### Q12 · grpId 分配粒度
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 按效果段递增（现状） | 每段一个 grpId，从 0 起 | ✓ |
+| 按点击组递增 | 同组 meantime/auto 共用拥有者 grpId | |
+| 按目标形状递增 | 同 spid 的多个效果共用一个 grpId | |
+
+**User's choice:** 按效果段递增（→ D3-35，维持 D3-06）
+
+## 参数面收窄后的处置
+
+### Q13 · fill 的推导与覆写
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 保留覆写能力，默认值改为 hold | config 给了按 config，没给保留模板 hold | ✓ |
+| 彻底删掉 fill 推导与覆写 | 最简，但 config 的 fill 只能校验不能渲染 | |
+| 保留 §2.6 推导不变 | 会把 100% 入场/强调模板的 hold 改成 remove | |
+
+**User's choice:** 保留覆写，默认 hold（→ D3-36）
+**Notes:** §2.6 的「in/attention ⇒ remove」推导作废（CSS animation-fill-mode 语义，已勘误过一轮）；语料 479 处全 hold。
+
+### Q14 · easing
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 只保留数值 accel / decel | 与语料一致（50000 / 100000 千分比） | ✓ |
+| 完全交给模板，config 不支持 easing | 面最窄，用户无法自定义缓动 | |
+| 同时支持 CSS 字符串与数值 | 需自造映射表，无语料依据 | |
+
+**User's choice:** 只保留数值 accel / decel（→ D3-37）
+
+### Q15 · params
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 永久关闭 params 面 | 给任何 params 键一律报错，并清理不可达分支 | ✓ |
+| 保留入口，只对未支持键报错 | 留未来扩展点 | |
+| 重新引入一套通用参数 | 无语料依据，需人工推断 | |
+
+**User's choice:** 永久关闭（→ D3-38）
+
+### Q16 · 入口面
+
+| Option | Description | Selected |
+|--------|-------------|----------|
+| 只留实例键单入口 | 三元组降级为 registry 属性，不可传 | ✓ |
+| 保留双入口：键 + 三元组都能传 | 旧调用不断，但与「三元组不再是键」相左 | |
+| 只留实例键，三元组属性也删 | 可观测性变差（无法按 presetId 查） | |
+
+**User's choice:** 只留实例键单入口（→ D3-39）
+
+## Deferred Ideas（本轮）
+
+- `bldLst` 的显式开启开关（config → Phase 4 暴露）
+- 多段链的行为节点在真实 PowerPoint / WPS 里的播放形态（语料仅 2 页，Phase 5 COM 实测）
+- 带 `#` 前缀的公式引用在渲染时是否需要重算（语料 28 页有 Formula，本阶段只原样保留）
+- `path` 类只有 1 条模板（`path_right`），能力边界留给后续里程碑
+
+## 本轮未讨论（不在本次范围）
+
+- 旧 D3-01 ~ D3-12、D3-14、D3-18、D3-21、D3-22、D3-24 全部维持有效（语料重建不影响它们的成立条件）。
