@@ -3,13 +3,12 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 02
-current_phase_name: 动画模板库与效果命名映射
-status: verifying
-stopped_at: Completed 02-06-PLAN.md
-last_updated: "2026-11-26T08:55:45.812Z"
+status: completed
+stopped_at: Phase 02 complete — all phases complete
+last_updated: "2026-11-26T10:34:57.493Z"
 last_activity: 2026-11-26
-last_activity_desc: Phase 02 plan 02-06 complete — GAP-1 / T21 closed (per-key library↔corpus body gate; 4/4 constructed counterexamples rejected)
-state_head: e53ead5982e00bbf0546290382bb69dfc550c0b4
+last_activity_desc: Phase 02 complete
+state_head: cd636e4e1d91521fd0898a494b452dfb6c1f505e
 progress:
   total_phases: 4
   completed_phases: 4
@@ -20,7 +19,7 @@ progress:
 
 # 项目状态
 
-**最后更新:** 2026-11-20
+**最后更新:** 2026-11-26
 
 ## 当前状态
 
@@ -45,7 +44,7 @@ progress:
 | Phase | 名称 | 状态 | 完成度 |
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
-| 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-16） | 100% |
+| 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-26 缺口闭合后复验 22/22 must-haves） | 100% |
 | 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证报告 human_needed / stale，待 verify-work 复签） | 100% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ✅ 8/8 计划完成（05-01 … 05-08，阶段 UAT 待 verify-work） | 100% |
@@ -68,6 +67,7 @@ progress:
 - [x] 2026-11-04 定义 v1.1 需求（21 条：TPL×6 / GEN×5 / TRG×3 / PRM×4 / VLD×3）
 - [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
 - [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
+- [x] 2026-11-26 Phase 2 缺口闭合（`--gaps-only`）：02-05 把 `hasGrpId` 改成语料事实（只认内层 `<p:cTn>` 的唯一真相源，3 条负例全拒）+ 02-06 补「模板正文 ↔ 语料切片」逐键闸门（byte-equal 96 / grpId 注入 8，4 条反例全拒）；复验 passed 22/22 must-haves，基线为 103 条模板 / 104 页语料（旧的 168 / 117 口径作废）
 - [x] 2026-11-17 Phase 3 计划 03-01：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-02：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-03：触发树规划与嵌套拼装（`planTriggerTree` 把触发词表规划成「组拥有者 + 嵌套子效果」树 · `splitParLayers` 深度感知地切出 outer/middle/inner 三层原文切片 · `meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par 并嵌进触发源 click 效果中层 par 的 `<p:childTnLst>` · 页内首个 `auto` 在产出任何 XML 之前抛错；引擎断言 187/187，全量 7 文件 / 0 失败）
@@ -163,12 +163,12 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 02 (动画模板库与效果命名映射) — EXECUTING
-Plan: 6 of 6
+Phase: 02
+Plan: Not started
 Total Plans in Phase: 6
-Status: Phase complete — ready for verification
-Last activity: 2026-11-26 — Wave 6 (02-06) complete
-Last Activity Description: Plan 02-06 complete — GAP-1 / T21 closed: compare-wps-corpus.cjs gates every stored template body against its corpus slice (103 bodies / 104 slices; 96 byte-equal, 8 grpId-injection-only), and 4 constructed counterexamples are all rejected
+Status: All phases complete
+Last activity: 2026-11-26 — Phase 02 complete
+Last Activity Description: Phase 02 complete
 
 Progress: [████████████████████] 22/22 plans ([██████████] 100%)
 
@@ -182,7 +182,7 @@ Progress: [████████████████████] 22/22 p
 ## Session
 
 **Last session:** 2026-11-26T08:55:43.908Z
-**Stopped at:** Completed 02-06-PLAN.md
+**Stopped at:** Phase 02 complete — all phases complete
 **Resume file:** None
 
 ## Performance Metrics
