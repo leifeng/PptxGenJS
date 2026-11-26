@@ -29,7 +29,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 **Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
 
 **Target features:**
-- 动画模板库：从真实 PowerPoint 产物 `动画示例.xml` 拆解出 81 条效果模板（样本 82 个 `<p:par>` 容器，`src/animations/` 按 presetClass 分文件），并为传入目录的 117 个效果名补齐其余模板（退场 42、变体入场 30、fx 7、强调 7、路径 1，由同族入场模板派生或新写）—— Phase 2 已交付 168 条
+- 动画模板库：从真实 PowerPoint 产物 `动画示例.xml` 拆解出 81 条效果模板（样本 82 个 `<p:par>` 容器，`src/animations/` 按 presetClass 分文件），并为传入目录的 117 个效果名补齐其余模板（退场 42、变体入场 30、fx 7、强调 7、路径 1，由同族入场模板派生或新写）—— Phase 2 已交付 168 条（2026-11 语料重建后库内实为 103 条 / 104 页切片，168 条口径作废，见 `phases/02-animation-template-library/02-VALIDATION.md`）
 - 效果命名：以 `E:\test\ppt\analysis\传入参数说明文档` 的 117 个效果名为主，同时支持 PowerPoint `presetKey`（`entr:10:0`）直通
 - 拼接方法：`genXmlAnimation(elementId, config｜config[])` —— 传入 v1.0 的字符串自定义 ID 与动画配置（单个或数组），返回拼接后的 XML
 - 自动注入：`slide.addAnimation(elementId, config)`，写盘时把 `<p:timing>` 写进 `slideX.xml`
@@ -63,6 +63,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 - ✓ 静态校验清单成为「每条产物交付前必过」的写盘闸门（cTn id 唯一 / grpId↔bldLst 双向覆盖 / spid 存在 / nodeType 合法 / 首个效果非 afterEffect / 效果数==行为段数 / 模板可查）—— Phase 5（VLD-01）
 - ✓ 真实 PowerPoint COM 实测：可打开 + `MainSequence` 效果计数回读（基线 122 页 / 134 效果 / triggerType 1:123、2:11、3:0）—— Phase 5（VLD-02）
 - ✓ 模板库完整性回归套件纳入 `npm test`（168 条模板 / 117 个效果名分族计数 / 三种触发结构 / 页内编号唯一性 + 非空洞反例）—— Phase 5（VLD-03）
+- ✓ 模板正文与 WPS/Office 语料逐键同源（103 条模板 / 104 页切片：96 条逐字节相等、8 条只差注入的 `grpId` 占位符；`hasGrpId` 只认内层 `<p:cTn>` 的语料事实，MANIFEST 的 `manifestVersion` 与十字段记录不变）—— Phase 2（2026-11-26 缺口闭合后复验 passed 22/22 must-haves）
 
 ### Active
 
@@ -116,6 +117,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 | 「没查」与「查过且通过」必须可区分 | 关闭闸门时七条规则一律记 `na` 并写明「已跳过」，绝不把「无适用数据」报成 pass；册级报告补 `skipped` / `skipReason` | ✓ Good（Phase 5） |
 | 库内容错从模板本体修，不改引擎产出逻辑 | 违例来自库内 168 条模板本体时，按 D-35 走唯一真相源修模板本体（生成器注入 `grpId="__GRPID__"`），而不是让引擎少发 `<p:bldP>` —— 空表本身就是 R2 的 fail | ✓ Good（Phase 5，05-07） |
 | 写盘错误契约统一为 `ERROR: write() error: ` + 页码 + 原因 | 引擎内部前缀在写盘出口剥掉；渲染 / 配置失败进报告 `errors` 字段，只在写盘出口抛；公开校验入口永不冒泡引擎异常 | ✓ Good（Phase 5，05-08） |
+| 模板的 `grpId` 事实只能来自语料（内层 `<p:cTn>`），`hasGrpId` 是派生结论而非注入器自证 | 上一版让注入器自报 `hasGrpId`、库闸门又退回「整段文本里有没有 `grpId`」，两处都能把错误模板判绿；02-05 把真值源钉在内层 `<p:cTn>`（3 条负例全拒），02-06 加「模板正文 ↔ 语料切片」逐键闸门（96 逐字节 + 8 注入 + 4 条反例全拒），计数仍从真相源推导（D-07） | ✓ Good（Phase 2 缺口闭合，2026-11-26） |
 
 ---
 
@@ -247,4 +249,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-11-20 after Phase 5「静态校验、PowerPoint 实测与回归测试」（写盘前静态校验闸门 + 真实 PowerPoint COM 实测 + 回归套件，验证 passed 32/33 must-haves；剩余 4 项机器不可验证项待 `/gsd-verify-work 5`）*
+*Last updated: 2026-11-26 after Phase 2 缺口闭合（`--gaps-only`）—— 语料同源闸门（02-06）与 hasGrpId 真值源（02-05）落地、复验 passed 22/22 must-haves；上一版：2026-11-20 after Phase 5「静态校验、PowerPoint 实测与回归测试」（写盘前静态校验闸门 + 真实 PowerPoint COM 实测 + 回归套件，验证 passed 32/33 must-haves；剩余 4 项机器不可验证项待 `/gsd-verify-work 5`）*

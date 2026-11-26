@@ -101,11 +101,11 @@ Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-20)
+See: .planning/PROJECT.md (updated 2026-11-26)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 02 — 动画模板库与效果命名映射
+**Current focus:** v1.1 里程碑收口 —— Phase 2-5 全部完成（Phase 02 缺口闭合已于 2026-11-26 复验 passed 22/22）；待 `/gsd-verify-work 5` 签核阶段 UAT 后 `/gsd-complete-milestone v1.1`
 
 ---
 
@@ -138,6 +138,8 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 | 回归断言非空洞用「检测器返回错误码」而非字符串匹配 | 少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，检测规则重构也不会因文案变化而假绿 | ✓ 生效（Phase 5） |
 | G-1 修复选方向 A（模板侧补 grpId 占位符），不选方向 B（引擎不发 bldP） | D-35 明写「违规来自库内模板本体时一并修模板、改动必须走唯一真相源」；计划 objective 是「闸门是对的，要修的是库内模板本体」；方向 B 会让 `<p:bldLst>` 变成空表而空表本身就是 R2 的 fail（等于用另一条规则堵洞）；且计划要求的非空洞反例「改坏模板 ⇒ 库级断言翻红」只在方向 A 下成立 | ✓ 生效（Phase 5，05-07） |
 | 校验内核与引擎解耦：纯函数 + 自带扫描器 + 只依赖注册表 | 校验器永不抛错、零第三方依赖、不 import 引擎（避免循环依赖）⇒ 同一份页面 XML 在写盘前与对外 API 上得到同一结论 | ✓ 生效（Phase 5） |
+| 模板 `grpId` 事实只认语料内层 `<p:cTn>`，`hasGrpId` 是派生结论（02-05） | 注入器自证 + 库闸门「整段文本有没有 grpId」都能把错误模板判绿；改成读内层 cTn 的 `innerAttrs`、且 3 条负例全拒后，MANIFEST 的 95 真 / 8 假才可复核（D-08 十字段与 manifestVersion 2 不变） | ✓ 生效（Phase 2 缺口闭合，2026-11-26） |
+| 库闸门逐键比对「模板正文 ↔ 语料切片」，计数从真相源推导（02-06） | 只比总分会让单键漂移漏网；`byte-equal = 切片总数 − GRP_ID_INJECTION_KEYS.length`、注入数 = 该表长度，4 条反例（单字节改写 / 注入键去掉占位符 / 未注入键多出占位符 / 占位符挪到中层 cTn）全拒 | ✓ 生效（Phase 2 缺口闭合，2026-11-26） |
 | 写盘闸门落在 makeXmlSlide()，渲染与校验共用一次渲染结果 | makeXmlSlide 是 write / writeFile / stream 的唯一汇合点；页级入口与写盘入口共用 renderSlideXml()，杜绝两处结论不一致（D-15） | ✓ 生效（Phase 5） |
 | 关闭闸门时规则一律记 na 并写明「已跳过」 | 「没查」与「查过且通过」必须可区分 —— 禁止把「无适用数据」报成 pass | ✓ 生效（Phase 5） |
 | 写盘错误契约统一为 ERROR: write() error: + 页码 + 剥掉引擎前缀的原因 | 渲染 / 配置失败进报告 errors 字段，只在写盘出口抛；公开校验入口不冒泡引擎异常 | ✓ 生效（Phase 5，05-08） |
