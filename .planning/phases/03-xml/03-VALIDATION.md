@@ -2,18 +2,19 @@
 phase: "3"
 slug: "xml"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
-# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: validated
-nyquist_compliant: true
-wave_0_complete: true
-created: "2026-11-17"
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-11-26"
 ---
 
 # Phase 3 — Validation Strategy
 
 > Per-phase validation contract for feedback sampling during execution.
 >
-> Source: `03-RESEARCH.md` → `## Validation Architecture` (measured this session against the real repo).
+> Source: `03-RESEARCH.md` → `## Validation Architecture` (regenerated 2026-11-26 against the
+> current corpus-rebuilt library: 104 corpus pages / 103 templates / 103 instance keys / 9 placeholders).
+> This file supersedes the 2026-11-17 version, which encoded the retired 168-template / 117-effect-name caliber.
 
 ---
 
@@ -21,66 +22,151 @@ created: "2026-11-17"
 
 | Property | Value |
 |----------|-------|
-| **Framework** | None — and none needed. The repo's tests are hand-rolled plain-Node scripts (`tests/*.test.cjs`: `node` + built-in `assert`, a `check(label, actual, expected)` helper, `process.exit(failures === 0 ? 0 : 1)`). Phase 3's engine test follows the **same idiom** as the five Phase-2 animation tests. |
-| **Config file** | none — `tests/run-all.cjs` already exists and auto-discovers `tests/*.test.cjs`; the new engine test needs no registration |
+| **Framework** | None — and none needed. The repo's tests are hand-rolled plain-Node scripts (`tests/*.test.cjs`: `node` + built-in `assert`, a `check(label, actual, expected)` helper, `process.exit(failures === 0 ? 0 : 1)`). Phase 3's suites follow the same idiom as the existing animation tests. |
+| **Config file** | none — `tests/run-all.cjs` auto-discovers `tests/*.test.cjs`; new suites need no registration |
 | **Quick run command** | `node tests/run-all.cjs` |
-| **Full suite command** | `yarn test` (→ `node tests/run-all.cjs`, which includes the legacy `tests/custom-id.test.cjs`) |
-| **Estimated runtime** | ~15 seconds (each animation command < 5 s; the legacy suite additionally needs `npm run build` because it requires `dist/pptxgen.cjs.js`) |
+| **Full suite command** | `yarn test` (→ `node tests/run-all.cjs`) |
+| **Script gates** | `yarn gen:animations:check` (=`node scripts/gen-animation-templates.cjs --check`), `yarn corpus:check` (=`node scripts/compare-wps-corpus.cjs --check`), `yarn corpus:map` (=`node scripts/compare-wps-corpus.cjs`), `yarn animations:assert` (=`node scripts/assert-animation-templates.cjs --all`), `yarn registry:check` (=`node scripts/assert-registry-contract.cjs`), `yarn publish:check` (=`node scripts/assert-publish-surface.cjs`), `npx tsc --noEmit -p tsconfig.json` |
+| **Estimated runtime** | ~15 seconds (`tests/run-all.cjs`); each script gate < 5 s |
 
-**No build step for the engine tests.** Phase 3's artefacts are pure `src/animations/*.ts`, loaded in-process through `tests/load-animation-module.cjs` (`typescript`'s `ts.transpileModule` + `new Function('exports','require','module', js)`). No new dependency, no temp files, no `dist/` requirement.
+**No build step for the animation suites.** Phase 3's artefacts are pure `src/animations/*.ts` + `scripts/*.cjs` +
+`tests/*.cjs`, loaded in-process through `tests/load-animation-module.cjs` (`typescript`'s
+`ts.transpileModule` + `new Function('exports','require','module', js)`). No new dependency, no temp
+files, no `dist/` requirement.
 
-**Environment facts (measured):** Node v24.22.1 · npm 11.19.1 · typescript ^5.9.3 · rollup ^2.57.0 · gulp 5.0.0 · jszip ^3.10.1 · **no XML parser** (only `htmlparser2` transitively via gulp — HTML-oriented, unsafe for this job) · **no test framework** · **no prettier binary and no `.prettierrc`**.
+**Environment facts (measured 2026-11-26):** Node v24.x · npm 11.x · typescript ^5.9.3 ·
+**no XML parser** (only `htmlparser2` transitively via gulp — HTML-oriented, unsafe for this job) ·
+**no test framework** · no prettier binary and no `.prettierrc`.
 
-**Consequence for assertions:** without an XML parser, structural claims (nesting depth, container identity, attribute uniqueness) are asserted with string scans over the emitted XML — `output.split('<p:cTn ').length - 1`, `/<p:cTn id="(\d+)"/g` collect-all-unique, `output.indexOf(...)` ordering, and brace/parenthesis-free depth walks built on `<p:par>` / `<p:childTnLst>` markers. This is the same technique the Phase-2 template artifact assertions already use.
+**Consequence for assertions:** without an XML parser, structural claims (nesting depth, container
+identity, attribute uniqueness) are asserted with string scans over the emitted XML —
+`output.split('<p:cTn ').length - 1`, `/<p:cTn id="(\d+)"/g` collect-all-unique,
+`output.indexOf(...)` ordering, and depth walks built on `<p:par>` / `<p:childTnLst>` markers.
+This is the same technique the existing template artifact assertions already use.
+
+**No watch-mode flags anywhere** — Nyquist feedback latency depends on one-shot commands.
 
 ---
 
 ## Sampling Rate
 
 - **After every task commit:** Run `node tests/run-all.cjs`
-- **After every plan wave:** Run `yarn test`
+- **After every plan wave:** Run `node tests/run-all.cjs && node scripts/gen-animation-templates.cjs --check && node scripts/compare-wps-corpus.cjs --check && node scripts/assert-animation-templates.cjs --all && node scripts/assert-registry-contract.cjs && node scripts/assert-publish-surface.cjs && npx tsc --noEmit -p tsconfig.json`
 - **Before `/gsd-verify-work`:** Full suite must be green
 - **Max feedback latency:** 15 seconds
 
-**100 % sampling.** Every one of the 9 phase requirement IDs and all 5 success criteria get at least one deterministic assertion; there is no statistical surface to sample. The only sampled checks are the **human** ones (PowerPoint playback of nested `withEffect`/`afterEffect`, deferred to Phase 5 COM by D3-10).
+---
 
-**Sampling continuity rule:** no 3 consecutive tasks in the phase may lack an `<automated>` verify command. The Wave-0 engine test file is created first precisely so every subsequent task can run it.
+## Validation Layers (from `03-RESEARCH.md` § 3 Validation Architecture)
+
+> Each layer = check item → command → assertion caliber → **fails_when**. Plans reference these layer IDs
+> (L-A … L-H) instead of re-deriving commands.
+
+### L-A 生成器幂等门（Template Generation Gate）
+
+- **命令**: `node scripts/gen-animation-templates.cjs --check`
+- **断言**: 5 个生成产物（`src/animations/MANIFEST.json` + `entrance.ts` + `emphasis.ts` + `exit.ts` + `path.ts`）与语料重新生成的结果**逐字节一致**；`--check` **不写盘**。
+- **期望输出**: `OK: 5 generated file(s) match the committed sources: src/animations/MANIFEST.json, emphasis.ts, entrance.ts, exit.ts, path.ts` + `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)` + `OK: --check wrote nothing`
+- **fails_when**: 非零退出，或输出中缺少 `103 template(s) passed assertions`，或 `--check wrote nothing` 未出现。
+- **Phase 3 增量断言**: 生成产物里出现 `__DUR_n__` / `__DELAY_n__` / `__HIDEDELAY__`；**不出现** `__ENDDELAY__`。
+
+### L-B 语料保真门（Corpus Fidelity Gate）
+
+- **命令**: `node scripts/compare-wps-corpus.cjs`（或 `--check`）
+- **断言**: `pages=104 keys=103 bodies=103`；`byte-equal=96` + `grpId-injection-only=8`；库级门 `bodies.size === manifest.total`；`OK: library gate self-check (4/4 rejected)`。
+- **fails_when**: 非零退出，或 `pages=104` / `keys=103` / `bodies=103` 任一数字不符，或 `library gate self-check (4/4 rejected)` 未出现。
+- **Phase 3 增量断言**: 占位符化后的正文仍与语料逐字节相等 ⇒ 生成器改占位符时，语料侧必须同步走同一个 `placeholderize()`（`scripts/compare-wps-corpus.cjs:251-261` 已是如此）。
+
+### L-C 模板不变量门（Template Invariant Gate）
+
+- **命令**: `node scripts/assert-animation-templates.cjs --all`
+- **断言（今天）**: 三层 `<p:par>`；恰好 1 个 `delay="indefinite"`；≥1 个 `<p:cond delay="__DELAY__"/>`；`<p:cTn id>` 数 === `__ID__` 数；行为节点 `dur` 必须是 `__DUR__`、`<p:set>` 的 `dur` 保持字面量；`grpId` 规则；占位符集合精确等于 `['__ID__','__SPID__','__GRPID__','__NODETYPE__','__DUR__','__DELAY__']`（`assert-animation-templates.cjs:911-918`）；库级基线 `total=103 / exitTemplates=24 / transitionOut=10`（`:1534-1568`）；每条退场模板恰好一个隐藏 `<p:set>`、非退场模板不得隐藏 `style.visibility`（`:954-1006`）；MANIFEST 形状与顺序（`:1136-1200`）。
+- **Phase 3 必须同步更新的断言**: 占位符集合 → 9 个（加 `__DELAY_n__`、`__DUR_n__`、`__HIDEDELAY__`）；`__DELAY__` 计数基线（今天「每模板恰好 2 个、库级 206 个」）→「每模板 2 个 `__DELAY__` + N 个 `__DELAY_n__`」；`__DUR__` 计数（今天「102 条模板带 `__DUR__`、1 条不带（`entrance_appear`）」）→「每条模板带 `__DUR_0__`…」；MANIFEST 键表（`:406-417`）。
+- **fails_when**: 非零退出，或 `OK: 103 template(s) passed assertions` 未出现，或 `OK: grpId negatives (3/3 rejected)` 未出现。
+- **注意**: `node scripts/assert-animation-templates.cjs`（**不带** `--all`）以 exit 2 退出并打印 usage —— 文档与计划里**必须**写带 `--all` 的写法。
+
+### L-D 注册表契约门（Registry Contract Gate）
+
+- **命令**: `node scripts/assert-registry-contract.cjs`
+- **断言（今天）**: 6 个契约符号 + 5 个兼容符号 = `exports=11`；`tracked key = exit_fade`；错误码集合 `E-ANIM-101..107`；可用名 103 个；错误文案头部精确匹配（`:94-101`）。
+- **Phase 3 增量**: D3-38 删 compat 符号后 `EXPECTED_RUNTIME_EXPORT_COUNT` 必须下调（11 → 7，`escapeTemplateValue` 保留，见 OQ-06）；族分布期望值必须与新实例键名对账。
+- **两套分族口径（必须写清，否则守卫与文档互相打架）**: `assert-registry-contract.cjs:86-92` 的 `EXPECTED_NAME_FAMILIES = { emphasis: 14, entrance: 64, exit: 24, path: 1 }` 按**键名前缀**分；`MANIFEST.json` 的 `counts.byPresetClass = { entr: 56, emph: 22, exit: 24, path: 1 }` 按**模板家族**分。两者总数同为 103，但 64≠56、14≠22 —— **实例键名与 presetClass 不是前缀关系**。
+- **fails_when**: 非零退出，或 `OK: registry contract guard passed (exports=<N>, tracked key=exit_fade)` 中 `exports=<N>` 与计划声明的 N 不符。
+
+### L-E 类型门（Type Gate）
+
+- **命令**: `npx tsc --noEmit -p tsconfig.json`
+- **断言**: 无输出（0 error）。
+- **fails_when**: 非零退出，或输出含 `error TS`。
+
+### L-F 发布面门（Publish Surface Gate）
+
+- **命令**: `node scripts/assert-publish-surface.cjs`
+- **断言**: `OK: publish surface is exactly [dist, types]`。
+- **fails_when**: 非零退出，或输出中 `publish surface` 后的数组不是 `[dist, types]`。
+
+### L-G 行为门（Behavioural Suite Gate）—— **Phase 3 的主验收门**
+
+- **命令**: `node tests/run-all.cjs`
+- **目标**: `17 files / 0 failed`（今天 **16 failed**，仅 `tests/custom-id.test.cjs` 的 19 条断言通过）。
+- **fails_when**: 任一套件非零退出，或汇总行不是 `17 files / 0 failed`。
+- **SC ↔ 套件映射（Phase 3 必须让下列断言转绿）**
+
+| 成功标准 | 关键断言 | 落点套件 |
+|---|---|---|
+| SC1（`genXmlAnimation('card-a',{effect:'fadeIn'})` → `<p:timing>`；数组按序拼接；效果名可用实例键） | 返回串以 `<p:timing>` 开头、含 `nodeType="tmRoot"`/`"mainSeq"`；多效果顺序正确 | `tests/animation-engine.test.cjs`、`tests/animation-api.test.cjs` |
+| SC2（自定义 ID → 数字 spid；解析不到抛错点名） | `<p:spTgt spid="N">` 的 N = 目标对象下标 + 2；未命中时错误含该 ID | `tests/custom-id.test.cjs`（今天已绿）、`tests/animation-engine.test.cjs` |
+| SC3（`cTn@id` 页内唯一；`grpId` 页内唯一；**`<p:bldLst>` 默认不输出**） | 产出串中 `id=` 集合无重复；`grpId=` 集合无重复；**`<p:bldLst>` 不出现** | `tests/animation-engine.test.cjs`（D3-34 修订：旧的 bldP 断言要反过来） |
+| SC4（meantime/auto 嵌进**中层** `childTnLst`；click 才是顶层 `par`；首个 afterEffect 抛错） | XML 结构断言 + 抛错文案含「缺少触发源」 | `tests/animation-engine.test.cjs`、`tests/animation-seq-conditions.test.cjs` |
+| SC5（duration/delay/type 渲染进 XML；`type` 决定 `presetClass` 家族；未知效果名抛错并列全名） | `dur="500"` 出现、`presetClass="entr"` 正确、错误含全部 103 个可用名 | `tests/animation-registry.test.cjs`、`tests/animation-params.test.cjs` |
+| D3-25/D3-28（链式缩放 + 取整） | 用户 `duration=1000` 时各段按语料比例缩放、总和精确 = 1000、无 0ms 段（最小 1ms） | `tests/animation-engine.test.cjs`（新增断言） |
+| D3-30/D3-31（隐藏时刻重算） | delay=0/duration=500 ⇒ 隐藏 `<p:set>` 的 delay = 499；delay=1000/duration=2000 ⇒ 2999 | `tests/animation-engine.test.cjs`、`tests/animation-exit-visibility.test.cjs` |
+| D3-37（easing 只允许数值 accel/decel） | 传入 CSS 字符串 easing 时抛错；传 `{accel:50000}` 时落到行为节点 `<p:cTn>` | `tests/animation-params.test.cjs`、`tests/animation-extended.test.cjs` |
+
+### L-H 人工 / COM 门（**Phase 3 范围外**）
+
+- `node tests/com-animation.test.cjs --full` 需要真实 PowerPoint（Windows + COM），Phase 3 **不作为验收门**。
+- 但夹具（`tests/fixtures/com/generate-fixture.cjs` + `expected.json`）必须**提前改成新口径**（今天用 `fadeIn` + CSS easing + `direction:'right'`），否则 Phase 4/5 会踩坑。
 
 ---
 
 ## Per-Task Verification Map
 
-> Task IDs are bound to the four plans' actual task numbers (`03-0N Task M`). `03-01 Task 1` (Wave 0) creates the engine test file; every later row runs it. Where an earlier draft of this map disagreed with a locked decision, the **locked decision wins** — the two corrections are called out inline (GEN-04 counter scope, TRG-02 first-`meantime` behaviour).
+> Task IDs are assigned by the plan set; each plan's `<verify>` block must cite the layer ID it discharges.
+> The requirement→layer map below is the fixed part of the contract.
 
-| Task ID | Plan | Wave | Requirement | Threat Ref | Secure Behavior | Test Type | Automated Command | File Exists | Status |
-|---------|------|------|-------------|------------|-----------------|-----------|-------------------|-------------|--------|
-| 03-01 Task 1 | 01 | 0 | Wave 0 — engine test harness (`brief`/`check`/`checkTrue`/`countMatches`/`attrsOf`/`ctnIds`/`parDepth`/`sliceBetween`/`makeSlide`, red-but-runnable) | — | N/A | infra | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-01 Task 3 | 01 | 0 | GEN-01 — `genXmlAnimation(elId, config)` returns a `<p:timing>` XML string; single object or array (`config` array ⇒ segments concatenated in array order); accepts `effect` name | T-03-01 | No prototype-key lookup (`__proto__`/`constructor`/`prototype`) reaches the registry; output is XML text with escaped attribute values | functional | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-01 Task 3 | 01 | 0 | GEN-02 — custom id → numeric `spid`; `spid === slide._slideObjects.indexOf(target) + 2`; unresolvable id throws naming the id | T-03-02 | Id is compared by exact match (no XML parsing, no `eval`); the scan matches only non-empty `options.id` (images always materialise `''`), while a requested `elId === ''` still throws | functional + error | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-02 Task 2 | 02 | 1 | GEN-04 — every `<p:cTn @id>` from one counter, unique within the returned tree; no residual `__ID__` token | T-03-03 | Counter is monotonic **within one call** (tmRoot=1, mainSeq=2, effects from 3) and does **not** continue across calls (D3-06); per-slide uniqueness is guaranteed by D3-08 (one engine call per slide) | invariant | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-02 Task 2 | 02 | 1 | GEN-05 — each effect's `grpId` unique in the returned tree; `<p:bldLst>` carries exactly one matching `<p:bldP>` per `grpId`, and `bldP@spid` equals the target spid | T-03-04 | One-to-one map between the `grpId` set and the `bldP` set asserted in both directions (no orphan `bldP`, no `grpId` without `bldP`) | invariant | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-03 Task 2 | 03 | 2 | TRG-01 — `trigger:'meantime'`/`'auto'` nest into the PREVIOUS effect's middle-level `<p:childTnLst>`; `'click'` is a top-level `<p:par>` | T-03-05 | Nesting asserted by container identity + depth, not by substring presence (a misplaced segment would otherwise pass) | structural | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-03 Task 2 | 03 | 2 | TRG-02 — the first effect on a page carrying `afterEffect` throws, explaining the missing trigger source (D3-12: a first `meantime` renders as click and must NOT throw) | T-03-06 | The error is thrown before any XML is emitted, so no partially-built string escapes | error | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-03 Task 2 | 03 | 2 | TRG-03 — `nodeType` on the inner `<p:cTn>` reflects the trigger (`clickEffect` / `withEffect` / `afterEffect`) | T-03-07 | `nodeType` is written only on the template node that carries `presetID=`, never on wrapper nodes | functional | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-01 Task 3 | 01 | 0 | TPL-06 — unknown effect name throws and lists ALL available names (registry message passes through unrewritten); `type` selects the `presetClass` family | T-03-08 | No catch-and-rewrite: the registry's own message (with the full 117-name list) reaches the caller; a family mismatch throws rather than silently downgrading | error | `node tests/animation-engine.test.cjs` + `node tests/animation-registry.test.cjs` | ✅ exists | ✅ green |
-| 03-04 Task 1 | 04 | 3 | PRM-01 — `duration` / `delay` rendered into XML (`dur="600"`, innermost-par `<p:cond delay="300"/>`); unknown params keys rejected per the §6 inventory; missing `duration` throws quoting the template `defaultDuration` | T-03-09 | Numeric params finite and range-checked (`duration ≥ 1`, `delay ≥ 0`) before substitution; values escaped through `escapeTemplateValue()` | functional + error | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-02 Task 3 | 02 | 1 | D3-19 + D3-23 — a combo effect expands to two segments sharing **one** `grpId` and **one** `<p:bldP>` | T-03-10 | Shared `grpId` allocated once per **effect**, not per segment | functional | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-01 Task 3 | 01 | 0 | D3-22 — `slide.getAnimationWarnings()` returns the degraded-resolution warnings after a `genXmlAnimation` call | T-03-11 | Warnings read from the slide instance (no globals, no statics) — per-slide isolation | functional | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-04 Task 3 | 04 | 3 | Regression floor — Phase-2 corpus untouched (168 templates, 6 placeholders, generated assets in sync) | — | N/A | regression | `node tests/animation-templates.test.cjs` + `node scripts/gen-animation-templates.cjs --check` | ✅ exists | ✅ green |
-| 03-04 Task 1 | 04 | 3 | Type gate — engine module + `Slide` method + params layer type-check | — | N/A | static | `node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit` | ✅ exists | ✅ green |
-| 03-04 Task 2 | 04 | 3 | D3-13 — `fill` derived per §2.6 (`out`/`path` ⇒ hold, `in`/`attention` ⇒ remove), explicit config `fill` wins, and the template's own `fill` is overwritten by a targeted rewrite on the `presetID=` cTn (child `fill="hold"`, `nodePh`, `accel`, `decel` preserved) | T-03-19 | Targeted attribute rewrite only — no node rebuild, no attribute injection where the template has none | functional + edge | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
-| 03-04 Task 3 | 04 | 3 | D3-20 — effect name and presetKey are two entrances to the same behaviour: `genXmlAnimation(id,{effect:'fadeIn',duration:500})` and `genXmlAnimation(id,{presetKey:'entr:10:0',duration:500})` return byte-identical XML; unknown presetKey throws listing every available presetKey | T-03-20 | presetKey path reuses the same family/params validation as the effect path; no second mapping table | functional + error | `node tests/animation-engine.test.cjs` | ✅ exists | ✅ green |
+| Requirement | Layer | Automated Command | fails_when | Status |
+|-------------|-------|-------------------|-----------|--------|
+| GEN-01 | L-G | `node tests/run-all.cjs` | 汇总行不是 `17 files / 0 failed` | ⬜ pending |
+| GEN-02 | L-G | `node tests/run-all.cjs` | `tests/custom-id.test.cjs` 或 `tests/animation-engine.test.cjs` 非零退出 | ⬜ pending |
+| GEN-04 | L-G | `node tests/run-all.cjs` | cTn id 唯一性断言失败 | ⬜ pending |
+| GEN-05 | L-G | `node tests/run-all.cjs` | grpId 唯一性断言失败，或（开启 bldLst 时）bldP 双向对应断言失败 | ⬜ pending |
+| TRG-01 | L-G | `node tests/run-all.cjs` | 触发类型映射断言失败 | ⬜ pending |
+| TRG-02 | L-G | `node tests/run-all.cjs` | 嵌套层级断言失败 | ⬜ pending |
+| TRG-03 | L-G | `node tests/run-all.cjs` | 「缺少触发源」抛错断言失败 | ⬜ pending |
+| TPL-06 | L-D, L-G | `node scripts/assert-registry-contract.cjs && node tests/run-all.cjs` | 未知名错误信息未列全部 103 个可用名 | ⬜ pending |
+| PRM-01 | L-G, L-E | `node tests/run-all.cjs && npx tsc --noEmit -p tsconfig.json` | 参数渲染断言失败或 tsc 报错 | ⬜ pending |
+| D3-25 / D3-28（链式缩放） | L-A, L-C, L-G | `node scripts/gen-animation-templates.cjs --check && node scripts/assert-animation-templates.cjs --all && node tests/run-all.cjs` | 任一非零退出 | ⬜ pending |
+| D3-30 / D3-31（隐藏时刻） | L-A, L-C, L-G | 同上 | 同上 | ⬜ pending |
+| D3-33 / D3-34（无 bldLst） | L-G | `node tests/run-all.cjs` | 产出串中出现 `<p:bldLst>` | ⬜ pending |
+| D3-37 / D3-38（参数面关闭） | L-D, L-G, L-E | `node scripts/assert-registry-contract.cjs && node tests/run-all.cjs && npx tsc --noEmit -p tsconfig.json` | compat 符号仍在 exports、或 easing 字符串未抛错 | ⬜ pending |
+| D3-39（单实例键入口） | L-D, L-G | `node scripts/assert-registry-contract.cjs && node tests/run-all.cjs` | 双入口残留或 exports 数不符 | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
 ---
 
 ## Wave 0 Requirements
 
-- [x] `tests/animation-engine.test.cjs` — built by `03-01 Task 1` in the Phase-2 idiom (`brief` / `check` / `checkTrue` / `failures` accumulator / `process.exit`), loading the engine through `tests/load-animation-module.cjs`. Stubs for GEN-01…PRM-01 assert `false` so the file is red-but-runnable from the first commit.
-- [x] The in-test XML helpers: `countMatches(xml, re)`, `attrsOf(xml, tagPattern)`, `ctnIds(xml)`, `parDepth(xml)`, `sliceBetween(xml, open, close)` — needed for every structural (TRG-01/TRG-03) and invariant (GEN-04/GEN-05) assertion. **No new dependency**: string scans only (no XML parser is installed).
-- [x] `node scripts/paths.cjs` already exposes `SAMPLE_XML`; the engine test must **not** require `动画示例.xml` (untracked, may be absent) — degrade gracefully exactly as the Phase-2 tests do.
-- [x] `npm run build` produces `dist/pptxgen.cjs.js`, otherwise `tests/run-all.cjs` warns and `tests/custom-id.test.cjs` fails — a Wave-0 environment check, not a new artifact.
+- [ ] `tests/animation-engine.test.cjs` — 主验收套件骨架（Wave 0 建立，Wave 1+ 逐层加厚）
+- [ ] `tests/animation-api.test.cjs` — 公开面（`genXmlAnimation` 单实例键入口）
+- [ ] `tests/animation-registry.test.cjs` — 实例键解析与未知名报错（TPL-06）
+- [ ] `tests/animation-params.test.cjs` — 参数面（D3-37/D3-38）
+- [ ] `tests/animation-seq-conditions.test.cjs` — 触发与时序（TRG-01..03）
+- [ ] `tests/animation-exit-visibility.test.cjs` — 退场隐藏时刻（D3-30/D3-31）
+- [ ] `tests/animation-templates.test.cjs` — 模板不变量 + 脱离 `动画示例.xml`（OQ-08）
 
-*No framework install needed: `tests/run-all.cjs` already exists and auto-discovers `tests/*.test.cjs`.*
+*Existing infrastructure covers the rest; no framework install needed.*
 
 ---
 
@@ -88,53 +174,20 @@ created: "2026-11-17"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| `withEffect` / `afterEffect` actually plays "with previous" / "after previous" in PowerPoint | TRG-01, TRG-03 | The sample contains **no** with/after effect (82/82 `clickEffect`) and no COM harness exists in this repo; D3-10 defers animation semantics to Phase 5 | Open the generated deck in PowerPoint ≥ 2016, slideshow mode, and confirm the second effect starts without a click |
-| `fill="remove"` (D3-13's `in ⇒ remove` derivation) behaves acceptably for entrance effects | PRM-01 / D3-13 | Requires opening the deck in PowerPoint; the sample's 52/52 entrance effects use `fill="hold"`, so the derivation is unverifiable locally | After playback, confirm the shape does not flicker or disappear at the end of its entrance |
-| `<p:bldP>` on a non-text shape is accepted | GEN-05 | MS-OE376 says `bldP@spid` should reference a text-bearing `sp`; no local deck exercises the non-text case | Build a deck with an image + a chart animated, open in PowerPoint, confirm no repair prompt |
-| The 87 derived templates play correctly | TPL-06 | Derived, not sampled; Phase-2 already flagged them COM-only | Reuse the Phase-5 COM harness manifest (`02-VALIDATION.md` → Manual-Only Verifications) |
+| 真实 PowerPoint 打开产出的 `<p:timing>` 后动画时序正确 | TRG-01..03 | 需要 Windows COM 与真实 PowerPoint | Phase 5 的 `node tests/com-animation.test.cjs --full`；Phase 3 不作为验收门 |
+| 缩放后动画观感自然 | D3-25 | 观感判断无法自动化 | Phase 5 实测修订 |
 
-*All non-manual Phase-3 behaviors have automated verification (see the map above).*
+*All other phase behaviors have automated verification.*
 
 ---
 
 ## Validation Sign-Off
 
-- [x] All tasks have `<automated>` verify or Wave 0 dependencies — all four plans' tasks carry automated commands, and every row above now names its owning `03-0X Task N`.
-- [x] Sampling continuity: no 3 consecutive tasks without automated verify — the phase is 100 % sampled; each of the 17 map rows names a one-shot automated command.
-- [x] Wave 0 covers all MISSING references (`tests/animation-engine.test.cjs`) — the file was created by `03-01 Task 1` and now carries 247 assertions.
-- [x] No watch-mode flags — no `--watch` anywhere; every test command is a one-shot process.
-- [x] Feedback latency < 15s — measured `node tests/run-all.cjs`: 7 files / 0 failed.
-- [x] `nyquist_compliant: true` set in frontmatter — line 7 of this file.
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 15s
+- [ ] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** self-verified by orchestrator (`lead`) on 2026-11-17 — all six sign-off items verified against the delivered artifacts of plans 03-01 … 03-04, with `node tests/animation-engine.test.cjs` (247/247), `node tests/run-all.cjs` (7 files / 0 failed), `node scripts/gen-animation-templates.cjs --check` (exit 0) and `node --max-old-space-size=8192 node_modules/typescript/bin/tsc --noEmit` (exit 0) green at sign-off.
-
-### Nyquist gap fill (2026-11-17)
-
-A Nyquist audit of the shipped Phase-3 code against this map found four behaviours that the map
-claimed but the suite did not actually pin, all inside `03-04 Task 2` (D3-13 / T-03-19):
-
-1. `deriveFillForEffect` — the per-family derivation table and the explicit-override precedence.
-2. `rewriteInnerFill` — no `fill=` attribute may be injected when the template carries none
-   (the output must stay character-identical).
-3. `rewriteInnerFill` — the rewrite must stop at the `presetID=` cTn's start tag: the child
-   `<p:set>` cTn's own `fill="hold"` and the wrapper cTns (`id=3` / `id=4`) must survive untouched.
-4. `rewriteInnerFill` — a fragment with no `presetID=` cTn must throw
-   `ERROR: genXmlAnimation() error: 模板片段里找不到带 presetID 的行为节点，无法定位 fill。`
-   rather than guess.
-
-All four were filled in `tests/animation-engine.test.cjs` (222 → 247 assertions, commit `75d4726e`).
-No implementation file was modified — the four behaviours already matched this map.
-
-**Known deviation carried forward:** D3-13's fill derivation (`in`/`attention` ⇒ `remove`,
-`out`/`path` ⇒ `hold`) is the opposite of what the sampled real-world decks use
-(52/52 entrances use `fill="hold"`, 42 exits use `fill="remove"`). The derivation is implemented
-as locked by D3-13 and is listed above under Manual-Only Verifications; Phase 5's COM measurement
-must confirm it, and only the branches in `deriveFillForEffect` would change if it is inverted.
-
-## Validation Audit 2026-11-17
-
-| Metric | Count |
-|---|---|
-| Gaps found | 4 |
-| Resolved | 4 |
-| Escalated | 0 |
+**Approval:** pending
