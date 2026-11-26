@@ -1028,6 +1028,8 @@ function main(argv) {
 module.exports = {
   // 计数真相源（D-19）：回归测试对着这两个常量断言库容，不在测试里再抄数字。
   LIBRARY_COUNTS,
+  // D-35 注入名单（唯一一份）：断言侧从同一个导出面读，不再各抄一份（IN-05）。
+  GRP_ID_INJECTION_KEYS,
   EXPECTED_LIBRARY_TOTAL,
   // 语料自身的条数。
   EXPECTED_CORPUS_PAGES,

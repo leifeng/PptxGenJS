@@ -15,8 +15,10 @@
  *      `<p:cond delay="indefinite"/>`、内层 `<p:cond delay="__DELAY__"/>`、
  *      内层 `<p:cTn>` 保留字面量的 presetID / presetClass / presetSubtype、
  *      `__ID__` 的个数等于 `<p:cTn>` 的个数；
- *      `grpId="__GRPID__"` 按 `meta.hasGrpId` 条件生效 —— 为真时必须有，
- *      为假时模板里不许出现任何 `grpId=`（绝不凭空造一个）；
+ *      `grpId="__GRPID__"` 按 `meta.hasGrpId` 条件生效，判定**只读内层**
+ *      `<p:cTn>` 的属性：语料自带时内层必须有、键在 D-35 注入名单里时内层
+ *      也必须有（生成器补的），两者都不成立时模板里不许出现任何 `grpId=`
+ *      （绝不凭空造一个）；整段文本里的 grpId 一律不算数（GAP-2 / T22）；
  *   ⑤ 每个元素名的开标签与闭标签数量配平，内层行为树里至少有一个
  *      p:set / p:anim / p:animEffect / p:animScale / p:animRot / p:animClr /
  *      p:animMotion；
@@ -658,13 +660,43 @@ function assertTemplate(frag, meta) {
     fail(`__ID__ appears ${idCount} times but the template has ${cTnCount} <p:cTn> elements`);
   }
 
+  // grpId 的判定只读**内层** <p:cTn> 的属性（语料事实），不再看整段文本：
+  // 整段判定会让「其它层带 grpId」冒充「内层带 grpId」（GAP-2 / T22）。
   const hasGrpId = !!(meta && meta.hasGrpId);
+  const grpIdCount = countOf(frag, /grpId=/g);
+  // 名单先取，取不到就 fail closed —— 不因为这一条模板走哪个分支而放宽。
+  const injectionKeys = loadInjectionKeys();
   if (hasGrpId) {
-    if (frag.indexOf('grpId="__GRPID__"') === -1) {
-      fail('grpId="__GRPID__" is missing although the source slice carries a grpId');
+    // 情形一：语料切片自带 grpId —— 内层 <p:cTn> 必须带占位符，且全模板只有这一个。
+    if (innerAttrs.grpId !== '__GRPID__') {
+      fail('grpId="__GRPID__" is missing from the inner p:cTn although the source slice carries a grpId');
     }
-  } else if (frag.indexOf('grpId=') !== -1) {
-    fail('the template carries a grpId attribute although the source slice has none');
+    if (grpIdCount !== 1) {
+      fail(
+        `the template carries ${grpIdCount} grpId attributes ` +
+          '(expected exactly 1 on the inner p:cTn)'
+      );
+    }
+  } else {
+    // 情形二与情形三：键在注入名单里 —— 生成器本该补上占位符；不在名单里 —— 一律不许有。
+    if (injectionKeys.indexOf(key) !== -1) {
+      // 情形二：键在注入名单里 —— 生成器给内层 <p:cTn> 补了占位符，内层必须带。
+      if (innerAttrs.grpId !== '__GRPID__') {
+        fail(
+          `the declared injection key ${key} has no grpId="__GRPID__" ` +
+            'on the inner p:cTn'
+        );
+      }
+      if (grpIdCount !== 1) {
+        fail(
+          `the template carries ${grpIdCount} grpId attributes ` +
+            '(expected exactly 1 on the inner p:cTn)'
+        );
+      }
+    } else if (grpIdCount !== 0) {
+      // 情形三：语料没有、也不该注入 —— 模板里不许出现任何 grpId=。
+      fail('the template carries a grpId attribute although the source slice has none');
+    }
   }
 
   // ⑤ 标签配平 + 内层行为树。
@@ -755,6 +787,31 @@ let templateRecords = null;
  */
 function loadGenerator() {
   return require(path.join(__dirname, 'gen-animation-templates.cjs'));
+}
+
+/**
+ * 读取生成器导出的 D-35 注入名单（唯一一份，IN-05）。
+ *
+ * 名单住在生成器里（`GRP_ID_INJECTION_KEYS`），断言侧从导出面读，
+ * 不再各抄一份 —— 两份清单漂移时报出来的会是断言文案，不是「清单漂移」。
+ *
+ * 生成器没导出、或导出的不是长度为 8 的数组时 **fail closed**：
+ * 静默跳过名单判断等于让注入体绕过判定（T-02-47）。
+ *
+ * @returns {string[]} 8 个注入键
+ * @throws {Error} 生成器未导出名单或名单形状不对
+ */
+function loadInjectionKeys() {
+  let keys = null;
+  try {
+    keys = loadGenerator().GRP_ID_INJECTION_KEYS;
+  } catch (error) {
+    keys = null;
+  }
+  if (!Array.isArray(keys) || keys.length !== 8) {
+    failWithPrefix('GRP_ID_INJECTION_KEYS is not exported by the generator');
+  }
+  return keys;
 }
 
 /**
@@ -1272,6 +1329,156 @@ function probeLibraryCapacityBoundaries(records) {
 }
 
 /**
+ * 取出片段里所有 `<p:cTn>` 开标签的位置与文本。
+ *
+ * @param {string} frag 模板正文
+ * @returns {Array<{start:number, end:number, text:string}>} 开标签列表（按出现顺序）
+ */
+function cTnOpenTags(frag) {
+  const re = /<p:cTn\b[^>]*>/g;
+  const tags = [];
+  let match = re.exec(frag);
+  while (match !== null) {
+    tags.push({
+      start: match.index,
+      end: match.index + match[0].length,
+      text: match[0],
+    });
+    match = re.exec(frag);
+  }
+  return tags;
+}
+
+/**
+ * 摘掉一个开标签上的 grpId 属性。
+ *
+ * @param {string} tagText 开标签文本
+ * @returns {string} 不带 grpId 的开标签文本
+ */
+function grpIdFreeCTn(tagText) {
+  return tagText.replace(/\s*grpId="[^"]*"/, '');
+}
+
+/**
+ * 给一个开标签补上 grpId 占位符（加在标签收尾的尖括号之前）。
+ *
+ * @param {string} tagText 开标签文本
+ * @returns {string} 带 grpId 占位符的开标签文本
+ */
+function grpIdBearingCTn(tagText) {
+  return tagText.replace(/>$/, ' grpId="__GRPID__">');
+}
+
+/**
+ * 按开标签序号替换若干个 `<p:cTn>` 开标签。
+ *
+ * 从后往前替换，前面标签的位置不受影响。
+ *
+ * @param {string} frag 模板正文
+ * @param {Array<{index:number, newText:string}>} edits 要替换的开标签（序号 + 新文本）
+ * @returns {string} 替换后的模板正文
+ */
+function replaceCTnOpenTags(frag, edits) {
+  const tags = cTnOpenTags(frag);
+  const ordered = edits.slice().sort((a, b) => b.index - a.index);
+  let out = frag;
+  for (const edit of ordered) {
+    const tag = tags[edit.index];
+    if (!tag) {
+      failWithPrefix(`the grpId negative fixture needs the ${edit.index + 1}-th <p:cTn>`);
+    }
+    out = out.slice(0, tag.start) + edit.newText + out.slice(tag.end);
+  }
+  return out;
+}
+
+/**
+ * 探针七：grpId 的三个负例（GAP-2 / T22）。
+ *
+ * 三个夹具都从库内真实模板构造，全部必须被 assertTemplate 拒绝：
+ *
+ *   A 把内层 `<p:cTn>` 的 grpId 摘到中层 `<p:cTn>` —— 整段仍有 grpId，
+ *     内层却没有：整段判定会放行，内层判定必须报错；
+ *   B 删掉内层 `<p:cTn>` 的 grpId —— 语料没有、键却在注入名单里，
+ *     注入器本该补上：补不上必须报错；
+ *   C 内层保留 grpId、中层再补一个 —— 全模板出现两次 grpId=，
+ *     只允许内层那一个。
+ *
+ * 夹具若构造不出来（模板骨架变了），这里 fail closed 报错而不是跳过 ——
+ * AR-02-07：负例是这道闸门的全部价值，跳过等于闸门消失。
+ *
+ * @throws {Error} 任一夹具被接受，或报错文案与预期不符
+ */
+function probeGrpIdNegatives() {
+  const records = loadTemplateRecords();
+  const byKey = Object.create(null);
+  for (const record of records) {
+    byKey[record.presetKey] = record;
+  }
+  const flyTop = byKey.entrance_fly_top;
+  const bounce = byKey.entrance_bounce;
+  if (!flyTop || !bounce) {
+    failWithPrefix(
+      'the grpId negative fixtures need the entrance_fly_top and entrance_bounce templates'
+    );
+  }
+
+  const flyTags = cTnOpenTags(flyTop.xml);
+  const bounceTags = cTnOpenTags(bounce.xml);
+  if (flyTags.length < 3 || bounceTags.length < 3) {
+    failWithPrefix('the grpId negative fixtures need the three-layer <p:cTn> skeleton');
+  }
+
+  const cases = [
+    {
+      id: 'A',
+      xml: replaceCTnOpenTags(flyTop.xml, [
+        { index: 1, newText: grpIdBearingCTn(flyTags[1].text) },
+        { index: 2, newText: grpIdFreeCTn(flyTags[2].text) },
+      ]),
+      meta: { key: 'entrance_fly_top', hasGrpId: true },
+      expected: 'inner p:cTn',
+    },
+    {
+      id: 'B',
+      xml: replaceCTnOpenTags(bounce.xml, [
+        { index: 2, newText: grpIdFreeCTn(bounceTags[2].text) },
+      ]),
+      meta: { key: 'entrance_bounce', hasGrpId: false },
+      expected: 'inner p:cTn',
+    },
+    {
+      id: 'C',
+      xml: replaceCTnOpenTags(flyTop.xml, [
+        { index: 1, newText: grpIdBearingCTn(flyTags[1].text) },
+      ]),
+      meta: { key: 'entrance_fly_top', hasGrpId: true },
+      expected: 'expected exactly 1',
+    },
+  ];
+
+  for (const one of cases) {
+    let error = null;
+    try {
+      assertTemplate(one.xml, one.meta);
+    } catch (caught) {
+      error = caught;
+    }
+    if (!error) {
+      failWithPrefix(`grpId negative case ${one.id} was accepted`);
+    }
+    if (!error.message || error.message.indexOf(one.expected) === -1) {
+      failWithPrefix(
+        `grpId negative case ${one.id} was rejected with an unexpected message: ` +
+          `${error.message}`
+      );
+    }
+  }
+
+  process.stdout.write('OK: grpId negatives (3/3 rejected)\n');
+}
+
+/**
  * 跑六组聚合探针（先跑全库断言，再跑探针）。
  *
  * @returns {number} 通过的模板条数
@@ -1312,6 +1519,7 @@ function probeLibrary() {
       'style.visibility',
     ],
   };
+  probeGrpIdNegatives();
   probePlaceholderCoverage(records, baseline);
   probeExitCharacteristics(records, baseline);
   probeAttributeAllowlist(records, baseline);
