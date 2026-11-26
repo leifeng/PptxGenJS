@@ -48,6 +48,30 @@ if (!Array.isArray(INJECTION_KEYS) || INJECTION_KEYS.length !== 8) {
 }
 
 /**
+ * MANIFEST 里每条模板记录的字段集合（D-08 十字段形状契约）。
+ *
+ * 与 scripts/assert-animation-templates.cjs 的 MANIFEST_TEMPLATE_KEYS 描述同一份
+ * 契约；那个常量目前没有导出，本计划不改那个文件，所以此处本地声明一次，
+ * 让「不出现额外来源字段」这条 D-08 约束在比较器侧也有落点。
+ * 计数类真相源（8 键清单、注入/语料划分、逐字节相等与注入例外的计数）不在这里 ——
+ * 那些一律走生成器的导出面或由 MANIFEST 推导，比较器不另抄一份数字（D-07）。
+ *
+ * @type {string[]}
+ */
+const MANIFEST_RECORD_FIELDS = [
+  'key',
+  'presetClass',
+  'presetId',
+  'presetSubtype',
+  'slides',
+  'defaultDuration',
+  'easing',
+  'hasFormula',
+  'hasGrpId',
+  'behaviour',
+];
+
+/**
  * 读规格文档第 5 节表。
  *
  * @returns {{page:number,key:string,triplet:string,duration:string,xml:string}[]}
@@ -294,6 +318,160 @@ function compareTemplateBody(template, body, slice, page) {
   return problems;
 }
 
+/**
+ * 闸门自检：4 个构造反例必须全部被拒 —— 证明逐键闸门不是恒真的。
+ *
+ * 夹具全部从本次真实数据派生（bodies / slicesByPage / templates），逐个调用
+ * compareTemplateBody；任何夹具被接受即抛错退出。
+ * 构造不出来（键缺失、找不到内层标签、找不到第二个 cTn）一律 fail closed，
+ * 不静默跳过 —— 被跳过的自检等于没有自检。
+ *
+ * 夹具：
+ *   A 单字节改写：非注入单页键的 body 里把 '__ID__' 改写成 '__ID_MUT__'。
+ *   B 注入键缺占位符：注入键的 body 删掉唯一一处 ' grpId="__GRPID__"'。
+ *   C 非注入键多出占位符：非注入键的内层开标签尾部再塞一个 grpId 占位符。
+ *   D 占位符搬到中层 cTn：注入键的占位符从内层 cTn 挪到第二个 <p:cTn 开标签。
+ *
+ * @param {Map<string,string>} bodies 键 → 库内模板体
+ * @param {Map<number,string>} slicesByPage 页码 → 语料切片
+ * @param {Map<string,object>} templates MANIFEST 记录（键 → 记录）
+ * @returns {{rejected:number, total:number}} 被拒夹具数与夹具总数
+ */
+function probeLibraryGateNegatives(bodies, slicesByPage, templates) {
+  const fixtures = [];
+
+  // 夹具 A / C 的键：非注入且单页（优先 entrance_fly_top）。
+  let plainKey = null;
+  const preferred = templates.get('entrance_fly_top');
+  if (
+    preferred &&
+    preferred.slides.length === 1 &&
+    INJECTION_KEYS.indexOf(preferred.key) === -1
+  ) {
+    plainKey = preferred.key;
+  } else {
+    for (const template of templates.values()) {
+      if (template.slides.length === 1 && INJECTION_KEYS.indexOf(template.key) === -1) {
+        plainKey = template.key;
+        break;
+      }
+    }
+  }
+  const plainTemplate = plainKey === null ? undefined : templates.get(plainKey);
+  const plainBody = plainKey === null ? undefined : bodies.get(plainKey);
+  const plainSlice =
+    plainTemplate === undefined ? undefined : slicesByPage.get(plainTemplate.slides[0]);
+  if (
+    plainTemplate === undefined ||
+    plainBody === undefined ||
+    plainSlice === undefined
+  ) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture A');
+  }
+  const plainPage = plainTemplate.slides[0];
+
+  // 夹具 A：单字节改写。
+  const mutatedA = plainBody.replace('__ID__', '__ID_MUT__');
+  if (mutatedA === plainBody) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture A');
+  }
+  fixtures.push({
+    name: 'A',
+    problems: compareTemplateBody(plainTemplate, mutatedA, plainSlice, plainPage),
+  });
+
+  // 夹具 C：非注入键多出占位符（内层开标签尾部再塞一个）。
+  const plainInner = plainBody.match(/<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/);
+  if (!plainInner) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture C');
+  }
+  const mutatedC = plainBody.replace(
+    plainInner[0],
+    plainInner[0].slice(0, -1) + ' grpId="__GRPID__">'
+  );
+  if (mutatedC === plainBody) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture C');
+  }
+  fixtures.push({
+    name: 'C',
+    problems: compareTemplateBody(plainTemplate, mutatedC, plainSlice, plainPage),
+  });
+
+  // 夹具 B / D 的键：注入键（清单顺序即优先序，第一项是 entrance_bounce）。
+  let injectedKey = null;
+  for (const key of INJECTION_KEYS) {
+    if (templates.has(key) && bodies.has(key)) {
+      injectedKey = key;
+      break;
+    }
+  }
+  if (injectedKey === null) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture B');
+  }
+  const injectedTemplate = templates.get(injectedKey);
+  const injectedBody = bodies.get(injectedKey);
+  const injectedSlice = slicesByPage.get(injectedTemplate.slides[0]);
+  if (injectedBody === undefined || injectedSlice === undefined) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture B');
+  }
+  const injectedPage = injectedTemplate.slides[0];
+
+  // 夹具 B：注入键缺占位符。
+  const mutatedB = injectedBody.replace(' grpId="__GRPID__"', '');
+  if (mutatedB === injectedBody) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture B');
+  }
+  fixtures.push({
+    name: 'B',
+    problems: compareTemplateBody(injectedTemplate, mutatedB, injectedSlice, injectedPage),
+  });
+
+  // 夹具 D：占位符从内层 cTn 搬到第二个 <p:cTn 开标签（中层）。
+  const injectedInner = injectedBody.match(/<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/);
+  if (!injectedInner) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture D');
+  }
+  const firstTag = injectedBody.indexOf('<p:cTn');
+  const secondTag = injectedBody.indexOf('<p:cTn', firstTag + 1);
+  if (secondTag === -1) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture D');
+  }
+  const secondTagEnd = injectedBody.indexOf('>', secondTag);
+  if (secondTagEnd === -1) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture D');
+  }
+  const withoutInner = injectedBody.replace(
+    injectedInner[0],
+    injectedInner[0].replace(' grpId="__GRPID__"', '')
+  );
+  if (withoutInner === injectedBody) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture D');
+  }
+  const mutatedD =
+    withoutInner.slice(0, secondTagEnd) +
+    ' grpId="__GRPID__"' +
+    withoutInner.slice(secondTagEnd);
+  const problemsD = compareTemplateBody(
+    injectedTemplate,
+    mutatedD,
+    injectedSlice,
+    injectedPage
+  );
+  if (!problemsD.some(problem => problem.indexOf('inner p:cTn') !== -1)) {
+    throw new Error(ERROR_PREFIX + 'cannot build library gate self-check fixture D');
+  }
+  fixtures.push({ name: 'D', problems: problemsD });
+
+  for (const fixture of fixtures) {
+    if (!fixture.problems.length) {
+      throw new Error(
+        ERROR_PREFIX + 'library gate self-check ' + fixture.name + ' was accepted'
+      );
+    }
+  }
+  return { rejected: fixtures.length, total: fixtures.length };
+}
+
 function main() {
   const checkOnly = process.argv.includes('--check');
   const specRows = readSpecRows();
@@ -456,6 +634,65 @@ function main() {
     );
   }
 
+
+  // MANIFEST 的来源汇总断言：注入记录数与 8 键清单逐项对齐，语料原生记录数由
+  // MANIFEST 总数减去清单长度推出，每条记录的字段集合保持 D-08 十字段
+  // （不出现额外来源字段）。计数不另抄一份数字（D-07）。
+  const manifestRecords = [...manifest.byKey.values()];
+  if (manifest.byKey.size !== manifest.total) {
+    libraryProblems.push(
+      'MANIFEST holds ' + manifest.byKey.size + ' unique keys for ' + manifest.total + ' records'
+    );
+  }
+  const injectedRecords = manifestRecords.filter(
+    record => INJECTION_KEYS.indexOf(record.key) !== -1
+  );
+  const corpusRecords = manifestRecords.filter(
+    record => INJECTION_KEYS.indexOf(record.key) === -1
+  );
+  if (injectedRecords.length !== INJECTION_KEYS.length) {
+    libraryProblems.push(
+      'MANIFEST holds ' + injectedRecords.length + ' injected records (expected the injection list length)'
+    );
+  }
+  for (const key of INJECTION_KEYS) {
+    if (!injectedRecords.some(record => record.key === key)) {
+      libraryProblems.push('MANIFEST has no injected record for ' + key);
+    }
+  }
+  for (const record of injectedRecords) {
+    if (record.hasGrpId !== false) {
+      libraryProblems.push(
+        'MANIFEST template ' + record.key + ' has hasGrpId ' + record.hasGrpId +
+          ' (injected records must carry false)'
+      );
+    }
+  }
+  const expectedCorpusRecords = manifest.total - INJECTION_KEYS.length;
+  if (corpusRecords.length !== expectedCorpusRecords) {
+    libraryProblems.push(
+      'MANIFEST holds ' + corpusRecords.length + ' corpus-native records (expected MANIFEST total minus the injection list length)'
+    );
+  }
+  for (const record of corpusRecords) {
+    if (record.hasGrpId !== true) {
+      libraryProblems.push(
+        'MANIFEST template ' + record.key + ' has hasGrpId ' + record.hasGrpId +
+          ' (corpus-native records must carry true)'
+      );
+    }
+  }
+  const expectedRecordFields = MANIFEST_RECORD_FIELDS.slice().sort();
+  for (const record of manifestRecords) {
+    const fields = Object.keys(record).sort();
+    if (JSON.stringify(fields) !== JSON.stringify(expectedRecordFields)) {
+      libraryProblems.push(
+        'MANIFEST template ' + record.key + ' has the fields [' + fields.join(', ') +
+          '] (expected the D-08 field set)'
+      );
+    }
+  }
+
   const lines = [];
   lines.push('# 103 键 ↔ 104 实例 对照表');
   lines.push('');
@@ -539,6 +776,17 @@ function main() {
     process.stderr.write(ERROR_PREFIX + mappingProblems.length + ' generated-file disagreement(s):\n  ' + mappingProblems.join('\n  ') + '\n');
     process.exit(1);
   }
+  // 闸门自检：4 个构造反例必须全部被拒 —— 闸门恒真时这一步直接失败。
+  let selfCheck = null;
+  try {
+    selfCheck = probeLibraryGateNegatives(bodies, slicesByPage, manifest.byKey);
+  } catch (error) {
+    process.stderr.write((error && error.message ? error.message : String(error)) + '\n');
+    process.exit(1);
+  }
+  process.stdout.write(
+    'OK: library gate self-check (' + selfCheck.rejected + '/' + selfCheck.total + ' rejected)\n'
+  );
   process.stdout.write('OK' + (checkOnly ? ' (check only, nothing written)' : ' -> ' + OUTPUT) + '\n');
 }
 
