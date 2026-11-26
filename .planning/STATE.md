@@ -5,11 +5,11 @@ milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
 status: executing
-stopped_at: Phase 03 context revised after 104-page WPS corpus rebuild (D3-25..D3-39); ready for /gsd-plan-phase 03
-last_updated: "2026-11-26T06:57:26.237Z"
-last_activity: 2026-11-25
-last_activity_desc: Phase 02 planning complete — 6 plans ready
-state_head: 995f8d5e055c5ea5f76a9f7a941fafb3c6b4a003
+stopped_at: Completed 02-05-PLAN.md
+last_updated: "2026-11-26T07:58:21.815Z"
+last_activity: 2026-11-26
+last_activity_desc: Phase 02 execution started
+state_head: fdc5c9b1a4ea2f6bbaa825785120ca43771a1279
 progress:
   total_phases: 4
   completed_phases: 4
@@ -163,12 +163,12 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 02 (动画模板库与效果命名映射) — READY TO EXECUTE
-Plan: 3 of 4
+Phase: 02 (动画模板库与效果命名映射) — EXECUTING
+Plan: 6 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-11-25 — Wave 2 (02-03) complete
-Last Activity Description: Phase 02 planning complete — 6 plans ready
+Last activity: 2026-11-26 — Phase 02 execution started
+Last Activity Description: Phase 02 execution started
 
 Progress: [████████████████████] 22/22 plans ([██████████] 100%)
 
@@ -181,9 +181,9 @@ Progress: [████████████████████] 22/22 p
 
 ## Session
 
-**Last session:** 2026-11-26T03:03:15.264Z
-**Stopped at:** Phase 03 context revised after 104-page WPS corpus rebuild (D3-25..D3-39); ready for /gsd-plan-phase 03
-**Resume file:** .planning/phases/03-xml/03-CONTEXT.md
+**Last session:** 2026-11-26T07:58:17.681Z
+**Stopped at:** Completed 02-05-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -209,6 +209,7 @@ Progress: [████████████████████] 22/22 p
 | Phase 05 P05 | 45 min | 3 tasks | 5 files |
 | Phase 05 P06 | 31 min | 3 tasks | 9 files |
 | Phase 05 P08 | 28 min | 3 tasks | 8 files |
+| Phase 02 P02-05 | 40 min | 2 tasks | 3 files |
 
 ## Decisions
 
@@ -315,3 +316,7 @@ Progress: [████████████████████] 22/22 p
 - [Phase 05]: VLD-01 / VLD-02 / VLD-03 在 05-06 标记完成：这三个 ID 到本计划才同时 ready（05-04 刻意不动）
 - [Phase 05]: 05-07 之后库内 168 条模板全部带 `grpId="__GRPID__"` ⇒ 用到强调模板的页面会产出 `<p:bldP animBg="1"/>`，与真实语料（42 页 / 0 条 bldP）形态不同；差异与强调族段落构建观感留人工 UAT，R2 判据一字未动（05-07）
 - [Phase 05]: 生成物只由 `npm run gen:animations` 产出、`gen:animations:check` 逐字节幂等兜底；`src/animations/MANIFEST.json` 是一次性导出产物、仓内无生成入口，其 `hasGrpId` 需随生成结果手工同步（05-07）
+- [Phase 02]: hasGrpId 只记语料事实：extractTemplates 里改为 const hasGrpId = meta.hasGrpId，注入动作不再参与该布尔值；两条互斥 throw 把「95 条语料自带 + 8 条注入」锁死，名单与语料事实对不上时报出键名（02-05 / GAP-2 / T-02-44）
+- [Phase 02]: 守卫生效范围 = 它实际读取的那一层：注入守卫（injectGrpIdPlaceholder）只看匹配到的内层 p:cTn 开标签，断言守卫（assertTemplate）只看内层 p:cTn 的属性表，整段 frag.indexOf 判定全部删除（02-05 / T-02-46）
+- [Phase 02]: MANIFEST 不新增来源字段（守 D-08）：grpId 来源由「key 是否在 GRP_ID_INJECTION_KEYS 里」推导，说明写进 notes 恰好一条；probeManifestShapeAndOrder 把推导关系锁成三组断言（02-05 / T-02-45）
+- [Phase 02]: 负例固定构造 + fail closed：三个负例用库内真实模板的变体（entrance_fly_top / entrance_bounce）造夹具，3/3 被拒才打印 OK 行；生成器不导出 8 键清单时断言立即报错而不是静默跳过（02-05 / T-02-47 / AR-02-07）

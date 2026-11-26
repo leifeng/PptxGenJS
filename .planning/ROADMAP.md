@@ -53,6 +53,9 @@
   4. 每条退场模板都通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一）；未通过的已从同族入场模板派生，派生结果同样通过该校验 —— 42 条退场模板全部由同族入场模板派生，并登记在 `src/animations/MANIFEST.json`
   5. 开发者用传入效果名（如 `fadeIn`、`zoomIn`、`fxWipeIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致；映射不到时抛错并列出可用名
 **Plans**:
+- [x] 02-05-PLAN.md
+- [ ] 02-06-PLAN.md
+
 **Wave 1**
 - [x] 02-01-PLAN.md — 抽取与占位符化 + 三道断言闸门（模板产物断言、registry 契约面、对外发布面）；落点主责 TPL-01 / TPL-02 / TPL-03 / TPL-04
 
@@ -63,7 +66,7 @@
 - [x] 02-02-PLAN.md — 效果命名映射面与错误契约（映射表、错误码文案、可用名清单计数文案）；落点主责 TPL-05
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-04-PLAN.md — 阶段级终检收口：四道 --check 闸门编排复检 + 需求与决策覆盖复核；阶段级守门主责 TPL-03 / TPL-04 / TPL-05
+- [x] 02-04-PLAN.md — 阶段级终检收口：四道 --check 闸门编排复检 + 需求与决策覆盖复核；阶段级守门主责 TPL-03 / TPL-04 / TPL-05
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - R3:encoding 已驳回（⛔ dismissed，理由见 02-SPEC.md）：契约面是导出符号集合，不涉及其字符长度或字节度量；名称字符集与大小写规则已由 R2 统一定义，本阶段不重复规定。
@@ -153,7 +156,7 @@
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
-| 2. 动画模板库与效果命名映射 | v1.1 | 3/4 | In Progress |  |
+| 2. 动画模板库与效果命名映射 | v1.1 | 5/6 | In Progress |  |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 4/4 | Complete    | 2026-11-19 |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | Complete    | 2026-11-18 |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
