@@ -1,168 +1,95 @@
 ---
 phase: 02-animation-template-library
-reviewed: 2026-11-25T06:02:00Z
+reviewed: 2026-11-25T09:18:00Z
 depth: standard
-files_reviewed: 7
+files_reviewed: 6
 files_reviewed_list:
-  - package.json
+  - demos/node/demo_animation.js
   - scripts/assert-animation-templates.cjs
-  - scripts/assert-publish-surface.cjs
-  - scripts/assert-registry-contract.cjs
-  - scripts/compare-wps-corpus.cjs
   - scripts/gen-animation-templates.cjs
-  - src/animations/registry.ts
+  - src/animations/MANIFEST.json
+  - src/animations/entrance.ts
+  - src/animations/exit.ts
 findings:
   critical: 0
-  warning: 7
-  info: 14
-  total: 21
+  warning: 3
+  info: 6
+  total: 9
   necessity: 1
 status: issues_found
 ---
 
 ## Summary
 
-- **审查对象**：Phase 02「动画模板库与效果命名映射」执行期改动，提交区间 `7e2b18b7..56d540ea`（`git diff --stat` 实证改动 17 个文件，与 lead 给定清单一致）。
-- **基线口径（本轮唯一有效事实）**：103 个模板键 / 104 个语料页 / entr 56 · emph 22 · exit 24 · path 1；导出面 11 个运行时符号；五个生成文件 = `src/animations/{entrance,emphasis,exit,path}.ts` + `src/animations/MANIFEST.json`。旧的「117 效果名 / 168 模板 / 82 容器」口径已作废(VOID)，本报告不引用。
-- **源文件审查范围（7 个）**：`package.json`、`scripts/assert-animation-templates.cjs`、`scripts/assert-publish-surface.cjs`、`scripts/assert-registry-contract.cjs`、`scripts/compare-wps-corpus.cjs`、`scripts/gen-animation-templates.cjs`、`src/animations/registry.ts`。按 D-03 剔除 `.planning/**`、`ROADMAP.md`、`STATE.md`、`*-SUMMARY.md`；这 8 个规划件已作为**事实核对依据**读取，IN-13 / IN-14 两条指向它们（属计划文档层，非源码缺陷）。
-- **校验证据（只读命令，退出码全为 0）**：`node scripts/gen-animation-templates.cjs --check`、`node scripts/compare-wps-corpus.cjs --check`、`node scripts/assert-animation-templates.cjs --all`、`node scripts/assert-registry-contract.cjs`、`node scripts/assert-publish-surface.cjs`、`npx tsc --noEmit -p tsconfig.json`。
-- **结论**：Critical 0 / Warning 7 / Info 14（total 21），其中 necessity 1（WR-06，计入 Warning 子集，不计入 total）。
-- **安全性**：本阶段无外部输入面、无鉴权、无反序列化路径；唯一接触外部取值的通道（错误文案回显）已做 XML 实体转义（`src/animations/registry.ts:310-312`、`849-851`），无注入面。未运行 fallow 结构化分析（工具不可用），故本报告只有 Narrative Findings。
-- **处置建议（供本阶段裁决）**：建议**本阶段 open**：WR-01、WR-02、WR-04、WR-05（均在本阶段已改动的 4 个文件内，改动面小、直接影响阶段门禁可信度）；建议 **deferred 到 Phase 03/04/05**：WR-03、WR-06、WR-07（属框架形态与 API 演化议题，改动会牵动 11 符号导出面与既有契约）；Info 全部 deferred（仅记录，不在本阶段修）。
+- **审查对象**：Phase 02 第二轮改动，提交区间 `0db1d7d1..HEAD`。本轮实质改动两件事 —— ① 效果名切到语料派生的 103 键并让 demo 换用新名、重校基线（`1d6cd3ab`）；② 为 8 条语料缺 grpId 的模板注入 `grpId="__GRPID__"` 占位符（`01857314`，决策号 D-35）；另把写盘闸门基线 `grpIdTemplates` 由 95 改成 103（`scripts/assert-animation-templates.cjs:1289`）。
+- **范围核对**：lead 给定的 6 个文件与 `git diff --stat 0db1d7d1 -- <6 paths>` 完全吻合（demo_animation.js 54 行 / assert-animation-templates.cjs 2 行 / gen-animation-templates.cjs +76 行 / MANIFEST.json 19 行 / entrance.ts 6 行 / exit.ts 10 行）。工作树里另有未提交改动与未跟踪产物，**不在本报告范围内**，见 IN-06。
+- **基线口径（仍以 103 键 / 104 语料页 / entr 56 · emph 22 · exit 24 · path 1 为准）**：旧的「117 效果名 / 168 模板」口径本轮再次出现在源码注释里（`src/animations/engine.ts:1564`），见 IN-04。
+- **校验证据（只读命令，退出码全为 0）**：`node scripts/gen-animation-templates.cjs --check`（"OK: 5 generated file(s) match the committed sources" / "OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)" / "--check wrote nothing"）、`node scripts/compare-wps-corpus.cjs --check`（"OK (check only, nothing written)"）、`node scripts/assert-animation-templates.cjs --all`（"OK: 103 template(s) passed assertions"）；demo 实跑一遍（输出写到临时路径 `C:/Users/zcl/AppData/Local/Temp/gsd-review-anim-demo.pptx`，未污染仓库）："全部 103 个效果都拼出了 timing，无失败项"、"页数：108（基线 5 + 103 = 108）"、"效果总数：111（基线 103 + 8 = 111）"、7 条校验规则 pass=108 fail=0、退出码 0。
+- **结论**：Critical 0 / Warning 3 / Info 6（total 9），另有 **necessity 1**（WR-04，按角色文件规则单独计入 `necessity`、不计入 `total`）。本轮改动在功能上成立：103 条模板全部通过 harness、demo 的 108 页 / 111 效果基线复现无误；问题集中在**新引入的注入机制缺少配套闸门**（WR-02 / WR-03）、**测试套件自语料重建起就没转绿**（WR-01）以及**若干元数据与常量自解释性**（Info）。
+- **安全性**：本阶段无外部输入面、无鉴权、无反序列化路径；生成器在键冲突时只回显键名 / 页码 / 首个差异行，不回显语料正文，无注入面。
+- **处置建议**：**本阶段 open** —— WR-02（给语料闸门补「库内正文 ↔ 语料切片」逐键比对）、WR-03（把注入守卫的判定粒度改到内层行为 `cTn`）；**Phase 03 开工前必须闭环** —— WR-01（把 `yarn test` 转绿并设为 Phase 03 出口闸门；当前 DEF-02 无 owner、无截止）、WR-04（删掉不可达抛错分支）；**Info 仅记录**（IN-01 ~ IN-06）。
 
-## Warnings
+## Narrative Findings (AI reviewer)
 
-### WR-01: 未知或拼错的旗标会静默走写盘分支，覆盖 5 个受跟踪生成物
+> 本轮无 Critical。条目按严重度前缀排列：`WR-` = 逻辑错误 / 闸门缺口 / 静默失效路径，`IN-` = 元数据自解释性、魔法数、重复与工作树卫生。`WR-04` 另带 `**Category:** necessity`。
 
-**File:** scripts/gen-animation-templates.cjs:921-938
-**Issue:** `main(argv)` 只用 `const checkOnly = argv.indexOf('--check') !== -1;`（921-922）判断是否只读，任何其它旗标（`--chek`、`--check=all` 的拼写错误，或将来新增的未被识别的旗标）都会落进 else 分支 → `generateAll()`（929）+ `fs.writeFileSync(absolute, files[relativePath], 'utf8')`（933）覆盖 `src/animations/{entrance,emphasis,exit,path}.ts` 与 `MANIFEST.json` 五个**受 git 跟踪**的文件，且不打印任何提示。本阶段的核心不变量恰恰是「五个生成物来自同一次生成批次（mtime 窗口 GENERATED_BATCH_WINDOW_MS，见 797-806）」与「生成物零手改」；一次误敲旗标就会静默破坏这两个不变量（生成物内容可由 `npm run gen:animations` 重生成，但手改过的差异会被无声覆盖）。
-**Fix:** 把旗标解析改成白名单：`main(argv)` 先扫描 argv，除 `--check`（及将来显式支持的项）外出现任何其它参数就打印 usage 并以退出码 2 退出，**绝不**进入写盘分支。
+### WR-01: 效果名作废后整个动画回归套件一直红着，而这份债务的归属被基线选点掩盖了
 
-### WR-02: 恒真断言 —— 「distinct bodies」分支从不统计去重后的正文
+**File:** tests/animation-templates.test.cjs:547（根因提交在本阶段自己的 `9359badf`；本轮改动面见 demos/node/demo_animation.js:156-157,189 与 scripts/gen-animation-templates.cjs:112-121）
+**Issue:** 103 键重建（`9359badf`「用 WPS/Office 语料重建模板库（103 键 / 104 页）」，commit 时间 2026-11-24 15:44:39 +0800）作废了旧效果名，但 `tests/` 从未同步迁移：`git log --oneline -3 -- tests/animation-templates.test.cjs` 的最后一条是 `0fca4622`（2026-11-20 12:20:59），早于重建；`git diff --stat 95c48e97..HEAD -- tests/` 为空可以佐证「没动过」，却不能佐证「不是本阶段引入」—— 阶段基线 `95c48e97`（2026-11-25 10:19:12）本身就取在重建提交**之后**，于是"基线口径"里已经带着旧名作废的后果。第一手复跑：`node tests/animation-engine.test.cjs`、`node tests/animation-api.test.cjs` 均以 `code: 'E-ANIM-101'` 崩出；`node tests/animation-templates.test.cjs` 在 `:547` 抛 `[E-ANIM-101] 未知效果名 "fadeIn"（…可用效果名（共 103 个））`。旧名散落在 animation-api / animation-engine / animation-direction / animation-params / animation-exit / animation-exit-visibility / animation-combo-group / animation-fill-polarity / animation-registry / animation-validation / animation-regression / com-animation 以及 `tests/fixtures/com/`（fadeIn / fadeOut / zoomIn）。阶段自己在 `02-VERIFICATION.md:220-222`（§8）已判定"17 个文件 16 个失败"并登记 DEF-02（deferred 到 Phase 03/04/05、不计 gap），但**没有 owner、没有出口闸门**：`yarn test` 与 `node tests/run-all.cjs` 会一直以退出码 1 存在，后续阶段（03/04/05）从此没有任何可用的回归信号，而本阶段的 UAT / verification 结论是建立在脚本闸门而非测试套件上的。同一批改名动作在本轮 demo 侧做了（`demos/node/demo_animation.js` 换成 entrance_fade / entrance_zoom_in / exit_fade），测试侧没做 —— 这正是本轮范围内可以直接收口的部分。
+**Fix:** 本阶段（或最迟 Phase 03 开工前）把 `tests/` 里的旧效果名批量迁到 103 键（纯机械替换，可用 `src/animations/registry.ts` 的 `listEffects()` 对照补全方向变体），改完把 `yarn test` 退出码 0 写成 Phase 03 的出口验收项；若确实要保留旧名兼容，则在注册表里显式落一张"旧名 → 新键"别名表并让别名只活在兼容层，同时把 DEF-02 标注为"已由别名表覆盖"而不是无限期挂起。
 
-**File:** scripts/gen-animation-templates.cjs:506-516
-**Issue:** 第 506 行已用 `if (total !== EXPECTED_LIBRARY_TOTAL)` 校验过 total（`EXPECTED_LIBRARY_TOTAL = 103`，第 93 行），第 511 行又用 `if (total !== EXPECTED_CORPUS_BODIES)` 比较**同一个变量、同一数值**（`EXPECTED_CORPUS_BODIES = 103`，第 98 行），因此该分支恒不成立；而 513-514 行的文案宣称 `the library stores N distinct bodies`。真实 distinct-body 属性只由 `scripts/compare-wps-corpus.cjs` 在**语料侧**统计（输出 `bodies=103`），生成器自身对「103 条模板正文两两不同」没有任何断言 —— 文案与实际覆盖的属性错位。
-**Fix:** 要么真去重后断言（如对新生成的 `xml` 取 `Set` 后比较 size），要么删除 511-516 并在注释里明确「正文去重属性由 `compare-wps-corpus.cjs --check` 把关」。
+### WR-02: D-35 让库内正文偏离语料，而没有任何闸门比对「库内正文 ↔ 语料切片」
 
-### WR-03: `assertNothingWritten` 第 2/3 道检查复用错误文案，把「过期/不同批」误报为「--check 改了文件」
+**File:** scripts/compare-wps-corpus.cjs:169-177（配合 scripts/gen-animation-templates.cjs:381-400、src/animations/MANIFEST.json:11）
+**Issue:** 语料里那 8 条切片的行为节点本来就没有 grpId（例：`specs/wps-office-animation/动画XML配置/slide062_exit_fade.xml` 的头部写 `grpId=None`，正文里的内层 `<p:cTn id="5" presetID="10" presetClass="exit" presetSubtype="0" fill="hold" nodeType="clickEffect">` 也没有 grpId 属性；8 个文件各自全文里唯一的 "grpId=" 出现就是头部那句 `grpId=None`），D-35 由生成器给它们补上 `grpId="__GRPID__"`，于是**库内正文不再等于语料正文**（8/103 条）。这件事本身有决策依据，但配套闸门没跟上：① `gen-animation-templates.cjs --check` 只把已提交的 5 个生成物与"同一份语料重新生成一遍"的结果逐字节比对，生成器自己改写正文这件事永远不可能被它发现；② `compare-wps-corpus.cjs --check` 从头到尾只比对键、三元组、分类计数、104↔103 的共享键与页数，`normaliseBody`（:106）只在**语料侧**用来数去重正文（:169、:174-175），唯一的 xml 比较是规格表里的文件名列（:248）—— 生成物的正文一次都没跟语料切片比过。结果是 SPEC 承诺的"模板正文原样来自语料"（02-SPEC.md:94）与 AC-68 / AC-70"语料与生成物的差异必须由 --check 报出"（02-SPEC.md:207-211）在这 8 条上已经不成立，而**没有任何机器校验会发现**；将来谁往 `injectGrpIdPlaceholder` 里多加一个属性、把注入位置改错、或改动 `GRP_ID_INJECTION_KEYS` 的语义，全部能静默过闸门。MANIFEST 的 `notes` 里那条 D-35 说明是散文式的（第 11 行），不是可校验的白名单。
+**Fix:** 在 `compare-wps-corpus.cjs --check` 里补一道逐键正文比对：取语料切片 → 过同一套占位符化 → 与生成物正文逐行对比，差异只允许是"D-35 白名单键（8 个）上多出的那一处 `grpId="__GRPID__"` 属性"，出现任何其它差异就报出行号并非零退出；把白名单提成一份机器可读的清单（例如生成器导出的 `grpIdInjectedKeys`），让 `MANIFEST.json` 的 notes、生成器常量与闸门共用同一份数据。
 
-**File:** scripts/gen-animation-templates.cjs:797-816
-**Issue:** 第 2 道检查（五个生成物 mtime 不在同一批次窗口，797-806）与第 3 道检查（生成物比来源语料旧，808-816）的失败文案，与第 1 道（真的被本进程改动，790-794）**逐字相同**：`--check modified <file>（--check 必须只读）`。但第 2/3 道的真实触发条件是「生成物不是同一次生成的产物」与「生成物比语料旧」，与 --check 是否写盘无关；排查者会被文案直接引向错误的根因（明明 --check 什么都没写）。
-**Fix:** 三道检查各给专属文案；只有第 1 道保留「--check modified」措辞，第 2/3 道分别写「生成物不来自同一批次」与「生成物早于来源语料」。
+### WR-03: 注入守卫的判定粒度错了 —— 它看的是"整段有没有 grpId"，真正要判的是"内层行为 cTn 有没有 grpId"
 
-### WR-04: 受跟踪的生成物 KEY-MAPPING.md 在 --check 模式下从不被比对，可静默漂移
+**File:** scripts/gen-animation-templates.cjs:381-396（配合 :492-496 与 scripts/assert-animation-templates.cjs:661-664）
+**Issue:** `injectGrpIdPlaceholder()` 的第一行是 `if (xml.indexOf('grpId=') !== -1) return xml;`（:382），判据是**整段模板正文**里有没有出现 grpId 属性；而真正要补的属性在**内层行为 `<p:cTn>`** 上（`readMeta()` 在 :290 就是按内层 `cTn` 的属性算 `hasGrpId` 的）。两个粒度今天恰好一致 —— 8 条目标切片的正文里一个 grpId 属性都没有，所以提前返回分支对这 8 个调用点恒不成立；可一旦语料片段在**任何其它元素**上出现 grpId（例如生成器日后把 `<p:bldP grpId>` 也占位符化，或语料重新采集时多带了一个 grpId），注入就会**静默不生效**：而 `hasGrpId` 仍被 :496 的 `meta.hasGrpId || needsGrpIdInjection` 置为 true，写进 MANIFEST；harness 的 grpId 断言（`scripts/assert-animation-templates.cjs:661-664`）只要求 `grpId="__GRPID__"` 在**片段里出现过**，别处的 grpId 也能骗过它 —— 于是"行为节点缺 grpId"这一缺陷会一路穿到写盘，直到 R2（grpId ↔ bldLst 双向覆盖）在 .pptx 闸门上才翻红，本阶段的模板级闸门完全看不见。另外 `injectGrpIdPlaceholder` 用 `innerRe`（:385，"首个带 presetID 的 cTn"）自己重新定位内层节点，而 `readMeta` 用的是"第三个 `<p:cTn>`"（:274-286），两套"内层"定义并不共享同一个来源。
+**Fix:** 把注入的判定改成"内层行为 `<p:cTn>` 是否带 grpId" —— 复用 `readMeta()` 已解析出的 `meta.hasGrpId`，或让 `injectGrpIdPlaceholder` 直接接收 `readMeta` 定位到的内层标签而不是重新用正则找；提前返回只在"内层 `cTn` 已带 grpId"时成立。顺带把 harness 的 grpId 断言从"片段里出现过 `grpId="__GRPID__"`"收紧到"内层行为 `cTn` 上带 `grpId="__GRPID__"`"，否则它兜不住同类的错位。
 
-**File:** scripts/compare-wps-corpus.cjs:235-270
-**Issue:** 脚本在内存里重建整份对照报告（235-268），只在**非** --check 时才写盘（`if (!checkOnly) fs.writeFileSync(OUTPUT, report, 'utf8');`，270），从不把重建结果与已入库的 `specs/wps-office-animation/KEY-MAPPING.md` 比对（该文件已被 git 跟踪）。而本阶段的 AC 对照表 `scripts/assert-animation-templates.cjs:314` 明写「KEY-MAPPING.md 同理由语料闸门把关」—— 承诺与实现不符：语料闸门只比 corpus / spec / MANIFEST，不比这个生成物。结果是：任何手改或过期都能静默通过 --check。
-**Fix:** 在 --check 分支里把内存重建的 report 与已入库文件做逐字节比对，不一致时报出首个差异行，使「生成物 + 闸门」闭环。
+### WR-04: 「找不到内层 cTn 就抛错」是不可达的状态守卫
 
-### WR-05: resolveEffect 的第二参传 null 会抛裸 TypeError，绕过文档化的错误契约
-
-**File:** src/animations/registry.ts:689-695
-**Issue:** `export function resolveEffect(effect: string, opts: ResolveOptions = {})` 的默认值只对 undefined 生效；传 null 时会在第 695 行 `if (opts.type !== undefined)` 上抛 `TypeError: Cannot read properties of null (reading 'type')` —— 不是文档化的 `ERROR: resolveEffect() error: [E-ANIM-1xx] ...` 形态，也没有 `error.code`，下游按错误码分支拿不到任何信息。该路径真实可达：仓库 `tsconfig.json:3` 是 `strictNullChecks: false`，`resolveEffect('exit_fade', null)` 在 TypeScript 侧同样类型合法。
-**Fix:** 把第二参改成 `opts?: ResolveOptions | null` 并在函数体开头归一（`const options = opts || {};`，后续全部改用 options）；或在 689 行显式判空并走 `resolverError('resolveEffect', ...)`。
-
-### WR-06: necessity / Generality without instantiation —— paramsRules 参数机制零实例化，形状与数值校验分支永不执行
-
-**File:** src/animations/registry.ts:114, src/animations/registry.ts:176-199, src/animations/registry.ts:336-355, src/animations/registry.ts:440-448
+**File:** scripts/gen-animation-templates.cjs:385-391
 **Category:** necessity
-**Issue:** 103 条注册表条目的构造循环（180-199）只写 effect / type / presetKeys / presetClass / presetId / presetSubtype / directionEncoding / match / defaultFill / defaultDuration / source，**从不写 paramsRules**；因此 `paramsRulesForPresetKey()`（440-448）恒返回空表，`validateParamsCore`（358-433）的 `hasOwnProperty` 分支总是先抛 PARAMS_REJECTED，其后的 `PARAM_VALUE_PATTERNS` 形状校验与数值 min/max 校验**永不执行**。即 `EffectMapping.paramsRules`、`ParamRule` 类型、`PARAM_VALUE_PATTERNS` 表这三样「参数白名单机制」在本栈零实例化 —— 属「泛化未被实例化」。当前这些分支不产生错误行为（永远提前抛错），但它们让读者以为「参数已按白名单校验过」，且会让 Phase 03 误以为可直接复用一条已在跑的机制。
-**Fix:** 保留接口但显式标注未启用（例：在 `EffectMapping.paramsRules` 上注明「Phase 02 未启用：103 条条目均无 paramsRules」），或在 `validateParams` 的错误文案里不宣称已做形状/数值校验；真正落地面留给 Phase 03。移除与否属人的范围决策，不是缺陷修复。
+**Issue:** `injectGrpIdPlaceholder()` 里有一段防御性抛错：`const match = xml.match(innerRe); if (!match) throw new Error(ERROR_PREFIX + 'the inner <p:cTn> carries no presetID (cannot inject grpId)');`。这个状态在当前调用链上不可能出现 —— 唯一的调用点 `extractTemplates()` 先执行 `readMeta(raw)`（:482），而 `readMeta` 在内层 `<p:cTn>` 缺 presetID / presetClass / presetSubtype 时就会先抛 `the inner <p:cTn> misses presetID / presetClass / presetSubtype`（:277-283），也就是说能走到注入函数时，内层 `cTn` 必然带 presetID，`innerRe` 必然匹配得到；同时 `placeholderize()` 只改属性值、从不删属性，也不会让 presetID 消失。该守卫是"不可能状态守卫"（impossible-state guard），属于必要性复核里应被指出的类型：它增加了阅读与维护成本，却不覆盖任何真实的失败路径。
+**Fix:** 删除这段 `!match` 抛错分支（匹配失败时让 `match[0]` 抛原生 TypeError 也比一条永不触发的守卫更诚实），或改成复用上游已经验证过的内层标签（见 WR-03 的修法），把"内层节点"这一定义收敛到一处。
 
-### WR-07: 错误码挂在 Error 实例上但返回类型不可见，类型面上无法按码分支
+### IN-01: demo 基线里的 `EFFECT_COUNT = 103` 与 `+ 8` 是两处魔法数，注释描述的意图与断言实际守的东西对不上
 
-**File:** src/animations/registry.ts:297-307
-**Issue:** `function resolverError(api: string, reason: string, code?: string): Error` 通过类型断言 `(error as Error & { code?: string }).code = code;`（304）把错误码挂到 Error 实例上，但签名仍返回 Error，TypeScript 侧 `err.code` 不可见。下游要按 `E-ANIM-101`..`E-ANIM-107` 分支只能再写一次断言或退化为 any，削弱了 D-10 错误契约的类型保证（守卫脚本 `scripts/assert-registry-contract.cjs:350` 也只能靠 JS 运行时读 `.code` 才能验到）。
-**Fix:** 定义 `export interface ResolverError extends Error { code?: string }`（或 `AnimationError`），让 `resolverError` 的返回类型带上 `code`；对外仍可只导出 11 个运行时符号，类型声明走 `types` 通道不新增运行时导出。
+**File:** demos/node/demo_animation.js:408-410
+**Issue:** 注释说"这里守的是「5 页场景 + 每效果一页」这套结构没被动过（某效果挂不上 ⇒ 页数或效果数对不上）"，但代码实际钉住的是**库大小**：`const EFFECT_COUNT = 103;`、`const EXPECTED_PAGE_COUNT = 5 + EFFECT_COUNT;`、`const EXPECTED_EFFECT_TOTAL = EFFECT_COUNT + 8;`。库大小这条契约本来就由 `scripts/assert-registry-contract.cjs` 守着，而场景页那 8 个效果（:156-157、:169-170、:180、:189、:199-200 共 8 处）是 demo 自己的代码事实，被写成了一个裸字面量 `8`。一旦有人给场景页加一个效果，断言会报"效果总数 112 ≠ 基线 111"—— 文案既不指向真因，改法也要求先记得去翻这个魔法数。
+**Fix:** 把场景页效果数从代码里数出来（例如统计 5 个场景页上实际挂载的效果个数）而不是写死 8，并让 `EFFECT_COUNT` 与注册表实际条目数做一个显式对照（要么直接用 `listEffects().length` + 明确的"库大小漂移"提示，要么保留 103 但把注释改成"这里钉的是库大小"）。
 
-## Info
+### IN-02: 控制台把实时值印成了「基线」，与真正被断言的常量不是同一个数
 
-### IN-01: 死代码 —— comboPresetKeys 恒为空集，其组合体分支不可达
+**File:** demos/node/demo_animation.js:390,395
+**Issue:** ``console.log(`页数：${validation.pages.length}（基线 5 + ${effects.length} = ${5 + effects.length}）`)`` 与 ``console.log(`效果总数：${effectTotal}（基线 ${effects.length} + 8 = ${effects.length + 8}）`)`` 里"基线"两个字后面跟的是**实时值**（`validation.pages.length` / `effects.length`），而断言比的是 `EXPECTED_PAGE_COUNT` / `EXPECTED_EFFECT_TOTAL`（:409-410）。注册表一旦增删效果，打印出来的"基线 104 + 8"与实际强制的基线 103/111 会不一致，读日志的人会被引向错误的数。
+**Fix:** 打印常量而不是实时值（`基线 5 + ${EXPECTED_PAGE_COUNT - 5}` / `基线 ${EXPECTED_EFFECT_TOTAL - 8} + 8`），实时值单独用"实测"字样标注。
 
-**File:** src/animations/registry.ts:600-611, src/animations/registry.ts:654-660
-**Issue:** 每条条目的 `presetKeys` 恒为单元素数组（`presetKeys: [key]`，第 188 行），所以 `comboPresetKeys()`（600-611）永远返回空 Set，`getEffectByPreset` 里的 comboKeys 循环（654-660）永不命中。函数未导出（不在 11 个运行时导出面内），其上方注释（597-599）也自认「这张集合恒为空」—— 属本阶段新增的不可达分支。
-**Fix:** 删除 `comboPresetKeys` 与 654-660 的循环，或把它改写成一条显式断言（「注册表内不存在多模板条目」），把死代码转成守卫。
+### IN-03: MANIFEST 的 `hasGrpId` 语义被 D-35 改掉了，但字段本身没有自解释
 
-### IN-02: 注册表以可变活对象导出，103 条不变量可被调用方改写
+**File:** src/animations/MANIFEST.json:11（notes 里的 D-35 条目；被翻转的 8 条记录见 :1049 entrance_bounce、:1235 exit_fade、:1319 exit_wipe_top 等）
+**Issue:** `hasGrpId` 原本的含义是"语料切片的行为 `cTn` 带 grpId"（harness 的报错文案就是这么说的：`scripts/assert-animation-templates.cjs:664` 'grpId="__GRPID__" is missing although the source slice carries a grpId'）。D-35 之后，这 8 条的语料头部明明写着 `grpId=None`，MANIFEST 里却是 `hasGrpId: true` —— 字段含义从"语料事实"变成了"生成模板事实"。notes 第 11 行只列出了哪 8 个键被补过，没有说明字段语义变了，因此任何后来读 MANIFEST 的人（包括把 MANIFEST 当语料侧索引的下游脚本）无法区分"语料自带"与"生成器补的"，而这个区分正是 WR-02 那道闸门需要的数据。
+**Fix:** 给这 8 条补一个来源字段（例如 `grpIdSource: "injected"`，其余为 `"corpus"`），或在 notes 里明确写出"hasGrpId 指生成模板是否带 grpId 占位符，不代表语料切片自带"。
 
-**File:** src/animations/registry.ts:176-178, src/animations/registry.ts:456-467
-**Issue:** `ANIMATION_REGISTRY` 用 `Object.create(null)` 构造但未冻结；`getRegistryEntry` 返回注册表里的**活对象**（守卫 `scripts/assert-registry-contract.cjs:281-284` 还断言 `entry === registry[key]`，等于依赖调用方不改写）。任何调用方拿到 entry 后改写 presetKeys / presetId，解析面即被污染，库容 103 与族计数 56/22/24/1 不再成立。
-**Fix:** 对 `ANIMATION_REGISTRY` 做 `Object.freeze`（浅冻结 + 冻结每个 entry 与其 presetKeys 数组），或让 `getRegistryEntry` 返回只读副本。
+### IN-04: 决策号 D-35 被复用于两套不同内容，且上一套的说法还留在源码注释里
 
-### IN-03: CLI 把全库逐条断言跑了两遍，且 usage 出口码与其它脚本不一致
+**File:** scripts/gen-animation-templates.cjs:112-121（决策号 D-35）；src/animations/engine.ts:1564（超出本轮 6 文件范围，但由本轮 D-35 直接引发）
+**Issue:** 仓库里"D-35"现在指两件事：`0fca4622`「fix(animations): 按 D-35 给 emph:1:2 / emph:7:2 补 grpId 占位符（G-1，方向 A）」（2026-11-20，重建前的旧模板集）与本轮 `01857314`「为 8 条缺失 grpId 的模板注入 grpId 占位符（D-35）」（重建后的 103 键语料）。同一编号两套内容，追溯决策时会串。另外 `src/animations/engine.ts:1564` 的注释仍写着"库内 168 条模板现在都带这个占位符（emph:1:2 / emph:7:2 由生成器按 D-35 补齐）"—— 168 是早已作废的旧口径，且描述的是上一套 D-35；本轮之后真实的说法是"103 条模板，8 条由生成器按 D-35 补齐"。
+**Fix:** 给本轮的 D-35 换一个不冲突的编号（例如 D-35b / D-3x）并在 `02-REVIEW-DISPOSITION.md` 里注明其与旧 D-35 的关系；同时把 `src/animations/engine.ts:1564` 的注释改成当前口径（103 条 / 8 条注入 / 现行决策号）。
 
-**File:** scripts/assert-animation-templates.cjs:1330-1344
-**Issue:** `main()` 先调 `assertAllTemplates()`（1336），随后 `probeLibrary()` 内部又调一次（1281）—— 同一进程内 103 条模板的逐条断言跑两遍（结论一致，模板记录有缓存，属纯重复开销）。另外缺 `--all` 时把 usage 写到 stdout 并返回退出码 2，与其它三个脚本「统一前缀 + exit 1」的错误契约不同。
-**Fix:** `main()` 直接调 `probeLibrary()`（它已含 `assertAllTemplates`），或让 `probeLibrary` 接受已算好的结果；usage 改走 stderr 并统一退出码。
+### IN-05: D-35 的 8 键清单在生成器与测试里各存一份，靠人工同步
 
-### IN-04: 四个新探针函数超 50 行，probeManifestShapeAndOrder 达 134 行
+**File:** scripts/gen-animation-templates.cjs:112-121（`GRP_ID_INJECTION_KEYS`）与 tests/animation-templates.test.cjs:315-333（`GRPID_INJECTION_KEYS`）
+**Issue:** 同一份"哪 8 条要补 grpId"的知识被写了两遍。测试侧的 `expectsGrpId()` 显式识别注入名单，所以 D-35 不会打破模板测试（这一点是好的）；但两份清单不同步时报出来的会是 harness 规则文案（"the template carries a grpId attribute although the source slice has none"），而不是"清单漂移"，排查方向会被带偏。
+**Fix:** 让生成器导出这份键清单（生成物或共享小模块），测试从同一处读取；若不愿导出，则在两处各加一句"与 scripts/gen-animation-templates.cjs:112-121 保持同步"的显式互指注释。
 
-**File:** scripts/assert-animation-templates.cjs:1079-1212, scripts/assert-animation-templates.cjs:812-888, scripts/assert-animation-templates.cjs:897-949, scripts/assert-animation-templates.cjs:1221-1272
-**Issue:** standard 深度必查项「函数 > 50 行」在这四个本阶段新增探针上全部命中；`probeManifestShapeAndOrder` 一个函数里混了 manifestVersion / 顶层键 / counts / 逐模板十字段 / easing 序 / 分表顺序 / 多页模板七类断言，改任一断言都要在 134 行里定位。
-**Fix:** 按断言域拆成 3-4 个小函数（shape / perTemplate / ordering），由 `probeManifestShapeAndOrder` 编排调用。
+### IN-06: 工作树里还有未审查的改动、二进制产物，以及两个仍在用已作废效果名的新 demo 脚本
 
-### IN-05: 103 / 104 以字面量在四处重复
-
-**File:** scripts/assert-animation-templates.cjs:1100, scripts/assert-animation-templates.cjs:1108, scripts/assert-animation-templates.cjs:1268, scripts/assert-animation-templates.cjs:1284
-**Issue:** 库容量 103（1100、1268、1284）与语料页数 104（1108）以字面量散落在探针里（族计数另有 `EXPECTED_CLASS_COUNTS` 集中在 429 行），基线一改要动四处，漏改任一处就会产生自相矛盾的断言（且不会报错）。
-**Fix:** 集中为 `EXPECTED_LIBRARY_TOTAL` / `EXPECTED_CORPUS_PAGES` 两个常量（生成器侧已有同义常量，见 `scripts/gen-animation-templates.cjs:93-98`）。
-
-### IN-06: 文件头约 330 行纯注释 AC 对照表，注释体量超过代码且无脚本校验其真伪
-
-**File:** scripts/assert-animation-templates.cjs:30-348
-**Issue:** 本阶段在 harness 顶部新增 AC-01..AC-71 的守卫落点对照表与七错误码对照表，注释约 330 行、超过文件可执行代码行数的一半；表中「落点文件逐条用 `git ls-files --error-unmatch` 校验过」是一次性人工核对，**没有脚本回读校验**，代码漂移后注释不会跟着变红。
-**Fix:** 把对照表移到 `.planning` 侧文档（阶段产物），或写一个从 AC 清单生成该表的脚本（生成即真）。
-
-### IN-07: 注释与代码矛盾 —— BEHAVIOUR_TAGS 里确实含 'set'
-
-**File:** scripts/gen-animation-templates.cjs:58-72
-**Issue:** 第 61-62 行注释写「`p:set` 不在其中：只有行为节点的时长才占位符化」，但紧随其后的 `BEHAVIOUR_TAGS` 数组第 71 行确实含 `'set'`；真正的排除发生在第 75 行 `DURATION_PLACEHOLDER_TAGS = BEHAVIOUR_TAGS.filter((tag) => tag !== 'set')`。注释会误导读者以为行为元素集合里没有 `p:set`。
-**Fix:** 修正注释措辞（说明 `set` 在集合里、只是被 DURATION_PLACEHOLDER_TAGS 过滤），或把过滤规则直接写成显式数组。
-
-### IN-08: wrapGuardFailure 靠字符串切片剥内嵌守卫前缀
-
-**File:** scripts/gen-animation-templates.cjs:829-835
-**Issue:** `const marker = raw.indexOf('() error: ')` 用固定字符串切片剥掉守卫自身的错误前缀，属脆弱字符串约定：守卫改名、换文案或错误串里出现 `() error: ` 都会剥错位置，进而拼出语义错乱的复合报错。
-**Fix:** 让守卫导出结构化错误（`error.code` + 不含前缀的 `error.message`），生成器直接取 message 拼接。
-
-### IN-09: compare-wps-corpus.cjs 的 main() 没有 try/catch
-
-**File:** scripts/compare-wps-corpus.cjs:288
-**Issue:** 末尾是裸 `main();` 调用，没有其余三个脚本统一的 `try/catch` + ERROR_PREFIX + `exit 1`。`readSpecRows`（44）/ `readCorpusFile`（76）抛错时会变成未捕获异常堆栈（退出码仍是 1，但输出格式与其它守卫不一致，也不带机器可读前缀）。
-**Fix:** 包一层 `try/catch`，stderr 写 `ERROR: compare-wps-corpus.cjs() error: ...` 并 `process.exit(1)`。
-
-### IN-10: 断言标签宣称 "exactly one entry"，实际只查存在性
-
-**File:** scripts/assert-registry-contract.cjs:269-272
-**Issue:** 标签写 `ANIMATION_REGISTRY has exactly one entry for exit_fade`，断言体只有 `Object.prototype.hasOwnProperty.call(registry, key)`；「恰好一条」（以及全库键唯一、键集合等于 `listEffects()`）在这里并未被验证。
-**Fix:** 标签改为「contains」，或补一条全库键唯一性断言（`Object.keys(registry).length === 103` 且键集合与 `listEffects()` 相同）。
-
-### IN-11: 守卫脚本运行时依赖 tests/ 内部加载器；兼容层区块靠源码文本匹配定位
-
-**File:** scripts/assert-registry-contract.cjs:31, scripts/assert-registry-contract.cjs:651-683
-**Issue:** ① `scripts/` 下的守卫 `require('../tests/load-animation-module.cjs')`，形成 scripts → tests 的运行期依赖（D-01 只承诺「不改 tests/」，未承诺「不依赖 tests/」），tests/ 重构会连带打断阶段门禁；② `checkCompatLayer` 用 `source.indexOf('import { entranceTemplates }')`、`source.lastIndexOf('/**', at)` 等源码文本匹配来定位兼容层区块与 JSDoc 起点，对源码格式变动（import 顺序、注释风格）敏感。
-**Fix:** 把加载器提到 `scripts/` 下的共享模块（或让守卫自己读文件并自行解析）；兼容层检查改用导出的运行时标记而非文本匹配。
-
-### IN-12: --check 内嵌的发布面检查窄于 publish:check
-
-**File:** scripts/assert-publish-surface.cjs:302-316
-**Issue:** 内嵌进 `gen-animation-templates --check` 门禁的窄接口 `checkPublishSurface()` 只跑断言一（files 白名单）与断言二（发布字段），**不含断言三**（scripts 段别名逐字对照 + NETWORK_COMMANDS 网络命令扫描）；CLI 的 `collectPublishSurfaceProblems()` 三条全跑。于是 `package.json` 的 npm script 别名被破坏时 `gen:animations:check` 仍绿，只有 `publish:check` 才红 —— 同一份发布面存在两条强度不同的闸门。
-**Fix:** 让 `checkPublishSurface()` 也跑断言三（或把断言三拆成独立函数，由 CLI 与 --check 共同调用）。
-
-### IN-13: 阶段追踪行与本阶段完成度不同步，且 STATE.md 内部自相矛盾（本阶段引入）
-
-**File:** .planning/ROADMAP.md:66, .planning/ROADMAP.md:152, .planning/STATE.md:11, .planning/STATE.md:171, .planning/STATE.md:173
-**Issue:** 本阶段四个计划中 `02-01`（ROADMAP.md:57）、`02-03`（:60）、`02-02`（:63）已勾选，但 Wave 4 的 `02-04-PLAN.md` 仍是 `- [ ]`（:66），Phase 2 行仍是 `3/4 | In Progress`（:152），而 02-04 已完成（提交 56d540ea「docs(02-04): 记录 02-04 的执行摘要」）。`STATE.md` 内部也自相矛盾：frontmatter 写 `Phase 02 wave 3 complete (02-02) — 3 of 4 plans done`（:11），Current Position 写 `Phase 02 wave 2 complete (02-03) — 2 of 4 plans done`（:171），Progress 条又写 `22/22 plans ([██████████] 100%)`（:173）—— 与「3 of 4」不符。属本阶段引入的追踪类偏差（不是代码缺陷），但会让阶段收口判定失真。
-**Fix:** 阶段收口时统一回写：ROADMAP Wave 4 勾选 + Phase 2 行改 4/4 + Completed 日期；`STATE.md` 的 `last_activity_desc` / Current Position / Progress 条按同一口径重写。
-
-### IN-14: 计划文档层仍以已作废口径描述 Phase 2 的交付（既存，非本阶段引入）
-
-**File:** .planning/ROADMAP.md:24, .planning/ROADMAP.md:50-51, .planning/ROADMAP.md:143, .planning/ROADMAP.md:183, .planning/STATE.md:70, .planning/STATE.md:123-125, .planning/STATE.md:151
-**Issue:** 这些行仍写「117 个效果名 / 168 条模板 / 82 个容器」，而本轮基线是 103 个模板键 / 104 个语料页（entr 56 · emph 22 · exit 24 · path 1）。同类表述另见 `.planning/PROJECT.md:32,55-56` 与 `.planning/REQUIREMENTS.md:13-14`。这些行本阶段未改写（属既存文本，按 D-85..D-87「只增不改」惯例不应在本阶段顺带修改），但阶段收口若直接采信会得到错误结论。
-**Fix:** Phase 02 收口时把 Phase 2 的交付口径统一回写为 103/104/56·22·24·1，并在 PROJECT.md / REQUIREMENTS.md 的旧口径处加作废标注。
-
----
-
-_Reviewed: 2026-11-25T06:02:00Z_
-_Reviewer: Claude (gsd-code-reviewer)_
-_Depth: standard_
+**File:** demos/node/demo_two_texts.js:176,180（另见 demos/node/demo.js 与 demos/node/README.md 的未提交改动）
+**Issue:** 编排者要提交本轮成果时，工作树里的状态比这 6 个文件更杂：① `demos/node/demo.js`（358 行）与 `demos/node/README.md`（131 行）是**未提交**改动（diff 里没有任何 effect/anim 相关行，属普通 demo 改写，未被本轮审查覆盖）；② 约 30 个未跟踪产物在库里，包括 7 个 `.pptx` 二进制、`.planning.7z`、`a.json`、`debug.log`、`yarn.lock`；③ 两个新 demo 脚本仍用已作废的效果名 —— `demos/node/demo_two_texts.js:176` 的 `effect: 'fadeIn'` 与 :180 的 `effect: 'slideInDown'` 在 103 键注册表里都查不到，脚本一跑就会抛 `[E-ANIM-101] 未知效果名`（同批的 `demo_animation_basic.js` 走 `listEffects()` 取名，是好的，只有文件头注释里还留着旧名清单）。若提交时用 `git add -A`，未审查的 demo 改写、二进制与一个必然报错的脚本会一起进阶段提交。
+**Fix:** 本阶段只提交已审查的 6 个文件与阶段文档；把 `*.pptx`、`.planning.7z`、`a.json`、`debug.log`、临时脚本等写进 `.gitignore`；把 `demo_two_texts.js` 的两个效果名换成现行键（如 `entrance_fade` / `exit_zoom_out_bottom`）后再决定是否入库。

@@ -271,3 +271,86 @@ ROUND 2 GREEN
 | Gaps found | 6 |
 | Resolved | 4 |
 | Escalated | 2 |
+
+## Validation Audit 2026-11-25
+
+| Metric | Count |
+|---|---|
+| Gaps found | 2 |
+| Resolved | 0 |
+| Escalated | 2 |
+---
+
+## 11. 再验证轮次（2026-11-25 17:13，State A 增量复核）
+
+> 触发：`gsd-validate-phase` 工作流 Step 0–Step 8，目标 phase "02"。按 Step 1 的 State A 分支（`02-VALIDATION.md` 已存在），本轮**不重建文件**：上文 §0–§10 与 2026-11-25 14:01 的审计结论原样保留，只在其后追加本节与本轮计数块。
+> 复核对象：`HEAD` = `f5816c35`（`git rev-parse --short HEAD` 实测），重点是上一轮审计（14:01）之后落地的 10 个提交。
+
+### 11.1 复核口径
+
+- 库口径不变：**103 键 / 103 模板 / 104 语料页 / entr 56 · emph 22 · exit 24 · path 1**（与 §0–§5 一致；旧的 117/168 口径仍作废）。
+- AC 口径不变：**71 条 AC（AC-01..AC-71，无缺号）**（§5.1）。
+- 闸门口径不变：§1 的 6 条命令，串行执行。
+
+### 11.2 闸门复跑（2026-11-25 17:13，串行，全部 exit 0）
+
+| # | 命令 | 实测输出（摘） | 退出码 |
+|---|---|---|---|
+| L1 | `node scripts/gen-animation-templates.cjs --check` | `OK: 5 generated file(s) match the committed sources: src/animations/{MANIFEST.json,emphasis.ts,entrance.ts,exit.ts,path.ts}` / `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)` / `OK: --check wrote nothing (mtime/size unchanged)` / `OK: registry export surface = 11 runtime symbols` / `OK: publish surface is exactly [dist, types]` | 0 |
+| L2 | `node scripts/compare-wps-corpus.cjs --check` | `pages=104 keys=103 bodies=103 triplets=85 classes={"entr":56,"exit":24,"path":1,"emph":23} templates={"entr":56,"exit":24,"path":1,"emph":22} manifest=103` + `OK (check only, nothing written)` | 0 |
+| L3 | `node scripts/assert-animation-templates.cjs --all` | `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)` | 0 |
+| L4 | `node scripts/assert-registry-contract.cjs` | `OK: registry contract guard passed (exports=11, tracked key=exit_fade)` | 0 |
+| L5 | `node scripts/assert-publish-surface.cjs` | `OK: publish surface is exactly [dist, types]` | 0 |
+| L6 | `npx tsc --noEmit -p tsconfig.json` | 无 stdout、无诊断输出（只有 npm warn） | 0 |
+
+（非闸门观察项同 §9 第 3 项：`node tests/run-all.cjs` 仍是 17 files / 16 failed 的旧基线债，本轮未变。）
+
+### 11.3 上一轮审计之后的源码变更
+
+| 提交 | 时间 | 触及文件 | 对验证面的影响 |
+|---|---|---|---|
+| `f5816c35` | 2026-11-25 16:17 | .planning/phases/02-animation-template-library/02-UAT.md | 仅 `.planning/` 文档，无源码影响 |
+| `1d6cd3ab` | 2026-11-25 16:09 | demos/node/demo_animation.js | 仅演示脚本：改用新效果名，自校基线改为 `EXPECTED_PAGE_COUNT = 5 + EFFECT_COUNT` / `EXPECTED_EFFECT_TOTAL = EFFECT_COUNT + 8`（`demos/node/demo_animation.js:409-410`），不触库、不触闸门 |
+| `01857314` | 2026-11-25 16:09 | scripts/assert-animation-templates.cjs、scripts/gen-animation-templates.cjs、src/animations/MANIFEST.json、src/animations/entrance.ts、src/animations/exit.ts | **D-35**：给 8 条语料缺 grpId 的模板注入 `grpId="__GRPID__"` 占位符（`scripts/gen-animation-templates.cjs:112`、`:381-398`、`:491-496`）；断言基线 `grpIdTemplates` 95 → **103**（`scripts/assert-animation-templates.cjs:1289`）→ 产生 F-02-02 |
+| `ade5fded` | 2026-11-25 15:00 | .planning/phases/02-animation-template-library/02-UAT.md | 仅 `.planning/` 文档，无源码影响 |
+| `6cd2918f` | 2026-11-25 15:00 | .planning/phases/02-animation-template-library/02-VERIFICATION.md | 仅 `.planning/` 文档，无源码影响 |
+| `e51ba966` | 2026-11-25 14:23 | .planning/phases/02-animation-template-library/02-REVIEW-DISPOSITION.md | 仅 `.planning/` 文档，无源码影响 |
+| `420236a8` | 2026-11-25 14:23 | .planning/phases/02-animation-template-library/02-REVIEW-DISPOSITION.md | 仅 `.planning/` 文档，无源码影响 |
+| `665d4479` | 2026-11-25 14:22 | .planning/phases/02-animation-template-library/02-REVIEW-FIX.md | 仅 `.planning/` 文档，无源码影响 |
+| `0db1d7d1` | 2026-11-25 14:22 | .planning/phases/02-animation-template-library/02-REVIEW.md、.planning/phases/02-animation-template-library/02-VALIDATION.md | 仅 `.planning/` 文档，无源码影响 |
+| `9dbe4ef0` | 2026-11-25 14:19 | scripts/compare-wps-corpus.cjs、scripts/gen-animation-templates.cjs、src/animations/registry.ts | ①`--check` 新增对受跟踪生成物 `KEY-MAPPING.md` 的逐字节比对（`scripts/compare-wps-corpus.cjs:290-308`；缺失 `:295`、不一致 `:300` 报首个差异行，`:324` 以退出码 1 结束）→ §5.1 里 L2 行「映射表四向一致」的声明**由散文变为有实现**；②`resolveEffect` 第二参放宽为 `opts?: ResolveOptions | null` 并以 `opts || {}` 归一（`src/animations/registry.ts:689-690`）→ 产生 F-02-01 |
+
+### 11.4 本轮新缺口（2 条，均升级为 Manual-Only）
+
+| # | 缺口 | 证据 | 受影响 AC | 处置 / 闭口路径 |
+|---|---|---|---|---|
+| F-02-01 | **AC-33 的 `opts = null` 分支没有机器断言**（PARTIAL） | `src/animations/registry.ts:689-690` 把第二参签名改为 `opts?: ResolveOptions \| null` 并以 `const options: ResolveOptions = opts \|\| {}` 归一；`scripts/assert-registry-contract.cjs` 现有负向用例为 `{type:'bogus'}`（`:398`）、`{type:'in'}`（`:413`）、`{direction:'left'}`（`:423`）、`{params:{foo:'1'}}`（`:438`）、组合形态（`:463-472`）、`{direction:null}`（`:488-489`）、`{direction:''}`（`:499`）、`{params:{}}`（`:510`）、省略第二参（`:521-529`）、`getRegistryEntry('')`/`(123)`（`:550-551`）——**唯独没有 `resolveEffect('exit_fade', null)`**；全仓检索（排除 node_modules）`resolveEffect\([^)]*null` 只命中 `src/animations/registry.ts:689` 与 `scripts/assert-registry-contract.cjs:488-489`（后者是 `{ direction: null }`，并非把整个第二参传 null） | AC-33（`02-SPEC.md:152`「opts 缺省等价于只传 effect」） | 该行为目前只有人工反向验证（`02-REVIEW-FIX.md:55` 的 RV-C），**不是**机器断言。本轮硬约束禁止改 `scripts/`，故按 Step 4 的最小非破坏路径**升级为 Manual-Only**（不派发 nyquist-auditor）。闭口路径：Phase 03/04/05 在 `scripts/assert-registry-contract.cjs` 补两条 —— `resolveEffect('exit_fade', null)` 返回 `presetKeys=1`、`resolveEffect('nope_effect_xyz', null)` 仍抛 `[E-ANIM-101]` |
+| F-02-02 | **D-35 之后「语料没有 grpId、库里有 grpId」这一偏差没有独立断言**（PARTIAL） | 断言 harness 的判据来自生成器自身：`scripts/assert-animation-templates.cjs:765-770` 的 `loadTemplateRecords()` 取 `loadGenerator().extractTemplates()`，`:782` 把 `record.hasGrpId` 直接喂给 `assertTemplate`；而该值由 `scripts/gen-animation-templates.cjs:491-496` 算成 `meta.hasGrpId \|\| needsGrpIdInjection` —— **注入方同时决定「是否应当存在 grpId」**，于是 `:661-668` 的不变式（「为假时模板里不许出现任何 `grpId=`」）对这 8 条恒真，无法发现凭空造出的 grpId。语料侧同样兜不住：`scripts/compare-wps-corpus.cjs:112` 在 `normaliseBody` 里把 `grpId="(\d+)"` 直接替换成 `__GRPID__`，而这 8 页语料本就没有 grpId（`scripts/gen-animation-templates.cjs:336-337`：「语料 96 页自带 grpId="0"；其余 8 条由 GRP_ID_INJECTION_KEYS 补齐」） | AC-07 的 grpId 子句（`scripts/assert-animation-templates.cjs:18-19`「绝不凭空造一个」）；AC-09 / AC-11 对这 8 条 | 库内 103 条模板的 grpId 占位符**计数**仍被守住（`:883-887` 断言 `grpIdTemplates` = 基线 103，见 `:1289`），但「语料本来没有、库里却有」这一具体偏差无人看守。本轮同样**升级为 Manual-Only**。闭口路径：Phase 03/04/05 在语料闸门里显式断言这 8 条语料页的 grpId 缺失，并把它登记为**唯一允许的语料→库偏差**（白名单式），使「注入」成为可验证的例外而不是隐式自证 |
+
+### 11.5 无缺口但证据变强的项（1 条，不计入缺口计数）
+
+| 项 | 结论 |
+|---|---|
+| §5.1 的 L2 行声明「语料 / MANIFEST / 映射表四向一致性」 | 上一轮审计时该声明只有散文、没有实现（`--check` 从不比对 KEY-MAPPING.md）；`9dbe4ef0` 之后由 `scripts/compare-wps-corpus.cjs:290-308` 真正逐字节比对受跟踪生成物，缺失（`:295`）与不一致（`:300`，报首个差异行）分别以退出码 1 结束。⇒ 声明已转为有实现，**无新缺口**，故不计入 §11.4 的缺口计数 |
+
+### 11.6 状态更新与执行边界
+
+| 工作流步骤 | 处置 | 原因 |
+|---|---|---|
+| Step 1 State A（文件已存在） | 走 A，不重建 | 本文件已存在且内容有效，只追加增量结论 |
+| Step 3 缺口分析 | 完成，见 §11.4 | 逐条比对 71 条 AC 的守卫落点与当前源码 |
+| Step 4 用户闸门（修全部 / 标 Manual-Only / 取消） | **取最小非破坏路径：标记为 Manual-Only** | 本次是无人值守的 hook 步骤，硬约束禁止提问；两条缺口的修复都要改 `scripts/`（同样被硬约束禁止），故只能升级为 Manual-Only 并写明闭口路径 |
+| Step 5（派发 `gsd-nyquist-auditor`） | **跳过** | ①硬约束禁止修改 `scripts/`（补断言必须改 `scripts/assert-registry-contract.cjs` 与 `scripts/compare-wps-corpus.cjs`）；②本次执行处于委派深度上限（depth 1 = max 1），无法再派生子代理。两条缺口的性质是「断言缺失」而非「断言失败」，不构成阻断 |
+| Step 6（本文件更新 + 审计计数块） | 完成：追加 §11，并由归属动词 `verification.append-audit` 写入计数块 | 计数块为文末第二个 `## Validation Audit 2026-11-25`（Gaps found 2 / Resolved 0 / Escalated 2）；动词返回 `{"appended": true}` |
+| Step 7（git add / commit） | **跳过** | 硬约束禁止任何 git 写操作；本文档以未提交的工作区改动交付 |
+
+**状态取值（frontmatter 未改）**：`status: validated`、`nyquist_compliant: false`、`wave_0_complete: true`、`created: 2026-11-24`。
+
+- `status` 保持 `validated`（Step 6 要求的状态本已正确）。
+- `nyquist_compliant` 保持 `false`：本轮新增 2 条分支级 Manual-Only，且 §7 原 2 条 Manual-Only 未闭口。
+- §4 Per-Task Map 的 12 行结论本轮逐条复核仍成立：11 行 ✅（对应闸门今日全部 exit 0）、`X-L7` 仍为 ⚠️ 观察项（旧基线测试债，见 §9 第 3 项）—— 故未改动 §4 的任何状态格。
+- §7 Manual-Only 原 2 行（AC-10 转义子句、AC-62 回填路径）保持不变；本轮新增 2 条按指令不重写既有小节，登记在本节 §11.4。
+- §8 Sign-Off 结论不变：**PARTIAL**（AC 级仍是 71 条中 69 条有专属机器断言、2 条 Manual-Only；本轮新增的 2 条是**分支 / 子句级**缺口，不改变 AC 级计数，但同样按 Manual-Only 登记）。
+- 路由：**PHASE 02 VALIDATED (PARTIAL)**。
+
+**工作区影响面**：本轮只写入 `.planning/phases/02-animation-template-library/02-VALIDATION.md`；未写入 `src/` `scripts/` `tests/` `demos/` 下任何文件；未执行任何 git 写操作。

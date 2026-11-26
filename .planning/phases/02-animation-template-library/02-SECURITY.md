@@ -156,3 +156,90 @@ $ npx tsc --noEmit -p tsconfig.json
 | Threats found | 13 |
 | Closed | 13 |
 | Open | 0 |
+---
+
+## 2026-11-25 复核（State A · 缓解重验，未新增威胁）
+
+> 触发：`gsd-secure-phase` 工作流 Step 0–Step 8，目标 phase "02"。Step 3 短规则命中（`threats_open: 0` + `register_authored_at_plan_time: true` + `asvs_level == 1`）⇒ **跳过 §4 新威胁扫描与 §5 审计员派发**，直接进入 §6：只重验已登记的缓解是否仍与当前源码一致，并把结果追加到审计轨迹。
+> **威胁登记表未被改写**：13 条（T-02-30..T-02-43）的编号、处置、状态一字未动；本节只追加复核记录。
+> 计数块：`verification.append-audit --heading "Security Audit" --rows '{"Threats found": 13, "Closed": 13, "Open": 0}'` 返回 `{"appended": false}` —— 计数与文末既有块完全一致，按归属动词的设计**不重复写入**。
+
+### 复核结论
+
+| 项 | 值 | 依据 |
+|---|---|---|
+| `threats_open` | 0（不变） | frontmatter `threats_open: 0`；§Threat Register 13 条全 `closed`；最高严重度 `medium` < `workflow.security_block_on` = `high`（config-get 实测） |
+| `register_authored_at_plan_time` | true（不变） | 登记表由 4 份 PLAN 的 `<threat_model>` 在计划期登记（§编号沿革） |
+| `asvs_level` | 1（不变） | `config-get workflow.security_asvs_level` = 1（实测） |
+| `status` | `verified`（不变） | frontmatter |
+| 短规则 | 命中 ⇒ 不做新威胁扫描 | `threats_open == 0` ∧ `register_authored_at_plan_time == true` ∧ `asvs_level == 1` |
+
+### 已登记缓解的逐条重验（对照当前源码）
+
+| 威胁 | 缓解在当前源码中的落点（当前行号） | 结论 |
+|---|---|---|
+| T-02-34（七错误码 + 原型防御） | `src/animations/registry.ts:269-284` `ERROR_CODES = Object.freeze({...})` 恰七码 `E-ANIM-101..107`；`:297` `resolverError` 是唯一抛错出口并挂 `error.code`；`:310` `escapeForMessage` 先转义再回显；`:317`/`:322` 保留名单独分支 → `ERROR_CODES.RESERVED_NAME` | 在位（登记里写的 `:294` 已漂移到 `:297`，语义不变） |
+| T-02-30（断言闸门只读 + 基线写死） | `scripts/assert-animation-templates.cjs:818` 取基线、`:825`/`:850` 计数、`:883-887` 断言；基线 `:1289` `grpIdTemplates: 103` | 在位；**登记里写的基线值 `grpIdTemplates 95` 已过时**（D-35 之后应为 103，见 `02-VALIDATION.md` §11.3）。机制不变，按指令不改写登记表 |
+| T-02-38（`--check` 只读自证） | `scripts/gen-animation-templates.cjs:831` `snapshotFiles`、`:857` 编排后快照、`:863` 比 mtime/size、`:871`/`:882` 生成物新鲜度、`:924` `runCheck`、`:930` 编排前快照；全脚本唯一的 `fs.writeFileSync` 在 `:1017` 的 `main()` 生成分支 | 在位（登记里的 `:758`/`:790`/`:798`/`:811`/`:932-933` 已整体漂移到当前行号） |
+| T-02-39 / T-02-40（收集式报错 + 统一错误文法） | `scripts/compare-wps-corpus.cjs:29` `ERROR_PREFIX`、`:290-308` KEY-MAPPING.md 逐字节比对（缺失 `:295`、不一致 `:300` 报首个差异行）、`:320`/`:324` 收集式 stderr 报出并以退出码 1 结束；统计行七项（pages/keys/bodies/triplets/classes/templates/manifest）实测齐全 | 在位；`--check` 实测 `pages=104 keys=103 bodies=103 triplets=85 classes={...} templates={...} manifest=103` + `OK (check only, nothing written)` |
+| T-02-31 / T-02-32 / T-02-33（守卫只读、发布面、脚本别名） | `scripts/assert-registry-contract.cjs` 实测 `OK: registry contract guard passed (exports=11, tracked key=exit_fade)`；`scripts/assert-publish-surface.cjs` 实测 `OK: publish surface is exactly [dist, types]` | 在位 |
+| T-02-37（运行时导出恰 11） | `scripts/gen-animation-templates.cjs --check` 实测 `OK: registry export surface = 11 runtime symbols`；`npx tsc --noEmit -p tsconfig.json` 退出码 0 | 在位 |
+
+### 未受信入口的重验（效果名 / 方向 / 参数解析）
+
+唯一未受信入口仍是「调用方 → 公共查询面」（§Trust Boundaries 第 3 行）。当前 `src/animations/registry.ts:689-747` 的 `resolveEffect(effect, opts?: ResolveOptions | null)` 执行顺序为：
+
+1. `:690` `const options: ResolveOptions = opts || {}` —— `null` 归一为缺省（`9dbe4ef0` 引入）；
+2. `:691-694` `getRegistryEntry(effect)` 未命中 → `unknownEffectError`；保留名走 `:317`/`:322` 的原型防御分支，**先于**任何选项处理；
+3. `:696-713` `type` 校验（`INVALID_TYPE` / `TYPE_MISMATCH`）；
+4. `:715-723` `direction` 一律拒绝（`DIRECTION_REJECTED`）；
+5. `:725-735` 参数里的方向键拒绝（`PARAMS_REJECTED`），`:737` `validateParams`。
+
+结论：`opts = null` 只是把选项面清空，**不扩大**效果名可接受集合、不绕过保留名 / 原型防御、不放宽 type / direction / params 的拒绝逻辑 —— 放宽的是**调用容错**而不是**攻击面**。负向边界仍由 `scripts/assert-registry-contract.cjs` 的既有用例守住（`{type:'bogus'}` `:398`、`{type:'in'}` `:413`、`{direction:'left'}` `:423`、`{params:{foo:'1'}}` `:438`、组合形态 `:463-472`、`{direction:null}` `:488-489`、`{direction:''}` `:499`、`{params:{}}` `:510`、省略第二参 `:521-529`、`getRegistryEntry('')`/`(123)` `:550-551`）。
+
+### 观察项（不计入 threats_open）
+
+| # | 观察 | 依据 | 判定 |
+|---|---|---|---|
+| O-02-01 | `resolveEffect('exit_fade', null)` 这条新放宽的输入**没有机器断言**（全仓检索 `resolveEffect\([^)]*null` 仅命中 `src/animations/registry.ts:689` 与 `scripts/assert-registry-contract.cjs:488-489` 的 `{ direction: null }`） | `src/animations/registry.ts:689-690` | **覆盖缺口，不是安全缺口**：行为已有人工反向验证（`02-REVIEW-FIX.md:55`），且如上所证不扩大攻击面。已登记进 `02-VALIDATION.md` §11.4 的 F-02-01（Manual-Only），Phase 03/04/05 补断言 |
+| O-02-02 | D-35 给 8 条语料缺 grpId 的模板注入了 `grpId="__GRPID__"` 占位符 | `scripts/gen-animation-templates.cjs:112`/`:381-398`/`:491-496`；`src/animations/engine.ts:1565`/`:1620` `xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)))`；计数器见 `src/animations/engine.ts:1767-1768`/`:1813` | **不构成新威胁**：占位符是固定字面量，运行时取值是引擎自增整数并经 `escapeTemplateValue` 转义，无用户可控数据流入该属性；仅属「语料→库保真断言缺失」，已登记为 `02-VALIDATION.md` §11.4 的 F-02-02 |
+
+### 本轮实测（六条闸门命令串行，全部退出码 0）
+
+```text
+$ node scripts/gen-animation-templates.cjs --check
+OK: 5 generated file(s) match the committed sources:
+  - src/animations/MANIFEST.json
+  - src/animations/emphasis.ts
+  - src/animations/entrance.ts
+  - src/animations/exit.ts
+  - src/animations/path.ts
+OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)
+OK: --check wrote nothing (mtime/size unchanged)
+OK: registry export surface = 11 runtime symbols
+OK: publish surface is exactly [dist, types]
+→ exit 0
+
+$ node scripts/compare-wps-corpus.cjs --check
+pages=104 keys=103 bodies=103 triplets=85 classes={"entr":56,"exit":24,"path":1,"emph":23} templates={"entr":56,"exit":24,"path":1,"emph":22} manifest=103
+OK (check only, nothing written)
+→ exit 0
+
+$ node scripts/assert-animation-templates.cjs --all
+OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)
+→ exit 0
+
+$ node scripts/assert-registry-contract.cjs
+OK: registry contract guard passed (exports=11, tracked key=exit_fade)
+→ exit 0
+
+$ node scripts/assert-publish-surface.cjs
+OK: publish surface is exactly [dist, types]
+→ exit 0
+
+$ npx tsc --noEmit -p tsconfig.json
+(无 stdout / 无诊断输出，仅 npm warn)
+→ exit 0
+```
+
+**闸门结论**：`threats_open` 仍为 0、`asvs_level` 仍为 1、`status` 仍为 `verified` → **PHASE 02 THREAT-SECURE**。Step 7（git add / commit）按本轮硬约束跳过；本文件以未提交的工作区改动交付。
