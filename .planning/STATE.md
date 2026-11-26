@@ -8,7 +8,7 @@ status: executing
 stopped_at: Completed 02-05-PLAN.md
 last_updated: "2026-11-26T07:58:21.815Z"
 last_activity: 2026-11-26
-last_activity_desc: Phase 02 execution started
+last_activity_desc: Phase 02 plan 02-05 complete — GAP-2 closed (hasGrpId as corpus fact; 95 native / 8 injected)
 state_head: fdc5c9b1a4ea2f6bbaa825785120ca43771a1279
 progress:
   total_phases: 4
@@ -167,8 +167,8 @@ Phase: 02 (动画模板库与效果命名映射) — EXECUTING
 Plan: 6 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-11-26 — Phase 02 execution started
-Last Activity Description: Phase 02 execution started
+Last activity: 2026-11-26 — Wave 5 (02-05) complete
+Last Activity Description: Plan 02-05 complete — GAP-2 closed (hasGrpId = corpus fact; 95 native / 8 injected; guards read the inner p:cTn only)
 
 Progress: [████████████████████] 22/22 plans ([██████████] 100%)
 
