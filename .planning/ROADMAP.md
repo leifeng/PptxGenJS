@@ -69,6 +69,10 @@
 - R3:encoding 已驳回（⛔ dismissed，理由见 02-SPEC.md）：契约面是导出符号集合，不涉及其字符长度或字节度量；名称字符集与大小写规则已由 R2 统一定义，本阶段不重复规定。
 - R6:concurrency 已消解（backstop → AC-39）：--check 只读不写盘，且不得与生成过程并发。
 - R7:concurrency 已消解（backstop → AC-47）：同一进程内重复调用断言结论一致，--check 与生成过程不得并发。
+- R3 边覆盖已消解：boundary→AC-21、adjacency→AC-22、empty→AC-23、ordering→AC-24、precision→AC-25；encoding 已驳回（见下）。
+- R6 边覆盖已消解：boundary→AC-36、precision→AC-37、idempotency→AC-38；concurrency→AC-39 为 backstop（见对象项）。
+- R7 边覆盖已消解：boundary→AC-40、adjacency→AC-41、empty→AC-42、encoding→AC-43、ordering→AC-44、precision→AC-45、idempotency→AC-46；concurrency→AC-47 为 backstop（见对象项）。
+- R3:encoding 已驳回（⛔ dismissed，理由见 02-SPEC.md:236）：契约面是导出符号集合，不涉及其字符长度或字节度量；名称字符集与大小写规则已由 R2 统一定义。
 
 ### Phase 3: XML 拼接引擎与触发时序
 **Goal**: 开发者给出元素的自定义 ID 与一条（或一组）动画配置，库能返回一段结构合法、可直接写入 `<p:timing>` 的 XML 字符串。
