@@ -6,43 +6,43 @@ findings:
   - id: WR-01
     severity: warning
     disposition: open
-    title: "效果名作废后整个动画回归套件一直红着，而这份债务的归属被基线选点掩盖了"
+    title: "比较器把 grpId 事实重新降级成「整段文本有没有 grpId」，与生成器/harness 的内层判定直接冲突"
   - id: WR-02
     severity: warning
     disposition: open
-    title: "D-35 让库内正文偏离语料，而没有任何闸门比对「库内正文 ↔ 语料切片」"
+    title: "assertTemplate 的 grpId 结论绑在调用方传入的 key 字符串上，harness 不再守「hasGrpId = 语料事实」这条核心契约"
   - id: WR-03
     severity: warning
     disposition: open
-    title: "注入守卫的判定粒度错了 —— 它看的是\"整段有没有 grpId\"，真正要判的是\"内层行为 cTn 有没有 grpId\""
+    title: "消费这套 grpId 契约的测试套件没跟上 —— 导出名对不上，且测试侧的 hasGrpId 语义与新契约相反"
   - id: WR-04
     severity: warning
     disposition: open
-    title: "「找不到内层 cTn 就抛错」是不可达的状态守卫"
+    title: "「内层 cTn 没有 presetID 就抛错」是不可达的状态守卫（上一轮同一条未闭环）"
   - id: IN-01
     severity: info
     disposition: open
-    title: "demo 基线里的 `EFFECT_COUNT = 103` 与 `+ 8` 是两处魔法数，注释描述的意图与断言实际守的东西对不上"
+    title: "hasGrpId 这个事实只活在 MANIFEST 里，运行时模板模块不携带它"
   - id: IN-02
     severity: info
     disposition: open
-    title: "控制台把实时值印成了「基线」，与真正被断言的常量不是同一个数"
+    title: "「全模板 grpId 恰好 1 个」这条规则与它自己的报错文案不一致"
   - id: IN-03
     severity: info
     disposition: open
-    title: "MANIFEST 的 `hasGrpId` 语义被 D-35 改掉了，但字段本身没有自解释"
+    title: "D-08 十字段契约在两个文件里各存一份"
   - id: IN-04
     severity: info
     disposition: open
-    title: "决策号 D-35 被复用于两套不同内容，且上一套的说法还留在源码注释里"
+    title: "比较器在跑库闸门与自检之前就写盘 KEY-MAPPING.md"
   - id: IN-05
     severity: info
     disposition: open
-    title: "D-35 的 8 键清单在生成器与测试里各存一份，靠人工同步"
+    title: "引擎侧注释描述的「模板没有 __GRPID__ 占位符」分支今天已不可达"
   - id: IN-06
     severity: info
     disposition: open
-    title: "工作树里还有未审查的改动、二进制产物，以及两个仍在用已作废效果名的新 demo 脚本"
+    title: "库闸门靠「复刻发射器的字符串字面量格式」读回模板正文"
   - id: WR-05
     severity: warning
     disposition: fixed
@@ -89,7 +89,7 @@ findings:
     title: "计划文档层仍以已作废口径描述 Phase 2 的交付（既存，非本阶段引入）"
 open: 10
 total: 21
-recorded: 2026-11-25T09:22:18.516Z
+recorded: 2026-11-26T10:17:22.771Z
 ---
 
 # Phase 02: Code Review Disposition
