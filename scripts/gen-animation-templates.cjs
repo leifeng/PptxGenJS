@@ -120,6 +120,17 @@ const GRP_ID_INJECTION_KEYS = [
   'exit_wipe_left', // exit:22:8
 ];
 
+/**
+ * grpId 的划分（计数真相源，D-07 —— 数字只住在生成器里）：
+ *   95 条语料自带 + 8 条注入 = 103 条模板。
+ *
+ * 104 页语料里 96 页的内层 `<p:cTn>` 自带 grpId，其中两页共用同一个键
+ * （emphasis_grow_shrink_grow_vertical），按**键**算是 95 条；剩下 8 页缺
+ * grpId，对应 8 个键 —— 正是 GRP_ID_INJECTION_KEYS。
+ */
+const EXPECTED_GRP_ID_CORPUS_NATIVE = 95;
+const EXPECTED_GRP_ID_INJECTED = 8;
+
 /** 语料自身的条数（页 / 唯一键 / 唯一模板体）。 */
 const EXPECTED_CORPUS_PAGES = 104;
 const EXPECTED_CORPUS_KEYS = 103;
@@ -379,9 +390,6 @@ function placeholderize(slice) {
  * @returns {string} 注入 grpId 占位符后的模板正文
  */
 function injectGrpIdPlaceholder(xml) {
-  if (xml.indexOf('grpId=') !== -1) {
-    return xml;
-  }
   const innerRe = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/;
   const match = xml.match(innerRe);
   if (!match) {
@@ -389,7 +397,13 @@ function injectGrpIdPlaceholder(xml) {
       ERROR_PREFIX + 'the inner <p:cTn> carries no presetID (cannot inject grpId)'
     );
   }
+  // 守卫只看**匹配到的内层开标签**：整段文本里别处有 grpId 与这条模板无关。
+  // 旧写法是整段短路（整段里出现 grpId 就原样返回），
+  // 那会让「中层带 grpId」冒充「内层带 grpId」（GAP-2 / T22）。
   const tag = match[0];
+  if (Object.prototype.hasOwnProperty.call(parseAttributes(tag), 'grpId')) {
+    return xml;
+  }
   const injected =
     tag.indexOf('nodeType="') !== -1
       ? tag.replace(/(\snodeType=")/, ' grpId="' + PLACEHOLDER.grpId + '"$1')
@@ -488,12 +502,27 @@ function extractTemplates() {
       );
     }
 
-    // D-35：语料缺 grpId 的那几条补上占位符（补完 hasGrpId 才为真）。
+    // D-35：语料缺 grpId 的那几条补上占位符。
+    // 注入只改模板正文，**不改** hasGrpId —— hasGrpId 记的是语料内层 p:cTn 的事实，
+    // 不是「注入器说自己补过」（T-02-44：注入器自证会让真相被掩盖）。
     const needsGrpIdInjection = GRP_ID_INJECTION_KEYS.indexOf(header.key) !== -1;
     const template = needsGrpIdInjection
       ? injectGrpIdPlaceholder(placeholderize(raw))
       : placeholderize(raw);
-    const hasGrpId = meta.hasGrpId || needsGrpIdInjection;
+    // 两条互斥的 throw 把 95 + 8 = 103 的划分锁死：每个键要么语料自带 grpId、
+    // 要么在 D-35 注入名单里；名单与语料事实对不上时报出键名，不静默取其一。
+    if (needsGrpIdInjection && meta.hasGrpId) {
+      throw new Error(
+        `${ERROR_PREFIX}${header.key} is declared in GRP_ID_INJECTION_KEYS ` +
+          'but its corpus slice already carries grpId'
+      );
+    }
+    if (!needsGrpIdInjection && !meta.hasGrpId) {
+      throw new Error(
+        `${ERROR_PREFIX}${header.key} carries no grpId and is not declared for injection`
+      );
+    }
+    const hasGrpId = meta.hasGrpId;
     // 共享 harness说了算：任何一条不变量被违反都拦下这条模板。
     assertTemplate(template, { key: header.key, hasGrpId });
 
@@ -584,6 +613,21 @@ function extractTemplates() {
     throw new Error(
       `${ERROR_PREFIX}the library stores ${distinctBodies} distinct bodies ` +
         `(expected ${EXPECTED_CORPUS_BODIES})`
+    );
+  }
+
+  // grpId 划分的自校验：95 + 8 = 103 —— 数字只住在生成器里（D-07），
+  // 库自己先对一遍账，别等下游从 MANIFEST 里数。
+  const grpIdNative = [...byKey.values()].filter((one) => one.hasGrpId).length;
+  const grpIdInjected = [...byKey.values()].filter((one) => !one.hasGrpId).length;
+  if (
+    grpIdNative !== EXPECTED_GRP_ID_CORPUS_NATIVE ||
+    grpIdInjected !== EXPECTED_GRP_ID_INJECTED
+  ) {
+    throw new Error(
+      `${ERROR_PREFIX}the library splits into ${grpIdNative} corpus-native grpId ` +
+        `template(s) and ${grpIdInjected} injected one(s) ` +
+        `(expected ${EXPECTED_GRP_ID_CORPUS_NATIVE} and ${EXPECTED_GRP_ID_INJECTED})`
     );
   }
 
@@ -698,6 +742,7 @@ function buildManifestText(templates) {
       'easing 取自模板正文 <p:cTn> 的 accel / decel（100000 = 100%，归一成 0–1 小数、升序去重）；没有则 null。',
       'emph:6:0（放大缩小族）由 12 条实例共用同一个三元组，差异在 animScale 的取值与旋转/尺寸参数上。',
       'D-35：语料缺 grpId 的 8 条模板（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）由生成器补上 grpId="__GRPID__" 占位符；引擎按效果段回填，R2 的 grpId ↔ bldLst 双向覆盖才成立。',
+      'hasGrpId 记的是语料内层 p:cTn 的事实（不是注入器自证）：95 条 corpus-native 为 true，8 条注入键（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）为 false；这 8 条由 GRP_ID_INJECTION_KEYS 唯一标识，生成器仍为它们补上 grpId="__GRPID__" 占位符；来源可由「key 是否在该清单」推导，为守 D-08 不新增任何字段。',
     ],
     counts: {
       total: templates.length,
@@ -1030,6 +1075,9 @@ module.exports = {
   LIBRARY_COUNTS,
   // D-35 注入名单（唯一一份）：断言侧从同一个导出面读，不再各抄一份（IN-05）。
   GRP_ID_INJECTION_KEYS,
+  // grpId 划分（计数真相源，D-07）：95 + 8 = 103。
+  EXPECTED_GRP_ID_CORPUS_NATIVE,
+  EXPECTED_GRP_ID_INJECTED,
   EXPECTED_LIBRARY_TOTAL,
   // 语料自身的条数。
   EXPECTED_CORPUS_PAGES,

@@ -8,7 +8,8 @@
     "第 64 / 65 页共用 emphasis_grow_shrink_grow_vertical，一个键承载两页（slides 记两页）。",
     "easing 取自模板正文 <p:cTn> 的 accel / decel（100000 = 100%，归一成 0–1 小数、升序去重）；没有则 null。",
     "emph:6:0（放大缩小族）由 12 条实例共用同一个三元组，差异在 animScale 的取值与旋转/尺寸参数上。",
-    "D-35：语料缺 grpId 的 8 条模板（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）由生成器补上 grpId=\"__GRPID__\" 占位符；引擎按效果段回填，R2 的 grpId ↔ bldLst 双向覆盖才成立。"
+    "D-35：语料缺 grpId 的 8 条模板（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）由生成器补上 grpId=\"__GRPID__\" 占位符；引擎按效果段回填，R2 的 grpId ↔ bldLst 双向覆盖才成立。",
+    "hasGrpId 记的是语料内层 p:cTn 的事实（不是注入器自证）：95 条 corpus-native 为 true，8 条注入键（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）为 false；这 8 条由 GRP_ID_INJECTION_KEYS 唯一标识，生成器仍为它们补上 grpId=\"__GRPID__\" 占位符；来源可由「key 是否在该清单」推导，为守 D-08 不新增任何字段。"
   ],
   "counts": {
     "total": 103,
@@ -1058,7 +1059,7 @@
         0.5
       ],
       "hasFormula": true,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "set + animEffect + anim + anim + anim + anim + anim + animScale + animScale + animScale + animScale + animScale + animScale + animScale + animScale"
     },
     {
@@ -1086,7 +1087,7 @@
       "defaultDuration": 2000,
       "easing": null,
       "hasFormula": true,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "set + animEffect + anim + anim"
     },
     {
@@ -1100,7 +1101,7 @@
       "defaultDuration": 1000,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "set + animEffect + anim + anim"
     },
     {
@@ -1242,7 +1243,7 @@
       "defaultDuration": 500,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "animEffect + set"
     },
     {
@@ -1326,7 +1327,7 @@
       "defaultDuration": 500,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "animEffect + set"
     },
     {
@@ -1340,7 +1341,7 @@
       "defaultDuration": 500,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "animEffect + set"
     },
     {
@@ -1354,7 +1355,7 @@
       "defaultDuration": 500,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "animEffect + set"
     },
     {
@@ -1368,7 +1369,7 @@
       "defaultDuration": 500,
       "easing": null,
       "hasFormula": false,
-      "hasGrpId": true,
+      "hasGrpId": false,
       "behaviour": "animEffect + set"
     },
     {

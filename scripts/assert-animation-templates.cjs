@@ -1248,6 +1248,53 @@ function probeManifestShapeAndOrder() {
     );
   }
 
+  // grpId 来源的可推导性（T-02-45 / GAP-2）：MANIFEST 不新增任何来源字段，
+  // 所以「这条记录的 hasGrpId 是不是事实」必须能从「key 在不在 D-35 注入
+  // 名单里」推出来。名单与期望条数都从生成器的导出面读（D-07：数字只住一处）。
+  const injectionKeys = loadInjectionKeys();
+  const expectedInjected = loadGenerator().EXPECTED_GRP_ID_INJECTED;
+  const expectedNative = loadGenerator().EXPECTED_GRP_ID_CORPUS_NATIVE;
+  if (typeof expectedInjected !== 'number' || typeof expectedNative !== 'number') {
+    failWithPrefix(
+      'Manifest: the generator does not export EXPECTED_GRP_ID_INJECTED / ' +
+        'EXPECTED_GRP_ID_CORPUS_NATIVE'
+    );
+  }
+  let nativeCount = 0;
+  let injectedCount = 0;
+  for (const template of templates) {
+    const key = template && typeof template.key === 'string' ? template.key : '<unknown>';
+    const hasGrpId = template && typeof template.hasGrpId === 'boolean' ? template.hasGrpId : null;
+    if (hasGrpId === null) {
+      failWithPrefix(`Manifest: template ${key} has no boolean hasGrpId`);
+    }
+    // 严格互补：key 不在注入名单里 <=> hasGrpId 为真。
+    if ((!injectionKeys.includes(key)) !== hasGrpId) {
+      failWithPrefix(
+        `Manifest: template ${key} has hasGrpId=${hasGrpId} but its key is ` +
+          `${injectionKeys.includes(key) ? 'in' : 'not in'} GRP_ID_INJECTION_KEYS ` +
+          '(the two must be strictly complementary)'
+      );
+    }
+    if (hasGrpId) {
+      nativeCount += 1;
+    } else {
+      injectedCount += 1;
+    }
+  }
+  if (injectedCount !== expectedInjected) {
+    failWithPrefix(
+      `Manifest: ${injectedCount} template(s) carry hasGrpId=false ` +
+        `(expected ${expectedInjected})`
+    );
+  }
+  if (nativeCount !== expectedNative) {
+    failWithPrefix(
+      `Manifest: ${nativeCount} template(s) carry hasGrpId=true ` +
+        `(expected ${expectedNative})`
+    );
+  }
+
   // 唯一允许承载两页的模板。
   if (multiSlide.length !== 1) {
     failWithPrefix(
