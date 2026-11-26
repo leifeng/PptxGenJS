@@ -21,6 +21,8 @@
 const fs = require('fs');
 const path = require('path');
 const paths = require('./paths.cjs');
+// 生成器是 8 键注入清单的唯一真相源（IN-05）：比较器只引用它的导出，不复制清单。
+const generator = require('./gen-animation-templates.cjs');
 
 const MANIFEST = path.join(paths.ANIMATIONS_DIR, 'MANIFEST.json');
 const OUTPUT = path.join(paths.SPECS_DIR, 'KEY-MAPPING.md');
@@ -32,6 +34,18 @@ const ERROR_PREFIX = 'ERROR: compare-wps-corpus.cjs() error: ';
 const EXPECTED_SHARED_KEY_COUNT = 1;
 const EXPECTED_SHARED_KEY = 'emphasis_grow_shrink_grow_vertical';
 const EXPECTED_SHARED_PAGES = [64, 65];
+
+// 库内模板表：presetClass → 模板模块文件名（只读，不写盘）。
+const LIBRARY_FILES = { emph: 'emphasis.ts', entr: 'entrance.ts', exit: 'exit.ts', path: 'path.ts' };
+
+// 8 键注入清单：唯一真相源在生成器的导出面，这里只引用、不复制。
+// 形状不对就 fail closed —— 比较器宁可拒绝运行，也不自造一份清单。
+const INJECTION_KEYS = generator.GRP_ID_INJECTION_KEYS;
+if (!Array.isArray(INJECTION_KEYS) || INJECTION_KEYS.length !== 8) {
+  throw new Error(
+    ERROR_PREFIX + 'GRP_ID_INJECTION_KEYS is not an 8-key array exported by gen-animation-templates.cjs'
+  );
+}
 
 /**
  * 读规格文档第 5 节表。
@@ -157,6 +171,129 @@ function firstDifferingLine(current, expected) {
   return 0;
 }
 
+
+/**
+ * 读四张模板表里已入库的模板正文（只读）。
+ *
+ * 模块形状由 scripts/gen-animation-templates.cjs 的发射器固定：每条记录以两空格
+ * 缩进的 `'<key>': {` 开头，`xml:` 单独一行，正文是下一行的单引号字符串字面量，
+ * 正文里没有反斜杠转义 —— 读不出这个形状就 fail closed，而不是猜。
+ *
+ * @returns {Map<string,string>} 键 → 模板正文
+ */
+function readLibraryBodies() {
+  const bodies = new Map();
+  for (const name of Object.values(LIBRARY_FILES)) {
+    const lines = fs.readFileSync(path.join(paths.ANIMATIONS_DIR, name), 'utf8').split('\n');
+    let currentKey = null;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      const keyMatch = line.match(/^  '([^']+)': \{/);
+      if (keyMatch) {
+        currentKey = keyMatch[1];
+        continue;
+      }
+      if (line !== '    xml:') continue;
+      const literal = lines[i + 1] === undefined ? '' : lines[i + 1];
+      const bodyMatch = literal.match(/^      '([^']*)',\s*$/);
+      if (!bodyMatch || bodyMatch[1].indexOf('\\') !== -1) {
+        throw new Error(
+          ERROR_PREFIX + 'escaped XML literal is not supported in ' + name +
+            ' (template ' + (currentKey === null ? '?' : currentKey) + ')'
+        );
+      }
+      if (currentKey === null) {
+        throw new Error(ERROR_PREFIX + 'template body without a key in ' + name);
+      }
+      if (bodies.has(currentKey)) {
+        throw new Error(ERROR_PREFIX + 'duplicate template key ' + currentKey + ' in ' + name);
+      }
+      bodies.set(currentKey, bodyMatch[1]);
+      currentKey = null;
+    }
+  }
+  return bodies;
+}
+
+/**
+ * 取一页语料的模板切片，并按生成器同一套规则规约成占位符化形态。
+ *
+ * 规约规则不复制第二套：容器切分用 generator.extractRawContainers()，
+ * 占位符化用 generator.placeholderize()。
+ *
+ * @param {string} file 语料文件绝对路径
+ * @returns {string} 规约后的切片
+ */
+function normaliseCorpusSlice(file) {
+  const text = fs.readFileSync(file, 'utf8');
+  const name = path.basename(file);
+  const pageMatch = text.match(/页码:\s*(\d+)/);
+  const page = pageMatch ? pageMatch[1] : '?';
+  const containers = generator.extractRawContainers(text, name);
+  if (containers.length !== 1) {
+    throw new Error(ERROR_PREFIX + 'page ' + page + ' must hold exactly one template container');
+  }
+  return generator.placeholderize(containers[0].replace(/\s+\/>/g, '/>'));
+}
+
+/**
+ * 比一条已入库模板体与一页语料切片（GAP-1 / T21 的逐键闸门）。
+ *
+ * 语料是唯一权威：MANIFEST 的 hasGrpId 不被信任，而是从切片重新推导后比对。
+ * 库侧只允许剥离注入的那一个 grpId 占位符，其余必须逐字节相同 —— 再套一套
+ * 与语料侧对称的归一化就会把真实差异抹平（T-02-48）。
+ *
+ * @param {object} template MANIFEST 记录
+ * @param {string} body 库内模板正文
+ * @param {string} slice 语料切片（占位符化后）
+ * @param {number} [page] 该切片对应的页码（报错用）
+ * @returns {string[]} 问题文案；空数组表示一致
+ */
+function compareTemplateBody(template, body, slice, page) {
+  const problems = [];
+  const key = template.key;
+  const pageLabel = page === undefined ? template.slides[0] : page;
+  const derivedHasGrpId = slice.indexOf('grpId="__GRPID__"') !== -1;
+  if (template.hasGrpId !== derivedHasGrpId) {
+    problems.push(
+      key + ' (page ' + pageLabel + '): MANIFEST hasGrpId ' + template.hasGrpId +
+        ' vs corpus ' + derivedHasGrpId
+    );
+  }
+  const injected = INJECTION_KEYS.indexOf(key) !== -1;
+  if (template.hasGrpId === injected) {
+    problems.push(
+      key + ' (page ' + pageLabel + '): hasGrpId ' + template.hasGrpId +
+        ' contradicts the injection list'
+    );
+  }
+  if (injected) {
+    if (slice.indexOf('grpId=') !== -1) {
+      problems.push('corpus slice for ' + key + ' already carries grpId (injection list is stale)');
+    }
+    const grpIdCount = body.split('grpId=').length - 1;
+    if (grpIdCount !== 1) {
+      problems.push(
+        key + ' (page ' + pageLabel + '): template body carries ' + grpIdCount +
+          ' grpId attribute(s) (expected exactly 1)'
+      );
+    }
+    const inner = body.match(/<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/);
+    if (!inner || inner[0].indexOf('grpId="__GRPID__"') === -1) {
+      problems.push(key + ' (page ' + pageLabel + '): grpId="__GRPID__" is not on the inner p:cTn');
+    }
+    const stripped = body.replace(' grpId="__GRPID__"', '');
+    if (stripped !== slice) {
+      problems.push(
+        key + ' (page ' + pageLabel + '): body differs from the corpus slice outside the injected grpId'
+      );
+    }
+  } else if (body !== slice) {
+    problems.push(key + ' (page ' + pageLabel + '): template body differs from the corpus slice');
+  }
+  return problems;
+}
+
 function main() {
   const checkOnly = process.argv.includes('--check');
   const specRows = readSpecRows();
@@ -252,6 +389,73 @@ function main() {
     }
   }
 
+
+  // 逐键闸门（GAP-1 / T21）：库内已入库的模板体 ↔ 语料切片。
+  // 期望计数全部由 manifest.total、slides 之和与 INJECTION_KEYS.length 推出，
+  // 不在本文件里另抄一份数字（D-07）。
+  const fileByPage = new Map();
+  for (const file of paths.listCorpusFiles()) {
+    const text = fs.readFileSync(file, 'utf8');
+    const pageMatch = text.match(/页码:\s*(\d+)/);
+    if (!pageMatch) {
+      throw new Error(ERROR_PREFIX + 'corpus file without a page header: ' + path.basename(file));
+    }
+    fileByPage.set(Number(pageMatch[1]), file);
+  }
+  const bodies = readLibraryBodies();
+  const libraryProblems = [];
+  if (bodies.size !== manifest.total) {
+    libraryProblems.push('library holds ' + bodies.size + ' template bodies (expected MANIFEST total)');
+  }
+  for (const key of manifest.byKey.keys()) {
+    if (!bodies.has(key)) libraryProblems.push('library has no template body for ' + key);
+  }
+  for (const key of bodies.keys()) {
+    if (!manifest.byKey.has(key)) {
+      libraryProblems.push('library holds a template body MANIFEST does not list: ' + key);
+    }
+  }
+  const slicesByPage = new Map();
+  let comparisons = 0;
+  let byteEqual = 0;
+  let grpIdOnly = 0;
+  let expectedSlices = 0;
+  for (const template of manifest.byKey.values()) {
+    const body = bodies.get(template.key);
+    for (const page of template.slides) {
+      expectedSlices += 1;
+      const file = fileByPage.get(page);
+      if (!file) {
+        libraryProblems.push('no corpus file for page ' + page);
+        continue;
+      }
+      const slice = normaliseCorpusSlice(file);
+      slicesByPage.set(page, slice);
+      comparisons += 1;
+      for (const problem of compareTemplateBody(template, body, slice, page)) {
+        libraryProblems.push(problem);
+      }
+      // 分类只依赖逐字节相等与注入清单；逐条判定在 compareTemplateBody 里，
+      // 分类的完整性由下面的和式断言把住。
+      if (body === slice) byteEqual += 1;
+      else if (INJECTION_KEYS.indexOf(template.key) !== -1) grpIdOnly += 1;
+    }
+  }
+  if (comparisons !== expectedSlices) {
+    libraryProblems.push('compared ' + comparisons + ' slices (expected sum of MANIFEST slides)');
+  }
+  if (byteEqual + grpIdOnly !== comparisons) {
+    libraryProblems.push(
+      'compared ' + comparisons + ' slices but classified ' + (byteEqual + grpIdOnly) +
+        ' (byte-equal + grpId-injection-only must cover every slice)'
+    );
+  }
+  if (grpIdOnly !== INJECTION_KEYS.length) {
+    libraryProblems.push(
+      'grpId-injection-only count is ' + grpIdOnly + ' (expected the injection list length)'
+    );
+  }
+
   const lines = [];
   lines.push('# 103 键 ↔ 104 实例 对照表');
   lines.push('');
@@ -314,10 +518,21 @@ function main() {
       ' classes=' + JSON.stringify(classes) +
       ' templates=' + JSON.stringify(templatesByClass) +
       ' manifest=' + manifest.total +
+      ' library-bodies=' + bodies.size +
+      ' slices=' + comparisons +
+      ' byte-equal=' + byteEqual +
+      ' grpId-injection-only=' + grpIdOnly +
       '\n',
   );
   if (problems.length) {
     process.stderr.write(ERROR_PREFIX + problems.length + ' corpus/spec disagreement(s):\n  ' + problems.join('\n  ') + '\n');
+    process.exit(1);
+  }
+  if (libraryProblems.length) {
+    process.stderr.write(
+      ERROR_PREFIX + libraryProblems.length + ' library/corpus body disagreement(s):\n  ' +
+        libraryProblems.join('\n  ') + '\n'
+    );
     process.exit(1);
   }
   if (mappingProblems.length) {
