@@ -4,12 +4,12 @@ milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 02
 current_phase_name: 动画模板库与效果命名映射
-status: executing
-stopped_at: Completed 02-05-PLAN.md
-last_updated: "2026-11-26T07:58:21.815Z"
+status: verifying
+stopped_at: Completed 02-06-PLAN.md
+last_updated: "2026-11-26T08:55:45.812Z"
 last_activity: 2026-11-26
-last_activity_desc: Phase 02 plan 02-05 complete — GAP-2 closed (hasGrpId as corpus fact; 95 native / 8 injected)
-state_head: fdc5c9b1a4ea2f6bbaa825785120ca43771a1279
+last_activity_desc: Phase 02 plan 02-06 complete — GAP-1 / T21 closed (per-key library↔corpus body gate; 4/4 constructed counterexamples rejected)
+state_head: e53ead5982e00bbf0546290382bb69dfc550c0b4
 progress:
   total_phases: 4
   completed_phases: 4
@@ -166,9 +166,9 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 Phase: 02 (动画模板库与效果命名映射) — EXECUTING
 Plan: 6 of 6
 Total Plans in Phase: 6
-Status: Ready to execute
-Last activity: 2026-11-26 — Wave 5 (02-05) complete
-Last Activity Description: Plan 02-05 complete — GAP-2 closed (hasGrpId = corpus fact; 95 native / 8 injected; guards read the inner p:cTn only)
+Status: Phase complete — ready for verification
+Last activity: 2026-11-26 — Wave 6 (02-06) complete
+Last Activity Description: Plan 02-06 complete — GAP-1 / T21 closed: compare-wps-corpus.cjs gates every stored template body against its corpus slice (103 bodies / 104 slices; 96 byte-equal, 8 grpId-injection-only), and 4 constructed counterexamples are all rejected
 
 Progress: [████████████████████] 22/22 plans ([██████████] 100%)
 
@@ -181,8 +181,8 @@ Progress: [████████████████████] 22/22 p
 
 ## Session
 
-**Last session:** 2026-11-26T07:58:17.681Z
-**Stopped at:** Completed 02-05-PLAN.md
+**Last session:** 2026-11-26T08:55:43.908Z
+**Stopped at:** Completed 02-06-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -194,7 +194,6 @@ Progress: [████████████████████] 22/22 p
 | Phase 02 P03 | 80min | 3 tasks | 9 files |
 | Phase 2 P04 | 22min | 3 tasks | 6 files |
 | Phase 02 P05 | 14min | 3 tasks | 7 files |
-| Phase 02 P06 | 17min | 3 tasks | 5 files |
 | Phase 03 P01 | 147min | 3 tasks | 8 files |
 | Phase 03 P02 | 15min | 3 tasks | 2 files |
 | Phase 03 P03 | 27min | 3 tasks | 3 files |
@@ -210,6 +209,7 @@ Progress: [████████████████████] 22/22 p
 | Phase 05 P06 | 31 min | 3 tasks | 9 files |
 | Phase 05 P08 | 28 min | 3 tasks | 8 files |
 | Phase 02 P02-05 | 40 min | 2 tasks | 3 files |
+| Phase 02 P06 | 51 min | 2 tasks | 1 file |
 
 ## Decisions
 
@@ -320,3 +320,7 @@ Progress: [████████████████████] 22/22 p
 - [Phase 02]: 守卫生效范围 = 它实际读取的那一层：注入守卫（injectGrpIdPlaceholder）只看匹配到的内层 p:cTn 开标签，断言守卫（assertTemplate）只看内层 p:cTn 的属性表，整段 frag.indexOf 判定全部删除（02-05 / T-02-46）
 - [Phase 02]: MANIFEST 不新增来源字段（守 D-08）：grpId 来源由「key 是否在 GRP_ID_INJECTION_KEYS 里」推导，说明写进 notes 恰好一条；probeManifestShapeAndOrder 把推导关系锁成三组断言（02-05 / T-02-45）
 - [Phase 02]: 负例固定构造 + fail closed：三个负例用库内真实模板的变体（entrance_fly_top / entrance_bounce）造夹具，3/3 被拒才打印 OK 行；生成器不导出 8 键清单时断言立即报错而不是静默跳过（02-05 / T-02-47 / AR-02-07）
+- [Phase 02]: 02-06: 计数一律从真相源推导（D-07）—— byte-equal 期望 = slices 总数 − GRP_ID_INJECTION_KEYS.length，injection-only 期望 = 清单长度，注入记录数 = 清单长度，语料原生记录数 = MANIFEST 总数 − 清单长度；compare-wps-corpus.cjs 不新增 95/96/104 字面期望。
+- [Phase 02]: 02-06: 8 键注入白名单只有一处拼写 —— 常量只住在 scripts/gen-animation-templates.cjs，compare 透过 module.exports 读取并在非 8 键数组时 fail closed，src/ 与 scripts/ 不再有第二份清单。
+- [Phase 02]: 02-06: MANIFEST 的 record.hasGrpId 视为待验证事实而非真相 —— compare 逐切片从语料重新推导（含 grpId=__GRPID__ 即为 true）后与 MANIFEST 比对，且注入/语料两类记录的计数与 D-08 十字段字段集在比较器侧交叉断言，不新增来源字段。
+- [Phase 02]: 02-06: 闸门自检夹具全部从本次真实数据派生且构造不出来即 fail closed —— probeLibraryGateNegatives() 的 4 个反例（单字节改写 / 注入键缺占位符 / 非注入键多出占位符 / 占位符搬到中层 cTn）必须全部被拒；被跳过的自检等于没有自检。
