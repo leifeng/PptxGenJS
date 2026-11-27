@@ -330,7 +330,7 @@ function checkTrue(label, condition, detail) {
 - EXPECTED_RUNTIME_EXPORT_COUNT（:53）由 **11 → 7**（D3-39 单实例键入口 + OQ-06 删 4 个 compat 符号）；保留的 7 个 = 6 个契约符号（:34-41 CONTRACT_SYMBOLS）+ escapeTemplateValue（:44-50 COMPAT_SYMBOLS 里唯一保留项）；
 - EXPECTED_AVAILABLE_NAME_COUNT（:79）保持 **103**；
 - EXPECTED_NAME_FAMILIES（:86-91）保持 emphasis 14 / entrance 64 / exit 24 / path 1；
-- COMPAT_LAYER_BLOCK_HEADER（:76）对应的 compat 段（registry.ts:749-762）从 5 符号缩到 1 符号。
+- COMPAT_LAYER_BLOCK_HEADER（:76）对应的 compat 段（registry.ts:749-762）从 5 符号缩到 1 符号；**区块标题行本身一字不改**（它是守卫七 checkCompatLayer 的定位锚点，:651-652 / :667 / :682 都靠它算 `blockAt`），只改区块内的说明文字；`escapeTemplateValue` 留在区块内、其 JSDoc 的 `@deprecated` 保留（守卫 :643-648 按字面计数，缩为一项后 registry.ts 里 `@deprecated` 恰剩 1 处）。
 
 ### P-11 src/animations/registry.ts（注册层）
 
@@ -854,13 +854,13 @@ function loadTsModule(relPath, fromDir) {
 | 套件 | 现在的过期断言（真实行号） | 改成 |
 |---|---|---|
 | animation-engine.test.cjs | fadeIn 出现 33 处（:363 … :2059）；「117/117 = hold」（:1491） | 换成语料真实键；库容 103 |
-| animation-registry.test.cjs | EXPECTED_TOTAL=117（:7 :92 :114）；四族 58/46/12/1（:58 :62-65 :97） | 103；前缀族 14/64/24/1 |
+| animation-registry.test.cjs | EXPECTED_TOTAL=117（:7 :92 :114）；四族 58/46/12/1（:58 :62-65 :97）；**presetKey 入口的参数面整段**（:199-271，调用 listParamsKeysForPresetKey / validateParamsForPresetKey） | 103；前缀族 14/64/24/1；**删除 :199-271 整段**（03-03 删掉那两个导出后本文件顶部会抛 TypeError；params 面永久关闭，D3-38） |
 | animation-params.test.cjs | 「可用效果名共 117 个」（:153-155） | 103；且 params 一律抛错（D3-38） |
 | animation-exit.test.cjs | 42 条退场模板（:4 :8 :166）；「88 + 37 + 42 + 1 = 168 templates」（:302-307） | 24 条退场模板 |
 | animation-exit-visibility.test.cjs | __ENDDELAY__ 断言（:312 :317 :324-325 :379-383 :425-426）；42（:25-29 :304） | 改用 __HIDEDELAY__ + 隐藏时刻公式（delay + 链长 − 1ms） |
 | animation-direction.test.cjs | fadeIn / fadeInLeft / deriveDirectionFromParams（:60-85 :377 :388-399 :402-413 :423） | 方向已折进键名 ⇒ 传 direction 报错 |
 | animation-fill-polarity.test.cjs | :167 :228-241 | 默认 hold（engine.ts:302-307） |
-| animation-extended.test.cjs | :246 :280 :286-288 | 数值 accel / decel |
+| animation-extended.test.cjs | :246 :280 :286-288；**EASING_VALUES / EASING_CURVES 两张表的映射断言**（:79-85，含小节标题与逐条曲线断言） | 数值 accel / decel；**删除 :79-85 整段**（03-03 删掉那两张表后本文件顶部会抛 TypeError；easing 只认数值 accel / decel，D3-37） |
 | animation-combo-group.test.cjs | :319 :344 | 语料 0 组合体 ⇒ 断言恒空 / SKIP |
 | animation-validation.test.cjs | EXPECTED_SAMPLE_COUNT=42（:532） | Phase 5 范围 ⇒ SKIP 化 |
 | animation-phase05-audit.test.cjs | EXPECTED_SAMPLE_COUNT=42（:170 :195-205） | Phase 5 范围 ⇒ SKIP 化（退出码 0） |

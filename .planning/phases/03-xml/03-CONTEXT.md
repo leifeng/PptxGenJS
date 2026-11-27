@@ -240,7 +240,7 @@ Phase 3 交付「把动画配置拼成合法 `<p:timing>` 的引擎」：
 - 时长：XML 写毫秒，COM 读回为**秒**（÷1000），比对容差 **±0.05 s**（`tests/com-animation.test.cjs` 的 `nearMs`）。
 - `TriggerDelayTime`：COM 侧读回**恒为 0**，不参与差异判定。
 - `RepeatCount`：XML 写 `N*1000`（千分之一编码），COM 读回为 **N**。
-- `Accelerate` / `Decelerate`：XML 为千分比，COM 读回为 0–1 浮点（XML ÷ 100000）。
+- `Accelerate` / `Decelerate`：XML 为千分比（D3-37 的编码口径：0–100000 的整数，100000 = 100%），COM 读回为 0–1 浮点（除以 100000 即得 0–1 浮点；该编码按 0–100000 计，不按千分之一计）。
 - `AutoReverse`：COM 读不到行为级 `autoRev`（属性写在 `<p:cBhvr>` 层 cTn），观感留人工 UAT。
 
 ### 仍留 UAT / 已知缺陷

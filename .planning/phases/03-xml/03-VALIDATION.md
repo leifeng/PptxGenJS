@@ -68,7 +68,7 @@ This is the same technique the existing template artifact assertions already use
 - **断言**: 5 个生成产物（`src/animations/MANIFEST.json` + `entrance.ts` + `emphasis.ts` + `exit.ts` + `path.ts`）与语料重新生成的结果**逐字节一致**；`--check` **不写盘**。
 - **期望输出**: `OK: 5 generated file(s) match the committed sources: src/animations/MANIFEST.json, emphasis.ts, entrance.ts, exit.ts, path.ts` + `OK: 103 template(s) passed assertions (entr=56,emph=22,exit=24,path=1)` + `OK: --check wrote nothing`
 - **fails_when**: 非零退出，或输出中缺少 `103 template(s) passed assertions`，或 `--check wrote nothing` 未出现。
-- **Phase 3 增量断言**: 生成产物里出现 `__DUR_n__` / `__DELAY_n__` / `__HIDEDELAY__`；**不出现** `__ENDDELAY__`。
+- **Phase 3 增量断言**: 生成产物里出现 `__DUR_n__` / `__DELAY_n__` / `__HIDEDELAY__`；**不出现** `__ENDDELAY__`；每条模板记录带 `chainLength` 字段，且它按**跨度口径**取值（`chainLength == max(该段原始起始延时 + 该段原始 dur)`，参与缩放的段），实测 `entrance_bounce` = 2000、`emphasis_teeter` = 700、`entrance_appear` = 0。
 
 ### L-B 语料保真门（Corpus Fidelity Gate）
 
@@ -81,14 +81,15 @@ This is the same technique the existing template artifact assertions already use
 
 - **命令**: `node scripts/assert-animation-templates.cjs --all`
 - **断言（今天）**: 三层 `<p:par>`；恰好 1 个 `delay="indefinite"`；≥1 个 `<p:cond delay="__DELAY__"/>`；`<p:cTn id>` 数 === `__ID__` 数；行为节点 `dur` 必须是 `__DUR__`、`<p:set>` 的 `dur` 保持字面量；`grpId` 规则；占位符集合精确等于 `['__ID__','__SPID__','__GRPID__','__NODETYPE__','__DUR__','__DELAY__']`（`assert-animation-templates.cjs:911-918`）；库级基线 `total=103 / exitTemplates=24 / transitionOut=10`（`:1534-1568`）；每条退场模板恰好一个隐藏 `<p:set>`、非退场模板不得隐藏 `style.visibility`（`:954-1006`）；MANIFEST 形状与顺序（`:1136-1200`）。
-- **Phase 3 必须同步更新的断言**: 占位符集合 → 9 个（加 `__DELAY_n__`、`__DUR_n__`、`__HIDEDELAY__`）；`__DELAY__` 计数基线（今天「每模板恰好 2 个、库级 206 个」）→「每模板 2 个 `__DELAY__` + N 个 `__DELAY_n__`」；`__DUR__` 计数（今天「102 条模板带 `__DUR__`、1 条不带（`entrance_appear`）」）→「每条模板带 `__DUR_0__`…」；MANIFEST 键表（`:406-417`）。
+- **Phase 3 必须同步更新的断言**: 占位符集合 → 9 个（加 `__DELAY_n__`、`__DUR_n__`、`__HIDEDELAY__`）；`__DELAY__` 计数基线（今天「每模板恰好 2 个、库级 206 个」）→「每模板 2 个 `__DELAY__` + N 个 `__DELAY_n__`」；`__DUR__` 计数（今天「102 条模板带 `__DUR__`、1 条不带（`entrance_appear`）」）→「每条模板带 `__DUR_0__`…」；MANIFEST 键表（`:406-417`）扩为**十一字段**（新增 `chainLength`）。
+- **Phase 3 新增的链长断言（跨度口径，必须可判别）**: 每条模板的 `chainLength` 等于「参与缩放的各段的 原始起始延时 + 原始 dur 的最大值」（求和口径的实现必须让这条断言变红）；「**不等于**各段 dur 之和」这条**对照**只落在**含并行兄弟段的模板**上（`entrance_bounce` 跨度 2000 vs 求和 4994、`emphasis_teeter` 跨度 700 vs 求和 630）—— **不得**写成对每条模板都成立的全称不变式：单段模板的跨度恰等于求和值，`entrance_appear` 的 0 与求和 0 也相等；D3-26 点名的三个模板的 `defaultDuration` 取锁定字面值（`entrance_bounce` = 1822、`emphasis_teeter` = 560、`entrance_appear` = 1），其余 100 条的 `defaultDuration` 等于各自的 `chainLength`（跨度口径下 100/100 成立），两个值互不覆盖。
 - **fails_when**: 非零退出，或 `OK: 103 template(s) passed assertions` 未出现，或 `OK: grpId negatives (3/3 rejected)` 未出现。
 - **注意**: `node scripts/assert-animation-templates.cjs`（**不带** `--all`）以 exit 2 退出并打印 usage —— 文档与计划里**必须**写带 `--all` 的写法。
 
 ### L-D 注册表契约门（Registry Contract Gate）
 
 - **命令**: `node scripts/assert-registry-contract.cjs`
-- **断言（今天）**: 6 个契约符号 + 5 个兼容符号 = `exports=11`；`tracked key = exit_fade`；错误码集合 `E-ANIM-101..107`；可用名 103 个；错误文案头部精确匹配（`:94-101`）。
+- **断言（今天）**: 6 个契约符号 + 5 个兼容符号 = `exports=11`（**本阶段降为 7** —— 见下一条）；`tracked key = exit_fade`；错误码集合 `E-ANIM-101..107`；可用名 103 个；错误文案头部精确匹配（`:94-101`）。
 - **Phase 3 增量**: D3-38 删 compat 符号后 `EXPECTED_RUNTIME_EXPORT_COUNT` 必须下调（11 → 7，`escapeTemplateValue` 保留，见 OQ-06）；族分布期望值必须与新实例键名对账。
 - **两套分族口径（必须写清，否则守卫与文档互相打架）**: `assert-registry-contract.cjs:86-92` 的 `EXPECTED_NAME_FAMILIES = { emphasis: 14, entrance: 64, exit: 24, path: 1 }` 按**键名前缀**分；`MANIFEST.json` 的 `counts.byPresetClass = { entr: 56, emph: 22, exit: 24, path: 1 }` 按**模板家族**分。两者总数同为 103，但 64≠56、14≠22 —— **实例键名与 presetClass 不是前缀关系**。
 - **fails_when**: 非零退出，或 `OK: registry contract guard passed (exports=<N>, tracked key=exit_fade)` 中 `exports=<N>` 与计划声明的 N 不符。
@@ -114,19 +115,29 @@ This is the same technique the existing template artifact assertions already use
 
 | 成功标准 | 关键断言 | 落点套件 |
 |---|---|---|
-| SC1（`genXmlAnimation('card-a',{effect:'fadeIn'})` → `<p:timing>`；数组按序拼接；效果名可用实例键） | 返回串以 `<p:timing>` 开头、含 `nodeType="tmRoot"`/`"mainSeq"`；多效果顺序正确 | `tests/animation-engine.test.cjs`、`tests/animation-api.test.cjs` |
+| SC1（`genXmlAnimation('card-a',{effect:'entrance_fade'})` → `<p:timing>`；数组按序拼接；效果名只用实例键，三元组入参被拒） | 返回串以 `<p:timing>` 开头、含 `nodeType="tmRoot"`/`"mainSeq"`；多效果顺序正确 | `tests/animation-engine.test.cjs`、`tests/animation-api.test.cjs` |
 | SC2（自定义 ID → 数字 spid；解析不到抛错点名） | `<p:spTgt spid="N">` 的 N = 目标对象下标 + 2；未命中时错误含该 ID | `tests/custom-id.test.cjs`（今天已绿）、`tests/animation-engine.test.cjs` |
 | SC3（`cTn@id` 页内唯一；`grpId` 页内唯一；**`<p:bldLst>` 默认不输出**） | 产出串中 `id=` 集合无重复；`grpId=` 集合无重复；**`<p:bldLst>` 不出现** | `tests/animation-engine.test.cjs`（D3-34 修订：旧的 bldP 断言要反过来） |
 | SC4（meantime/auto 嵌进**中层** `childTnLst`；click 才是顶层 `par`；首个 afterEffect 抛错） | XML 结构断言 + 抛错文案含「缺少触发源」 | `tests/animation-engine.test.cjs`、`tests/animation-seq-conditions.test.cjs` |
 | SC5（duration/delay/type 渲染进 XML；`type` 决定 `presetClass` 家族；未知效果名抛错并列全名） | `dur="500"` 出现、`presetClass="entr"` 正确、错误含全部 103 个可用名 | `tests/animation-registry.test.cjs`、`tests/animation-params.test.cjs` |
-| D3-25/D3-28（链式缩放 + 取整） | 用户 `duration=1000` 时各段按语料比例缩放、总和精确 = 1000、无 0ms 段（最小 1ms） | `tests/animation-engine.test.cjs`（新增断言） |
+| D3-25/D3-28（链式缩放 + 取整） | 用户 `duration=1000` 时各段按语料比例缩放、**渲染后链跨度（最晚结束那一段的结束时刻）精确 = 1000**、无 0ms 段（最小 1ms）；断言落在链跨度上，**不落在各段时长之和上**（在**含并行兄弟段的模板**上各段之和大于链跨度；单段模板两者相等） | `tests/animation-engine.test.cjs`（新增断言） |
+| D3-25/D3-28（链式缩放的下界：D_min） | 「渲染后链跨度 = 用户 duration」只在 `userDuration ≥ D_min(模板)` 时成立：链终点段的确定判据 = `newDelay + newDur` 最大者、并列取文档顺序靠后的一段；D_min = 使链终点段 newDur ≥ 1ms 的最小 userDuration（实测 emphasis_teeter = 3ms、entrance_bounce = 7ms、其余 101 条模板 = 1ms）。`duration` 恰等于 D_min 时链跨度精确 = 该 duration；低于 D_min 时抛 'ERROR: genXmlAnimation() error: ' 开头、点名该效果键并给出最小可满足时长的错，且**不返回任何 XML**；**缺省 duration（不传）在进入任何缩放或零链判定之前就被 D3-16 拒掉**（见下一行） | `tests/animation-engine.test.cjs`（新增断言，小时长用例集） |
+| D3-16（duration 必填） | 缺 duration（不传）时抛 'ERROR: genXmlAnimation() error: duration 必填' 开头的错、错误文案含该效果的默认可用时长建议值（`duration 必填；<label> 默认可用 <defaultDuration>ms。`）、且**不返回任何 XML 字符串**；缺省 duration 一律不是合法输入 —— 零链模板 `entrance_appear` 也不例外（它只有**显式** duration = 1 才走原生 1ms 渲染，缺省即抛错） | `tests/animation-engine.test.cjs`、`tests/animation-api.test.cjs` |
 | D3-30/D3-31（隐藏时刻重算） | delay=0/duration=500 ⇒ 隐藏 `<p:set>` 的 delay = 499；delay=1000/duration=2000 ⇒ 2999 | `tests/animation-engine.test.cjs`、`tests/animation-exit-visibility.test.cjs` |
 | D3-37（easing 只允许数值 accel/decel） | 传入 CSS 字符串 easing 时抛错；传 `{accel:50000}` 时落到行为节点 `<p:cTn>` | `tests/animation-params.test.cjs`、`tests/animation-extended.test.cjs` |
+
+- **Phase 3 增量断言（OQ-05 取整优先级，必须可测）**：链缩放的取整与吸收顺序固定为 —— ①先按比例取整（每段新时长 = round(原始 dur × 比例)，比例 = 用户 duration ÷ `chainLength` 的**跨度口径**；每段新起始延时同样按比例取整）；②任何被取整成 0ms 的段抬到 1ms；③差额（正或负）由**决定链终点的那一段**吸收（正差额加进它的 newDur、负差额从它的 newDur 里扣，下限 1ms）；若该段抬到 1ms 后仍超总长，则**改为由超额最多的段依次承担**；④最终**渲染后链跨度精确等于用户 duration**。测试必须能把这四步分开验证（例如给 14 段的 `entrance_bounce` 一个**远小于段数但仍 ≥ D_min** 的 duration —— 10ms 会同时触发 0ms 抬升与差额吸收；低于 D_min 的 6ms 走的是下一条契约里的抛错分支，不属于本条）。
+- **链终点段的确定判据与最小可满足时长 D_min（2026-11-27 补，BLOCKER）**：上面第 ③ 步里「决定链终点的那一段」必须写死为 —— 在 ①② 之后的逐段结果上取 `newDelay + newDur` 最大者，**并列时取文档顺序靠后的那一段**（后写覆盖先写）。否则同一份语料会出现两种都「看起来成立」的实现，断言判不红。更关键的是：④「链跨度精确等于用户 duration」**不是对任意 duration 都成立的一条不变式** —— 当 duration 小到链终点段被取整成 0ms 时它装不下 1ms，差额无处可放，契约在数学上无解。因此每条模板必须有 **D_min(模板) = 使链终点段 newDur ≥ 1ms 的最小 userDuration**；实测（2026-11-27 对 104 页语料逐页扫描）103 条模板里只有 2 条大于 1 —— `emphasis_teeter` 的 D_min = 3ms（chainLength 700）、`entrance_bounce` 的 D_min = 7ms（chainLength 2000），其余 101 条 = 1ms。契约分三段写死：**userDuration ≥ D_min** ⇒ 链跨度精确等于该 duration；**userDuration = D_min** ⇒ 仍精确等于该 duration 且链终点段 newDur ≥ 1ms；**userDuration < D_min** ⇒ 抛以 'ERROR: genXmlAnimation() error: ' 开头的错（文案点名该效果键并给出它的最小可满足 duration），**不产出任何 XML**。测试用例必须覆盖三段：`entrance_bounce` 以 duration = 7（= D_min）链跨度精确为 7、以 duration = 6 抛点名错且无 XML；`emphasis_teeter` 以 duration = 3 链跨度精确为 3、以 duration = 2 抛点名错；再取一条 D_min = 1 的普通模板（如 `entrance_fade`）以 duration = 1 渲染成功且链跨度精确为 1ms。
+- **COM 夹具的缓动单位（2026-11-27 补）**：Phase 5 的 COM 夹具若需要曲线，用 config 的 `accelerate` / `decelerate` 扩展面（**0–1 分数**，true ⇒ 0.5；期望清单与 COM 读数都是 0–1 浮点，scripts/com-verify.ps1:135-136），**不是** 03-03 引入的 `easing: {accel, decel}` 千分比面 —— 后者是 config 顶层 easing，单位是 0–100000。两者不是同一个面，夹具写错单位会让期望清单与 COM 读数不同源。
+- **SKIP 套件政策（OQ-09，必须写明）**：本阶段有两个 Phase 5 语料夹具套件 —— `tests/animation-phase05-audit.test.cjs` 与 `tests/animation-validation.test.cjs`（口径是 Phase 5 的两套夹具：demo 基线 122 页 / 134 效果配 7 条静态校验规则（`tests/animation-phase05-audit.test.cjs:343-345`），以及 42 页整页 XML + 42 份行为片段的真实样本（`tests/animation-validation.test.cjs:531-532`）；104 页是 Phase 3 自己的 WPS 语料，与本条无关），Phase 3 没有对应数据。它们在测试文件开头打印一行 `SKIP` 并 `exit 0`，**在本阶段不计入绿**：不作为 Phase 3 的行为证据，其断言体原样保留在文件里（不删、不改成恒真），Phase 5 重新校准后恢复断言。主验收门的 `17 files / 0 failed` 只表示**全部套件的退出码为 0**，其中这两项按 SKIP 计 —— 判绿时不得把它们当成通过的行为面。
 
 ### L-H 人工 / COM 门（**Phase 3 范围外**）
 
 - `node tests/com-animation.test.cjs --full` 需要真实 PowerPoint（Windows + COM），Phase 3 **不作为验收门**。
 - 但夹具（`tests/fixtures/com/generate-fixture.cjs` + `expected.json`）必须**提前改成新口径**（今天用 `fadeIn` + CSS easing + `direction:'right'`），否则 Phase 4/5 会踩坑。
+- **Phase 3 的 COM 套件必须是确定性 SKIP（重要）**：本机实测装有 PowerPoint（`New-Object -ComObject PowerPoint.Application` 返回 COM_OK），所以「没有 Office ⇒ SKIPPED」这条既有分支在本机**不会触发** —— 若照旧跑，主验收门里会起真 PowerPoint 进程、读回 .pptx 并逐字节比对期望清单，结果依赖本机 Office 环境（慢、不确定、还可能改写被测文件）。因此 `tests/com-animation.test.cjs` 必须新增显式开关 `PPTX_TEST_COM_RUN`：**不设它就打印 `SKIPPED` 并退出 0，无论本机有没有 Office**（不起 PowerPoint 进程、不做 COM 实测、不比对期望清单）；只有显式设 `PPTX_TEST_COM_RUN=1` 才进入真实 COM 路径。
+- 既有语义保留（只在 COM 路径内生效）：本机没有 Office 时打印 SKIPPED 并退出 0；设 `PPTX_TEST_COM_REQUIRED=1` 时改为失败。
+- **Phase 3 的门里不跑真实 COM**：`node tests/run-all.cjs` 运行前后 PowerPoint 进程数必须不变（COM 那一项按 SKIP 计）。真实 COM 实测由 Phase 5 负责。
 
 ---
 
@@ -147,12 +158,36 @@ This is the same technique the existing template artifact assertions already use
 | TPL-06 | L-D, L-G | `node scripts/assert-registry-contract.cjs && node tests/run-all.cjs` | 未知名错误信息未列全部 103 个可用名 | ⬜ pending |
 | PRM-01 | L-G, L-E | `node tests/run-all.cjs && npx tsc --noEmit -p tsconfig.json` | 参数渲染断言失败或 tsc 报错 | ⬜ pending |
 | D3-25 / D3-28（链式缩放） | L-A, L-C, L-G | `node scripts/gen-animation-templates.cjs --check && node scripts/assert-animation-templates.cjs --all && node tests/run-all.cjs` | 任一非零退出 | ⬜ pending |
+| D3-25 / D3-28（链式缩放下界 D_min） | L-G | `node tests/animation-engine.test.cjs` | `duration` 恰等于 D_min 时链跨度 ≠ 该 duration；或 `duration` 低于 D_min 时未抛 'ERROR: genXmlAnimation() error: ' 开头、点名该效果键的错；或抛错时仍返回了 XML 字符串 | ⬜ pending |
+| D3-16（duration 必填） | L-G | `node tests/animation-engine.test.cjs && node tests/animation-api.test.cjs` | 缺 `duration` 时未抛 'ERROR: genXmlAnimation() error: duration 必填' 开头的错；或错误文案未给出该效果的默认可用时长建议值；或抛错时仍返回了 XML 字符串 | ⬜ pending |
 | D3-30 / D3-31（隐藏时刻） | L-A, L-C, L-G | 同上 | 同上 | ⬜ pending |
 | D3-33 / D3-34（无 bldLst） | L-G | `node tests/run-all.cjs` | 产出串中出现 `<p:bldLst>` | ⬜ pending |
 | D3-37 / D3-38（参数面关闭） | L-D, L-G, L-E | `node scripts/assert-registry-contract.cjs && node tests/run-all.cjs && npx tsc --noEmit -p tsconfig.json` | compat 符号仍在 exports、或 easing 字符串未抛错 | ⬜ pending |
 | D3-39（单实例键入口） | L-D, L-G | `node scripts/assert-registry-contract.cjs && node tests/run-all.cjs` | 双入口残留或 exports 数不符 | ⬜ pending |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+### Plan → layer citations (must stay in sync with each plan's `<layers>` block)
+
+> 每个计划的每个任务都在自己的 `<verify>` 块里用 `<layers>` 标出它落在本文件的哪几层。改本文件的层定义或改计划的门，必须同时改这张表。
+
+| Plan | Task | 层 |
+|---|---|---|
+| 03-01 | 任务 1（生成器 + 占位符化 + 链长/默认时长采集） | L-A |
+| 03-01 | 任务 2（两道生成层守卫脚本） | L-C + L-B + L-A |
+| 03-02 | 任务 1（engine.ts：链缩放 + 隐藏时刻 + bldLst 开关） | L-E + L-A + L-G（运行期断言由 03-04 落成） |
+| 03-02 | 任务 2（trigger.ts 注释清理） | L-E |
+| 03-02 | 任务 3（validate.ts 的 R2 条件式） | L-E |
+| 03-03 | 任务 1（registry.ts + index.ts + 契约守卫） | L-D + L-E + L-G |
+| 03-03 | 任务 2（engine.ts 的 easing / params / fill） | L-D + L-E |
+| 03-03 | 任务 3（两份公开类型镜像） | L-E + L-F |
+| 03-04 | 任务 1（animation-engine + animation-api） | L-G |
+| 03-04 | 任务 2（registry / params / seq-conditions / exit-visibility 四个套件） | L-G |
+| 03-04 | 任务 3（animation-templates + scripts/paths.cjs） | L-G + L-A |
+| 03-05 | 任务 1（combo-group + direction 两个退役面套件） | L-G |
+| 03-05 | 任务 2（fill-polarity / exit / extended / regression 四个套件） | L-G |
+| 03-06 | 任务 1（两个 Phase 5 套件显式 SKIP） | L-G |
+| 03-06 | 任务 2（COM 夹具对齐 + 主验收门 17 files / 0 failed） | L-G + L-A + L-B + L-C + L-D + L-E + L-F |
 
 ---
 

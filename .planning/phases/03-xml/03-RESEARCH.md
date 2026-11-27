@@ -585,9 +585,9 @@ const shapeTitle = slideItemObj.options.id ? ' title="' + encodeXmlEntities(slid
    `.planning/ROADMAP.md` 里 Phase 3（标 `[x]` 完成于 2026-11-17）的 SC3 仍写「`<p:bldLst>` 中有且仅有一个 `<p:bldP>` 与之对应」，SC1 仍写 `effect:'fadeIn'` 与「既可用传入效果名也可用 presetKey」。**D3-34 已把 SC3 修订为「`grpId` 页内唯一；`<p:bldLst>` 默认不输出；输出时与 `bldP` 双向对应」**，但 ROADMAP 未同步。
    **处置**：以 CONTEXT.md 的 D3-34 为准；ROADMAP 的修订建议随本阶段一并提出（不在本阶段代码改动范围内）。
 
-3. **`.planning/phases/03-xml/03-PATTERNS.md` 已过期**
-   它引用 **117 个效果名 / 168 条模板**，且引用的 `registry.ts` 行号（`resolveEffect` 在 `:1951-1963`、`resolverError` 在 `:1711-1714`、`unknownEffectError` 在 `:1721-1737`）来自**语料重建前**的文件 —— 真实 `registry.ts` 只有 **852 行**，这些行号全部错位。
-   **处置**：**不得引用** 03-PATTERNS.md 的任何行号或数字；本文件提供的行号才是当前真值。
+3. **`.planning/phases/03-xml/03-PATTERNS.md` 的旧数字已过期，但文件本身可引用（2026-11-27 修订）**
+   它早前引用 **117 个效果名 / 168 条模板**，且引用的 `registry.ts` 行号（`resolveEffect` 在 `:1951-1963`、`resolverError` 在 `:1711-1714`、`unknownEffectError` 在 `:1721-1737`）来自**语料重建前**的文件 —— 真实 `registry.ts` 只有 **852 行**，这些行号全部错位。
+   **处置（2026-11-27 修订）**：03-PATTERNS.md 已于 **2026-11-26 重建**，文件里的每一个行号都是当天从磁盘现读的，**可以引用类比**；但**行号与数字必须现读核对**，不得凭本文件的旧转述复用 —— 本文件提供的行号才是当前真值。六个计划现在都引用 03-PATTERNS.md 的 P-xx / SP-xx 段落号（段落号是稳定的，行号不是）。
 
 4. **外部权威文档在本机不存在**
    `E:\test\ppt\analysis\传入参数说明文档\animation-format.md` —— `ls` 与 `wc` 均为空 ⇒ **§2.1 / §2.3 / §5.2 / §8 无法回读**。
