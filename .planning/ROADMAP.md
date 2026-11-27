@@ -22,7 +22,7 @@
 配置进、XML 出 —— 中间没有需要调用方自己拼 OOXML 的环节。
 
 - [x] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 81 条占位符化模板（样本共 82 个容器，其中 `entr:24:0` 因那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），并为传入参数说明文档的 117 个效果名各建一条映射（效果名 ↔ presetKey ↔ 模板） (completed 2026-11-16)
-- [x] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `bldLst` 对应 (completed 2026-11-17)
+- [ ] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `grpId` 页内唯一（`<p:bldLst>` 默认不输出，见 D3-33 / D3-34）（2026-11-17 的 4 计划轮已作废归档；2026-11-27 按 104 页 WPS 语料重建口径重规划为 6 个计划，待执行 / 待阶段验证）
 - [x] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向 / 重复 / 倒放 / 加减速等扩展参数一并渲染 (completed 2026-11-18)
 - [x] **Phase 5: 静态校验、PowerPoint 实测与回归测试** - 静态校验清单、真实 PowerPoint 打开并回读 `MainSequence` 计数、`npm test` 回归 (completed 2026-11-20)
 
@@ -82,23 +82,38 @@
 **Depends on**: Phase 2
 **Requirements**: GEN-01, GEN-02, GEN-04, GEN-05, TRG-01, TRG-02, TRG-03, TPL-06, PRM-01
 **Success Criteria** (what must be TRUE):
-  1. 开发者对目标幻灯片调用 `genXmlAnimation('card-a', {effect:'fadeIn'})` 得到一段 `<p:timing>` XML；传数组时按配置顺序拼接出多个效果，效果名既可用传入效果名也可用 presetKey（**口径说明**：`duration` 按 D3-16 必填，本条示例的简写省略了它；实际调用须带 `duration`，缺失时按 §8 抛错并在消息里给出该模板的默认时长建议）
+  1. 开发者对目标幻灯片调用 `genXmlAnimation('card-a', {effect:'entrance_fade', duration: 500})` 得到一段 `<p:timing>` XML；传数组时按配置顺序拼接出多个效果，效果名只接受**实例键**（库内 103 个，如 `entrance_fade` / `exit_fade`），presetKey 三元组（`entr:10:0`）降级为只读属性、不再是可传入的入口（D3-39）；（**口径说明**：`duration` 按 D3-16 / PRM-01 必填，本条示例已带上它；缺失时抛错并在消息里给出该模板的 `defaultDuration` 作建议值 —— 建议值口径按 D3-26 取整条链的总长）
   2. 字符串自定义 ID 被解析为该元素真实的数字 `spid`；解析不到时调用直接抛错并指出是哪个 ID 没解析到
-  3. 同一页上多个效果拼接后，所有 `<p:cTn>` 的 `@id` 由同一个计数器分配、页内不重复；每个效果的 `grpId` 页内唯一，且 `<p:bldLst>` 中有且仅有一个 `<p:bldP>` 与之对应
+  3. 同一页上多个效果拼接后，所有 `<p:cTn>` 的 `@id` 由同一个计数器分配、页内不重复；每个效果的 `grpId` 页内唯一（`grpId` 仍分配并写入内层 `<p:cTn>`），且 `<p:bldLst>` **默认不输出**（真实语料 104/104 页无 `bldLst`）—— 需要时由 config 显式开启，输出时 `<p:bldP>` 与该页 `grpId` 集合双向覆盖（每个 `grpId` 恰一条 `<p:bldP>`，每条 `<p:bldP>` 的 `grpId` 都在该页 `grpId` 集合内）（D3-33 / D3-34）
   4. `trigger:'meantime'` / `trigger:'auto'` 的效果分别嵌进前一个效果的中层 `childTnLst`（不是顶层 `<p:par>`），`trigger:'click'` 才是顶层 `<p:par>`；该页第一个效果若为 `afterEffect`，调用抛错说明缺少触发源
   5. 配置里的 `duration` / `delay` / `type` 被渲染进 XML（`type` 决定 `presetClass` 家族）；效果名不在映射表内时抛错并在错误信息里列出全部可用效果名 —— 不静默降级、不静默跳过
 **Plans**:
-**Wave 0**
-- [x] 03-01-PLAN.md — 把 Phase 3 的接缝打通：造出 `tests/animation-engine.test.cjs` 测试骨架与公开类型 `AnimationConfig`（src 侧 + `types/index.d.ts` 双写），再用最薄的一条纵切证明「自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>` 字符串」这条链路是通的
-
-**Wave 1** *(blocked on Wave 0 completion)*
-- [x] 03-02-PLAN.md — 把「一条 click 效果」加厚成「一组效果」：配置数组一次收下、按顺序拼成一棵完整 timing；`<p:cTn>` id 由同一计数器分配、grpId 页内唯一、`<p:bldLst>` 里恰好一条 `<p:bldP>` 与之对应；combo 展开成两段 par 但共用一个 grpId 与一条 `<p:bldP>`
+**Wave 1**
+- [ ] 03-01-PLAN.md - 生成层改到新口径：三条新占位符（分段时长 / 分段延迟 / 隐藏时刻）落地，模板与 MANIFEST 逐段携带链长，默认时长按整条链计算
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [x] 03-03-PLAN.md — 把「多个平级效果」加厚成「按触发关系嵌套」：`meantime` / `auto` 的效果被塞进触发源 click 效果中层 par 的 `<p:childTnLst>`，链式向上找最近的 click 组拥有者；页内首个效果是 `auto` 时在产出任何 XML 之前抛错
+- [ ] 03-02-PLAN.md - 拼装层改到新口径：`duration` 缩放整条效果链、末段吸收舍入余量，隐藏时刻由链尾重算，`<p:bldLst>` 默认不产出，组合展开面与方向面死代码清除
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [x] 03-04-PLAN.md — 补齐参数面：`duration` / `delay` / `type` / `easing` / `fill` / `params` 的校验与渲染，效果名入口与 presetKey 入口行为一致；`fill` 按 §2.6 推导并对 `presetID=` 那个 cTn 做定点覆写；presetKey 入口的 params 校验由 `registry.ts` 新增的 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接
+- [ ] 03-03-PLAN.md - 公开面收口：实例键单入口（三元组降级为注册表属性），`params` 面永久关闭并按 D3-38 报错，`easing` 只收数值 accel / decel，两份公开类型镜像逐字同步
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-04-PLAN.md - 核心行为套件重写：SC1–SC5 的引擎、API、注册表、参数、时序嵌套、退场可见性、模板集七套断言全部改到实例键 / 103 条模板 / 无 bldLst 口径
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-05-PLAN.md - 退役面套件翻面：组合分组、方向、填充极性、退场、扩展与回归六个套件全部改到实例键 / 103 条模板 / 无 bldLst 口径
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-06-PLAN.md - Phase 5 套件显式 SKIP 且断言体保留，COM 夹具与期望清单按实例键 + 数值缓动重生，收口主验收门 run-all（17 files / 0 failed）与六道脚本闸门 + tsc
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- An omitted trigger defaults to clickEffect.
+- duration below 1 millisecond throws an error naming the invalid duration; delay below 0 throws likewise.
+- An empty or blank effect name throws the same listing error as an unknown name, including the full list of available names.
+- A non-ASCII or whitespace-padded effect name still fails lookup with the full available-name list.
+- The available-name list in the error message is emitted in a deterministic order across repeated calls.
+- An unrecognised params key alongside recognised keys throws an error naming the offending key instead of being ignored.
+- An empty params object is accepted and changes nothing in the emitted XML.
 
 ### Phase 4: 幻灯片动画 API、写盘注入与扩展参数
 **Goal**: 开发者用 `slide.addAnimation(elementId, config)` 声明动画，库把配置里的每项细节渲染出来，并随幻灯片写进最终 `.pptx`。
@@ -157,7 +172,7 @@
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete | 2026-11-26 |
-| 3. XML 拼接引擎与触发时序 | v1.1 | 4/4 | Complete    | 2026-11-19 |
+| 3. XML 拼接引擎与触发时序 | v1.1 | 0/6 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | Complete    | 2026-11-18 |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
 

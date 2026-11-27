@@ -2,24 +2,25 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
-current_phase: 02
-status: completed
-stopped_at: Phase 02 complete — all phases complete
-last_updated: "2026-11-26T10:34:57.493Z"
-last_activity: 2026-11-26
-last_activity_desc: Phase 02 complete
-state_head: cd636e4e1d91521fd0898a494b452dfb6c1f505e
+current_phase: 3
+current_phase_name: XML 拼接引擎与触发时序
+status: executing
+stopped_at: Phase 3 planning complete — 6 plans ready
+last_updated: "2026-11-27T03:15:20.333Z"
+last_activity: 2026-11-27
+last_activity_desc: Phase 3 planning complete — 6 plans ready
+state_head: c6b15d7b67d7fd283bc5e2393d94fb88ff4bc03d
 progress:
   total_phases: 4
   completed_phases: 4
-  total_plans: 22
-  completed_plans: 22
-  percent: 100
+  total_plans: 24
+  completed_plans: 18
+  percent: 75
 ---
 
 # 项目状态
 
-**最后更新:** 2026-11-26
+**最后更新:** 2026-11-27
 
 ## 当前状态
 
@@ -35,7 +36,7 @@ progress:
 | v1.1 需求定义 | ✅ 完成（2026-11-04） |
 | v1.1 路线图 | ✅ 完成（2026-11-04，Phase 2-5，21/21 需求映射） |
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
-| v1.1 Phase 3 | 🚧 4/4 计划完成（2026-11-17，03-04 参数面与触发时序；阶段验证报告仍为 human_needed / stale —— 9 项人工验证待 `/gsd-verify-work 5` 一并签核） |
+| v1.1 Phase 3 | 🚧 重规划完成，待执行（2026-11-27：按 104 页 WPS 语料重建口径重规划为 6 个计划 / 6 个 wave；2026-11-17 的 4 计划轮已作废并归档至 `.planning/archive/phase-03-2026-11-17/`；旧阶段验证报告 human_needed / stale，随新一轮重签） |
 | v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
 | v1.1 Phase 5 | ✅ 8/8 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件 / 05-06 收口回写 / 05-07 G-1 闭合 / 05-08 错误契约与 G-2 回填，2026-11-20；阶段 UAT 待 `/gsd-verify-work 5`） |
 
@@ -45,7 +46,7 @@ progress:
 |-------|------|------|--------|
 | 1 | 用户自定义 ID 支持 | ✅ 已完成 · 验证通过（v1.0） | 100% |
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-26 缺口闭合后复验 22/22 must-haves） | 100% |
-| 3 | XML 拼接引擎与触发时序 | 🚧 4/4 计划完成 · 03-04 参数面与触发时序（阶段验证报告 human_needed / stale，待 verify-work 复签） | 100% |
+| 3 | XML 拼接引擎与触发时序 | 🚧 重规划完成，待执行（2026-11-27：6 个计划 / 6 个 wave，03-01 生成层 → 03-06 收口主验收门；旧轮 4 计划已归档） | 0% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
 | 5 | 静态校验、PowerPoint 实测与回归测试 | ✅ 8/8 计划完成（05-01 … 05-08，阶段 UAT 待 verify-work） | 100% |
 
@@ -68,10 +69,10 @@ progress:
 - [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
 - [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
 - [x] 2026-11-26 Phase 2 缺口闭合（`--gaps-only`）：02-05 把 `hasGrpId` 改成语料事实（只认内层 `<p:cTn>` 的唯一真相源，3 条负例全拒）+ 02-06 补「模板正文 ↔ 语料切片」逐键闸门（byte-equal 96 / grpId 注入 8，4 条反例全拒）；复验 passed 22/22 must-haves，基线为 103 条模板 / 104 页语料（旧的 168 / 117 口径作废）
-- [x] 2026-11-17 Phase 3 计划 03-01：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
-- [x] 2026-11-17 Phase 3 计划 03-02：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
-- [x] 2026-11-17 Phase 3 计划 03-03：触发树规划与嵌套拼装（`planTriggerTree` 把触发词表规划成「组拥有者 + 嵌套子效果」树 · `splitParLayers` 深度感知地切出 outer/middle/inner 三层原文切片 · `meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par 并嵌进触发源 click 效果中层 par 的 `<p:childTnLst>` · 页内首个 `auto` 在产出任何 XML 之前抛错；引擎断言 187/187，全量 7 文件 / 0 失败）
-- [x] 2026-11-17 Phase 3 计划 03-04：参数面与触发时序（`validateAnimationConfig` 一次校验 duration / delay / type / easing / params · `duration` 必填且报错带该模板默认时长 · `fill` 按 D3-13 推导并只改带 `presetID=` 那个 cTn 开始标签里的取值 · presetKey 入口的 params 白名单由注册表 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接 · 效果名入口与 presetKey 入口产出的 XML 逐字符相同；引擎断言 222/222、注册表 1564/1564，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-01（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-02（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-03（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：触发树规划与嵌套拼装（`planTriggerTree` 把触发词表规划成「组拥有者 + 嵌套子效果」树 · `splitParLayers` 深度感知地切出 outer/middle/inner 三层原文切片 · `meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par 并嵌进触发源 click 效果中层 par 的 `<p:childTnLst>` · 页内首个 `auto` 在产出任何 XML 之前抛错；引擎断言 187/187，全量 7 文件 / 0 失败）
+- [x] 2026-11-17 Phase 3 计划 03-04（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：参数面与触发时序（`validateAnimationConfig` 一次校验 duration / delay / type / easing / params · `duration` 必填且报错带该模板默认时长 · `fill` 按 D3-13 推导并只改带 `presetID=` 那个 cTn 开始标签里的取值 · presetKey 入口的 params 白名单由注册表 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接 · 效果名入口与 presetKey 入口产出的 XML 逐字符相同；引擎断言 222/222、注册表 1564/1564，全量 7 文件 / 0 失败）
 - [x] 2026-11-18 Phase 4 计划 04-01：整页条目模型（公开类型 `AnimationEntry { elId, config }` + `AnimationConfig` 六字段 · 引擎新增 `buildPageAnimationTiming` / `preparePageEffects` 整页入口，旧 `buildAnimationTiming` / `prepareEffects` 降级为包装且逐字节不变 · api 名显式传参，不做字符串替换；引擎断言 299/299，全量 11 文件 / 0 失败）
 - [x] 2026-11-18 Phase 4 计划 04-02：公开 API 与写盘注入（`slide.addAnimation(elId, config): this` 链式 + 调用即验（效果名 / type / 参数 / duration / delay / trigger / easing / fill）· 收集区 `_animationEntries` · `makeXmlSlide()` 在 `</p:clrMapOvr>` 之后插 `<p:timing>` · SC5「未调用 addAnimation 的页逐字节不变」用黄金样本比对钉死；全量 12 文件 / 0 失败）
 - [x] 2026-11-18 Phase 4 计划 04-03：方向落地 PRM-02（写法 A `config.direction` → 方向专属效果名 · 写法 B `params` 方向变量 → 换 presetKey（`DIRECTION_PRESET_MAP` + `deriveDirectionFromParams`）· `fxMotionPathLine` 的 motion path 改写成直线 · 幅度类参数只校验不落地并逐条 warning；direction 168/168、registry 1564/1564、engine 299/299）
@@ -84,8 +85,10 @@ progress:
 ## 下一步行动
 
 ```
-/gsd-verify-work 5
+/gsd-execute-phase 3
 ```
+
+Phase 3「XML 拼接引擎与触发时序」已于 2026-11-27 按 104 页 WPS 语料重建口径重规划为 **6 个计划 / 6 个 wave**（03-01 生成层 → 03-02 拼装层 → 03-03 公开面 → 03-04 核心行为套件 → 03-05 退役面套件 → 03-06 主验收门），规划门已全绿（计划结构校验 6/6、决策覆盖 39/39、失败方向校验 15/15、需求覆盖 9/9、事后缺口分析 48/48）。下一步执行 `/gsd-execute-phase 3`；旧轮（2026-11-17 的 4 计划轮）已作废并归档至 `.planning/archive/phase-03-2026-11-17/`，其阶段验证报告 `human_needed` / `stale`，随新一轮重签。
 
 Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并通过阶段验证（32/32 must-haves，SC1–SC5 全绿）：`slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向两法与 repeatCount / autoReverse / accelerate / decelerate 均已落进行为树。
 
@@ -105,7 +108,7 @@ See: .planning/PROJECT.md (updated 2026-11-26)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** v1.1 里程碑收口 —— Phase 2-5 全部完成（Phase 02 缺口闭合已于 2026-11-26 复验 passed 22/22）；待 `/gsd-verify-work 5` 签核阶段 UAT 后 `/gsd-complete-milestone v1.1`
+**Current focus:** v1.1 里程碑 —— Phase 3 已于 2026-11-27 按 104 页 WPS 语料重建口径重规划为 6 个计划（Wave 1..6），待 `/gsd-execute-phase 3` 执行；Phase 5 阶段 UAT（`/gsd-verify-work 5`）与里程碑归档（`/gsd-complete-milestone v1.1`）排在 Phase 3 之后
 
 ---
 
@@ -165,26 +168,26 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 02
+Phase: 3 (XML 拼接引擎与触发时序) — READY TO EXECUTE
 Plan: Not started
 Total Plans in Phase: 6
-Status: All phases complete
-Last activity: 2026-11-26 — Phase 02 complete
-Last Activity Description: Phase 02 complete
+Status: Ready to execute
+Last activity: 2026-11-27 — Phase 3 planning complete
+Last Activity Description: Phase 3 planning complete — 6 plans ready
 
-Progress: [████████████████████] 22/22 plans ([██████████] 100%)
+Progress: [███████████████░░░░░] 18/24 plans ([████████░░] 75%)
 
 ## Operator Next Steps
 
-- `/gsd-verify-work 5` — Phase 5 计划已 8/8 完成，下一步是阶段 UAT：放映观感、WPS / Impress 兼容性、以及 Phase 3 遗留的 9 项人工验证（需真实 PowerPoint）
-- `/gsd-execute-phase 03` — 刷新 Phase 3 的阶段验证报告：它因 Phase 4 改动源文件而变 `stale`；重跑 verifier 会重新签核 53/57 must-haves，剩余 9 项人工验证仍需 Phase 5 的 COM 环境
+- `/gsd-execute-phase 3` — **当前下一步**：执行 Phase 3 的 6 个计划（Wave 1..6 线性依赖），把生成层 / 拼装层 / 公开面改到 103 条模板 + 实例键单入口 + 无 `<p:bldLst>` 的新口径，并重签阶段验证报告（旧报告 `human_needed` / `stale`）
+- `/gsd-verify-work 5` — Phase 5 计划已 8/8 完成，阶段 UAT 待签：放映观感、WPS / Impress 兼容性、以及 Phase 3 遗留的人工验证项（需真实 PowerPoint）
 - `/gsd-execute-phase 4` — 已完成，无需再跑（4/4 计划、验证 passed 32/32）
-- `/gsd-complete-milestone v1.1` — v1.1 四个阶段全部完成（22/22 计划，Phase 5 验证 passed），可归档里程碑并准备下一个版本
+- `/gsd-complete-milestone v1.1` — 待 Phase 3 执行与阶段 UAT 完成后归档里程碑并准备下一个版本
 
 ## Session
 
 **Last session:** 2026-11-26T08:55:43.908Z
-**Stopped at:** Phase 02 complete — all phases complete
+**Stopped at:** Phase 3 planning complete — 6 plans ready
 **Resume file:** None
 
 ## Performance Metrics
