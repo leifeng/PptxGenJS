@@ -26,13 +26,13 @@
     {
       "number": "5",
       "name": "静态校验、PowerPoint 实测与回归测试",
-      "status": "pending"
+      "status": "in_progress"
     }
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 4 complete 4/4 verified passed · Phase 3 stage gate open (9 human items deferred to Phase 5) · ready to discuss Phase 5"
+    "label": "Advance to the next step",
+    "reason": "Phase 2 of 4 · 75% · executing"
   },
-  "updated_at": "2026-11-18T12:40:26.680Z"
+  "updated_at": "2026-11-27T03:21:48.646Z"
 }
