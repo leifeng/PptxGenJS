@@ -96,7 +96,6 @@ import {
   escapeTemplateValue,
   getRegistryEntry,
   resolveEffect,
-  validateParamsForPresetKey,
 } from './registry';
 import type { AnimationSegment, AnimationTemplate } from './registry';
 import {
@@ -1037,18 +1036,20 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
 }
 
 /**
- * 把注册表错误里的**原因**取出来（去掉注册表自己的 api 前缀）。
+ * 拼出 D3-38 的参数拒绝原因（引擎与注册表共用同一句定稿口径）。
  *
- * 只换契约前缀、不改原因文本：对外的错误是 `ERROR: genXmlAnimation() error: …`，
- * 原因（哪把键不合法、可用的键有哪些）一个字都不动。
+ * `params` 面永久关闭：库内 103 条模板没有参数面，效果参数已折进实例键名。
  *
- * @param {unknown} error 注册表抛出的错误
+ * @param {string} label 效果名 / presetKey（错误信息里的主语）
+ * @param {string[]} keys 调用方传的参数键
  * @returns {string} 原因文本
  */
-function registryReason(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  const marker = 'ERROR: validateParamsForPresetKey() error: ';
-  return message.indexOf(marker) === 0 ? message.slice(marker.length) : message;
+function paramsRejectionReason(label: string, keys: string[]): string {
+  return (
+    `效果 "${escapeForMessage(label)}" 不接受参数 ` +
+    `${keys.map((key) => `"${escapeForMessage(key)}"`).join('、')}：` +
+    `库内 103 条模板无参数面；效果参数已折进实例键名（如 entrance_fade_from_bottom）。`
+  );
 }
 
 /**
@@ -1069,10 +1070,9 @@ function configSource(config: AnimationConfig): 'effect' | 'presetKey' {
  * 任何一项不合法都抛 `ERROR: genXmlAnimation() error: <原因>`（D3-04 的错误契约）。
  *
  * 两条入口的分工：
- *   - **效果名入口**：`type` 与 `params` 由注册表在 `resolveEffect` 里校验过
- *     （家族不符、键不在 D-20 清单里），这里不重复校验；
- *   - **presetKey 入口**：注册表没有这条路径 —— 家族由模板的 `presetClass` 反推，
- *     参数白名单由注册表的 `validateParamsForPresetKey` 给出（D3-18 / D3-15）。
+ *   - **效果名入口**：`type` 与 `params` 由注册表在 `resolveEffect` 里校验过；
+ *   - **presetKey 入口**：注册表没有这条路径 —— 家族由模板的 `presetClass` 反推；
+ *     `params` 没有白名单（D3-38：任何键都被拒，不存在透传路径）。
  *
  * 未知的顶层键一律放过（D3-11：容忍 `id` / `groupId` / `extensions` 之类），
  * 而且它们不会被透传进 `<p:timing>`。
@@ -1143,17 +1143,20 @@ export function validateAnimationConfig(
     }
   }
 
-  // 5. params：效果名入口由注册表校验；presetKey 入口走注册表的 presetKey 参数面（D3-15）。
-  if (resolved.source === 'presetKey' && !isMissing(config.params)) {
-    const params = config.params as Record<string, string>;
+  // 5. params：D3-38 —— 面永久关闭。效果名入口已由注册表在解析阶段拒绝；
+  //    presetKey 入口在这里拒绝。空对象视同「未给」，零字节影响（PRM-01）。
+  if (!isMissing(config.params)) {
+    const params = config.params as unknown;
     if (typeof params !== 'object' || params === null || Array.isArray(params)) {
-      throw engineError(`params 必须是一个对象（键 → 字符串值），收到 ${escapeForMessage(params)}。`, api);
+      throw engineError(
+        `params 只接受空对象（键 → 字符串值）：库内 103 条模板无参数面；` +
+          `效果参数已折进实例键名（如 entrance_fade_from_bottom）。收到 ${escapeForMessage(params)}。`,
+        api
+      );
     }
-    try {
-      validateParamsForPresetKey(String(config.presetKey), params);
-    } catch (error) {
-      // 注册表的原因文本原样保留，只把错误契约的前缀换成引擎的（D3-04）。
-      throw engineError(registryReason(error), api);
+    const keys = Object.keys(params as Record<string, unknown>).sort();
+    if (keys.length > 0) {
+      throw engineError(paramsRejectionReason(String(label), keys), api);
     }
   }
 }

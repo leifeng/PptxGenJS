@@ -1166,7 +1166,7 @@ function wrapGuardFailure(label, error) {
  *
  * 第一步：5 个生成文件的逐字节比对（checkAll）。
  * 第二步：103 次 assertTemplate —— 同一进程内连跑两次，两次结论必须一致（AC-47）。
- * 第三步：registry.ts 的运行时导出面恰 11 个（内嵌守卫 D-14）。
+ * 第三步：registry.ts 的运行时导出面恰 7 个（内嵌守卫 D-14）。
  * 第四步：package.json 的发布面恰为 ['dist','types']（内嵌守卫 D-14）。
  *
  * 四步全过、且写盘自证确认一个字节都没写之后，才按固定顺序一次性打印五行 OK；
@@ -1214,7 +1214,7 @@ function runCheck() {
     `OK: ${first.total} template(s) passed assertions ` +
     `(entr=${counts.entr},emph=${counts.emph},exit=${counts.exit},path=${counts.path})`;
 
-  // 第三步：registry.ts 的运行时导出面恰 11 个（内嵌守卫 D-14）。
+  // 第三步：registry.ts 的运行时导出面恰 7 个（内嵌守卫 D-14）。
   let registryExportCount = 0;
   try {
     registryExportCount = require('./assert-registry-contract.cjs').checkRegistryExportSurface();

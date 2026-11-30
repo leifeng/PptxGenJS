@@ -33,10 +33,10 @@
  * 模板正文里带占位符（`__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` /
  * `__DUR__` / `__DELAY__`），引擎回填时必须走 `escapeTemplateValue()`。
  *
- * 五个非契约兼容符号（DIRECTION_PRESET_MAP / listParamsKeysForPresetKey /
- * validateParamsForPresetKey / deriveDirectionFromParams / escapeTemplateValue）
- * **不属于** 6 个契约面，只为兼容既有调用方而保留：它们集中在**文件末尾**的
- * 「非契约兼容层」区块里，各带一条弃用标注，物理删除推迟到 Phase 03/04/05（D-16）。
+ * 唯一的非契约兼容符号是转义工具 `escapeTemplateValue`（不属于 6 个契约面，但被
+ * src/slide.ts 与 engine.ts 使用）：它留在**文件末尾**的「非契约兼容层」区块里，
+ * 带一条弃用标注。原先同区块的方向预设表 / 方向参数派生 / 按 presetKey 列参数键 /
+ * 按 presetKey 校验参数四个符号已在本阶段物理删除，调用方已全部迁完（D3-38 / D3-39）。
  */
 
 import { entranceTemplates } from './entrance';
@@ -73,7 +73,12 @@ export interface AnimationSegment {
 
 /** 一条占位符化模板的元数据（由生成器写进四个分类模块）。 */
 export interface AnimationTemplate {
-  /** 实例键（`entrance_fade` / `exit_zoom_out_bottom` …），也是注册表的查表键。 */
+  /**
+   * 实例键（`entrance_fade` / `exit_zoom_out_bottom` …），也是注册表的查表键。
+   *
+   * 三元组（`presetClass` / `presetId` / `presetSubtype`）只是注册表属性：
+   * 可查询、可在错误信息里展示，**不能作为入参键**（传三元组会抛错并列出可用名）。
+   */
   presetKey: string;
   /** 模板类别（语料里的 presetClass）。 */
   presetClass: 'entr' | 'emph' | 'exit' | 'path';
@@ -119,7 +124,11 @@ export interface EffectMapping {
   effect: string;
   /** 效果家族。 */
   type: 'in' | 'out' | 'attention' | 'path';
-  /** 命中的模板键列表（语料重建后恒定一条）。 */
+  /**
+   * 命中的实例键数组（语料 1:1 ⇒ 恒为长度 1）。
+   *
+   * 三元组只是属性不是入参：查表键与入参键都只能是实例键。
+   */
   presetKeys: string[];
   /** 模板三元组里的类别（对照文档 §5 用）。 */
   presetClass?: 'entr' | 'emph' | 'exit' | 'path';
@@ -249,45 +258,6 @@ const VALID_DIRECTIONS: AnimationDirection[] = [
 ];
 
 /**
- * 方向参数的键（旧的写法 B）。
- *
- * 语料重建后方向不再走参数，这张表只剩报错用途：调用方给的参数里出现这些
- * 键时，错误信息要能指出「方向已折进键名」而不是笼统的「不接受参数」。
- */
-const DIRECTION_PARAM_KEYS = [
-  '--ppt-wipe-top',
-  '--ppt-wipe-right',
-  '--ppt-wipe-bottom',
-  '--ppt-wipe-left',
-  '--ppt-peek-x',
-  '--ppt-peek-y',
-  '--ppt-peek-top',
-  '--ppt-peek-right',
-  '--ppt-peek-bottom',
-  '--ppt-peek-left',
-  '--ppt-reveal-pos',
-  '--ppt-strip-angle',
-  '--ppt-motion-x',
-  '--ppt-motion-y',
-];
-
-/** 参数取值的形状白名单（语料重建后仍保留：presetKey 入口先过键，再过形状）。 */
-const PARAM_VALUE_PATTERNS: RegExp[] = [
-  /^-?\d+(\.\d+)?(px|%|deg)?$/,
-  /^var\(--ppt-[a-z0-9-]+\)$/,
-  /^calc\(var\(--ppt-[a-z0-9-]+\) \* -1\)$/,
-  /^-?\d+(\.\d+)?(px|%|deg) -?\d+(\.\d+)?(px|%|deg)$/,
-];
-
-/** 参数取值规则（白名单里的一项）。 */
-type ParamRule = { min?: number; max?: number; step?: number; unit?: string; default: string };
-
-/** 查看某个参数键是不是方向参数（现在只用于报错措辞）。 */
-function isDirectionParamKey(key: string): boolean {
-  return DIRECTION_PARAM_KEYS.indexOf(key) !== -1;
-}
-
-/**
  * 合法的 `type` 取值（四个家族名，ASCII、大小写敏感）。
  */
 const VALID_TYPES: ReadonlyArray<EffectMapping['type']> = ['in', 'out', 'attention', 'path'];
@@ -366,120 +336,27 @@ function unknownEffectError(effect: unknown): Error {
 }
 
 /**
- * 校验并转义参数。
+ * 拒绝参数。
  *
- * 语料重建后每条效果都没有 `paramsRules`（白名单为空），所以这张表只做一件事：
- * 把「该效果不接受参数」说清楚，并区分「方向参数」与普通参数。
+ * D3-38：`params` 面**永久关闭** —— 库内 103 条模板没有参数面，任何参数键都在
+ * 渲染前被拒；错误信息点名调用方传的键，并说明效果参数已折进实例键名。
+ * 空对象视同「未给」，不改变任何输出（PRM-01 的空输入边）。
  */
 function validateParams(
   effect: string,
-  entry: EffectMapping,
   params: Record<string, string>
 ): Record<string, string> {
-  const rules = entry.paramsRules || {};
-  const known = Object.keys(rules).sort();
-  return validateParamsCore(rules, params, 'resolveEffect', (key) =>
-    isDirectionParamKey(key)
-      ? `效果 "${escapeForMessage(effect)}" 的方向已折进动画键名（文档 §5），不再接受方向参数 ` +
-        `"${escapeForMessage(key)}"。要换方向请直接换带方向的键名（例：entrance_fly_bottom / exit_zoom_out_right）。`
-      : `效果 "${escapeForMessage(effect)}" 不接受参数 "${escapeForMessage(key)}"：` +
-        `语料模板把方向、幅度、时长都固化在正文里。该效果支持的参数：${known.length ? known.join('、') : '（无）'}。`
+  const keys = Object.keys(params).sort();
+  if (keys.length === 0) {
+    return {};
+  }
+  throw resolverError(
+    'resolveEffect',
+    `效果 "${escapeForMessage(effect)}" 不接受参数 ` +
+      `${keys.map((key) => `"${escapeForMessage(key)}"`).join('、')}：` +
+      `库内 103 条模板无参数面；效果参数已折进实例键名（如 entrance_fade_from_bottom）。`,
+    ERROR_CODES.PARAMS_REJECTED
   );
-}
-
-/**
- * 参数校验的核心 —— 效果名入口与 presetKey 入口共用同一套取值规则。
- */
-function validateParamsCore(
-  rules: Record<string, ParamRule>,
-  params: Record<string, string>,
-  api: string,
-  rejectText: (key: string) => string
-): Record<string, string> {
-  const escaped: Record<string, string> = {};
-
-  for (const key of Object.keys(params)) {
-    if (!Object.prototype.hasOwnProperty.call(rules, key)) {
-      throw resolverError(api, rejectText(key), ERROR_CODES.PARAMS_REJECTED);
-    }
-
-    const raw = params[key];
-    if (typeof raw !== 'string') {
-      throw resolverError(
-        api,
-        `参数 "${escapeForMessage(key)}" 的值必须是字符串，收到 ${typeof raw}（文档 §8：params 的值一律用字符串）。`,
-        ERROR_CODES.PARAMS_REJECTED
-      );
-    }
-    if (/[<>"'\r\n]/.test(raw)) {
-      throw resolverError(
-        api,
-        `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 含非法字符（< > " ' 或换行）。`,
-        ERROR_CODES.PARAMS_REJECTED
-      );
-    }
-    if (!PARAM_VALUE_PATTERNS.some((pattern) => pattern.test(raw))) {
-      throw resolverError(
-        api,
-        `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 形状不合法：` +
-          `只接受裸数字、px、%、deg、var(--ppt-*)、calc(var(--ppt-*) * -1) 或两段坐标（如 "0% 0%"）。`,
-        ERROR_CODES.PARAMS_REJECTED
-      );
-    }
-
-    const rule = rules[key];
-    if (typeof rule.min === 'number' || typeof rule.max === 'number') {
-      const numeric = /^(-?\d+(?:\.\d+)?)(px|%|deg)?$/.exec(raw);
-      if (!numeric) {
-        throw resolverError(
-          api,
-          `参数 "${escapeForMessage(key)}" 需要数值，收到 "${escapeForMessage(raw)}"。`,
-          ERROR_CODES.PARAMS_REJECTED
-        );
-      }
-      const value = Number(numeric[1]);
-      if (!Number.isFinite(value)) {
-        throw resolverError(
-          api,
-          `参数 "${escapeForMessage(key)}" 的值 "${escapeForMessage(raw)}" 不是有限数值。`,
-          ERROR_CODES.PARAMS_REJECTED
-        );
-      }
-      if (typeof rule.min === 'number' && value < rule.min) {
-        throw resolverError(
-          api,
-          `参数 "${escapeForMessage(key)}" 的值 ${value} 小于下限 ${rule.min}（文档 §6）。`,
-          ERROR_CODES.PARAMS_REJECTED
-        );
-      }
-      if (typeof rule.max === 'number' && value > rule.max) {
-        throw resolverError(
-          api,
-          `参数 "${escapeForMessage(key)}" 的值 ${value} 大于上限 ${rule.max}（文档 §6）。`,
-          ERROR_CODES.PARAMS_REJECTED
-        );
-      }
-    }
-
-    escaped[key] = escapeTemplateValue(raw);
-  }
-
-  return escaped;
-}
-
-/**
- * 取某个 presetKey 上的参数规则。
- *
- * 语料重建后没有参数面：任何 presetKey 都返回空表（错误信息里的「可用参数：无」）。
- */
-function paramsRulesForPresetKey(presetKey: string): Record<string, ParamRule> {
-  const rules: Record<string, ParamRule> = {};
-  const entry = getRegistryEntry(presetKey);
-  const entryRules = (entry && entry.paramsRules) || {};
-  for (const key of Object.keys(entryRules)) {
-    rules[key] = entryRules[key];
-  }
-  return rules;
 }
 
 /**
@@ -590,9 +467,9 @@ export function getTemplateByPresetKey(presetKey: string): string {
 export interface EffectByPresetResult {
   /** 是否命中：库里存在该 presetClass + presetID 的模板。 */
   found: boolean;
-  /** 命中的模板键清单（同一 presetID 的不同 subtype 各占一条）。 */
+  /** 命中的实例键清单（同一 presetID 的不同 subtype 各占一条）。 */
   presetKeys: string[];
-  /** 是否是组合体（语料重建后恒为 false：一条键一张模板）。 */
+  /** 是否是组合体：该三元组命中多于一个注册表实例键（单一实例键恒为 false）。 */
   isCombo: boolean;
   /** 是否是路径类。 */
   isPath: boolean;
@@ -616,42 +493,15 @@ function normalizePresetID(presetID: number | string): number | null {
 }
 
 /**
- * 数模板正文里的行为节点个数。
- *
- * 「行为节点」= 带 `presetID` 的 `<p:cTn>` —— 渲染出来就是一个行为段。
- * 语料里一页一个 clickEffect 节点，因此恒为 1。
- */
-function countBehaviorNodes(xml: string): number {
-  const matches = xml.match(/<p:cTn\b[^>]*\bpresetID=/g);
-  return matches ? matches.length : 0;
-}
-
-/**
- * 组合体成员模板的键集合。
- *
- * D-13 的旧组合体（backIn* / backOut* / tada）随旧词表退场：注册表里每条都只有
- * 一张模板，所以这张集合恒为空。
- */
-function comboPresetKeys(): Set<string> {
-  const keys = new Set<string>();
-  for (const name of Object.keys(ANIMATION_REGISTRY)) {
-    const entry = ANIMATION_REGISTRY[name];
-    if (entry.presetKeys.length > 1) {
-      for (const presetKey of entry.presetKeys) {
-        keys.add(presetKey);
-      }
-    }
-  }
-  return keys;
-}
-
-/**
  * 按 (presetClass, presetID) 这一对查模板库。
  *
  * 粒度就是这一对 —— `presetSubtype` **不参与**匹配：同一个 presetID 下的
  * 多个 subtype 全部命中，列在 `presetKeys` 里。
  *
- * `isCombo` 只在模板正文里带 ≥2 个 presetID 节点时为 true（语料是单效果页）。
+ * `isCombo` 的判据是「这一对**命中多于一个注册表实例键**」：语料 1:1 意味着
+ * 每个注册表条目只含一个实例键（所以「组合体成员键集合」恒为空），但一个三元组
+ * 可以命中多个注册表条目（实测 30 个三元组里 18 个如此，如 emph:6 命中 12 个）。
+ * 因此 `isCombo` **不是恒假**，也不是按行为节点计数（并行兄弟段会误报）。
  *
  * 只读查询：不改注册表、不改模板表，也**从不抛错** —— 查不到就是查不到。
  *
@@ -672,26 +522,15 @@ export function getEffectByPreset(
   }
   const table = TEMPLATE_TABLES[presetClass];
   const presetKeys: string[] = [];
-  let isCombo = false;
   for (const key of Object.keys(table)) {
     const template = table[key];
     if (!template || template.presetClass !== presetClass || template.presetId !== wanted) {
       continue;
     }
     presetKeys.push(template.presetKey);
-    if (countBehaviorNodes(template.xml) >= 2) {
-      isCombo = true;
-    }
   }
   if (presetKeys.length === 0) {
     return { found: false, presetKeys: [], isCombo: false, isPath: false, templateCount: 0 };
-  }
-  const comboKeys = comboPresetKeys();
-  for (const presetKey of presetKeys) {
-    if (comboKeys.has(presetKey)) {
-      isCombo = true;
-      break;
-    }
   }
   // X-01：返回的键清单一律升序（默认 sort()，禁止 localeCompare —— AC-20）。
   // 只改这里的返回序：生成器的分表顺序一字不动（AC-57）。
@@ -699,7 +538,8 @@ export function getEffectByPreset(
   return {
     found: true,
     presetKeys,
-    isCombo,
+    // 三元组命中多于一个实例键 ⇒ 组合体；单一实例键 ⇒ 不是组合体。
+    isCombo: presetKeys.length > 1,
     isPath: presetClass === 'path',
     templateCount: presetKeys.length,
   };
@@ -758,18 +598,7 @@ export function resolveEffect(effect: string, opts?: ResolveOptions | null): Res
   }
 
   const requested = options.params || {};
-  const requestedKeys = Object.keys(requested);
-  const requestedDirectionKeys = requestedKeys.filter(isDirectionParamKey);
-  if (requestedDirectionKeys.length > 0) {
-    throw resolverError(
-      'resolveEffect',
-      `效果 "${escapeForMessage(effect)}" 的方向已折进动画键名（文档 §5），不再接受方向参数 ` +
-        `${requestedDirectionKeys.map((key) => `"${escapeForMessage(key)}"`).join('、')}。`,
-      ERROR_CODES.PARAMS_REJECTED
-    );
-  }
-
-  const validated = validateParams(effect, entry, requested);
+  const validated = validateParams(effect, requested);
   const result: ResolveResult = {
     presetKeys: entry.presetKeys.slice(),
     templates: entry.presetKeys.map((presetKey) => getTemplateByPresetKey(presetKey)),
@@ -784,93 +613,11 @@ export function resolveEffect(effect: string, opts?: ResolveOptions | null): Res
 /* ==========================================================================
  * 非契约兼容层（D-13 / D-16 / X-02）
  *
- * 下面五个符号**不属于** 6 个契约面（ANIMATION_REGISTRY / getRegistryEntry /
- * listEffects / getTemplateByPresetKey / resolveEffect / getEffectByPreset），
- * 只为兼容既有调用方而保留：
- *
- *   - src/animations/engine.ts 仍 import DIRECTION_PRESET_MAP /
- *     deriveDirectionFromParams / escapeTemplateValue / validateParamsForPresetKey；
- *   - src/animations/index.ts 仍 re-export listParamsKeysForPresetKey /
- *     validateParamsForPresetKey；src/slide.ts 仍 import escapeTemplateValue。
- *
- * 物理删除推迟到 Phase 03/04/05（D-16）：届时调用方全部迁完，才允许删。
+ * 本阶段过后，非契约兼容层只剩转义工具 `escapeTemplateValue` 一项（它不属于
+ * 6 个契约面，但被 src/slide.ts 与 engine.ts 使用）。其余四个符号（方向预设表 /
+ * 方向参数派生 / 按 presetKey 列参数键 / 按 presetKey 校验参数）已在本阶段物理
+ * 删除，调用方已全部迁完（D3-38 / D3-39）。
  * ========================================================================== */
-
-/**
- * 方向参数 ⇒ 模板键的落地表。
- *
- * 语料重建后**空表**：每个键名自带方向（`exit_zoom_out_bottom` 就是向下退出），
- * 不存在「同一效果换方向模板」这回事；查不到时就按默认模板渲染（那条路径本轮
- * 不可达：参数在 `resolveEffect()` 就已被拒）。
- *
- * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
- * src/animations/engine.ts 的 `applyDirectionPreset()` 签名而保留；物理删除推迟到
- * Phase 03/04/05（D-16）。
- */
-export const DIRECTION_PRESET_MAP: Record<
-  string,
-  Partial<Record<AnimationDirection, string>>
-> = Object.create(null) as Record<string, Partial<Record<AnimationDirection, string>>>;
-
-/**
- * 列出某个 presetKey 可用的参数键（字母序）。
- *
- * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
- * src/animations/index.ts 的 re-export 而保留；物理删除推迟到 Phase 03/04/05（D-16）。
- *
- * @param {string} presetKey 模板键（实例键，如 entrance_fade）
- * @returns {string[]} 可用参数键；语料重建后恒为空数组
- */
-export function listParamsKeysForPresetKey(presetKey: string): string[] {
-  return Object.keys(paramsRulesForPresetKey(presetKey)).sort();
-}
-
-/**
- * 按 presetKey 校验并转义参数（presetKey 入口的参数面）。
- *
- * 取值规则与效果名入口共用 `validateParamsCore`；键的白名单是该 presetKey 命中的
- * 效果条目的 `paramsRules`（语料重建后为空，因此给任何参数都会报错）。
- *
- * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
- * src/animations/engine.ts 与 src/animations/index.ts 的既有导入而保留；物理删除
- * 推迟到 Phase 03/04/05（D-16）。
- */
-export function validateParamsForPresetKey(
-  presetKey: string,
-  params: Record<string, string>
-): Record<string, string> {
-  const rules = paramsRulesForPresetKey(presetKey);
-  const known = Object.keys(rules).sort();
-  return validateParamsCore(rules, params, 'validateParamsForPresetKey', (key) =>
-    isDirectionParamKey(key)
-      ? `presetKey "${escapeForMessage(presetKey)}" 的方向已折进键名（文档 §5），不再接受方向参数 ` +
-        `"${escapeForMessage(key)}"。`
-      : `presetKey "${escapeForMessage(presetKey)}" 不接受参数 "${escapeForMessage(key)}"。` +
-        `该 presetKey 可用的参数：${known.length ? known.join('、') : '（无）'}。`
-  );
-}
-
-/**
- * 从写法 B 的方向参数反推方向。
- *
- * 语料重建后方向折进键名，不存在参数编码方向的效果，因此恒返回 undefined
- * （引擎据此不换模板、也不告警）。
- *
- * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
- * src/animations/engine.ts 的既有导入而保留；物理删除推迟到 Phase 03/04/05（D-16）。
- *
- * @param {string} effect 效果名
- * @param {Record<string,string>} params 方向参数（可为空）
- * @returns {AnimationDirection|undefined} 恒为 undefined
- */
-export function deriveDirectionFromParams(
-  effect: string,
-  params: Record<string, string>
-): AnimationDirection | undefined {
-  void effect;
-  void params;
-  return undefined;
-}
 
 /**
  * 把调用方给的取值转义成可以安全写进占位符的文本。

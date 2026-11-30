@@ -8,11 +8,15 @@
  *     Phase 2 期间这个文件不增删任何一个对外导出。
  *   - Phase 3（口径改写）：本阶段起本文件**开始**增加对外导出 ——
  *     `buildAnimationTiming`（拼装引擎的唯一入口）与触发表类型
- *     `AnimationTrigger`；03-04 再加参数校验面（`validateAnimationConfig`）、
- *     家族映射表（`TYPE_TO_PRESET_CLASS` / `PRESET_CLASS_TO_TYPE`）与
- *     presetKey 入口的参数面（`listParamsKeysForPresetKey` /
- *     `validateParamsForPresetKey`）。查找逻辑仍然全部留在 `registry.ts`；
- *     这里不加索引、不加缓存 —— 那会让「谁说了算」变成两处。
+ *     `AnimationTrigger`；03-04 再加参数校验面（`validateAnimationConfig`）与
+ *     家族映射表（`TYPE_TO_PRESET_CLASS` / `PRESET_CLASS_TO_TYPE`）。
+ *     查找逻辑仍然全部留在 `registry.ts`；这里不加索引、不加缓存 ——
+ *     那会让「谁说了算」变成两处。
+ *   - D3-39（单实例键入口）：查询面只接受实例键（`entrance_fade`），
+ *     三元组（`entr:10:0`）只是注册表属性、不可作为入参键；效果名与 presetKey
+ *     塌缩成同一入口，不再有第二条按 presetKey 取模板的路径。
+ *   - D3-38（params 面永久关闭）：本文件不再导出任何按 presetKey 列参数键 /
+ *     校验参数的函数 —— 参数面在注册表与引擎里都被拒，没有透传出口。
  *   - Phase 4（04-01）：再加整页拼装面（`buildPageAnimationTiming` /
  *     `preparePageEffects`）—— 写盘时把本页收集到的动画条目汇成**一棵**
  *     `<p:timing>`。它跟 `buildAnimationTiming`（单目标旧入口）并列，
@@ -33,8 +37,6 @@ export {
   resolveEffect,
   getTemplateByPresetKey,
   listEffects,
-  listParamsKeysForPresetKey,
-  validateParamsForPresetKey,
 } from './registry';
 
 export {

@@ -3,11 +3,10 @@
  *
  * 这道闸门钉两件事：
  *
- *   1. **运行时导出面恰 11 个**（D-14）：src/animations/registry.ts 一共 17 个
- *      export 行，其中 6 个是纯类型（AnimationDirection / AnimationTemplate /
- *      EffectMapping / ResolveOptions / ResolveResult / EffectByPresetResult），
- *      运行时不产生任何符号 —— 所以运行时导出 = 6 个契约符号 + 5 个非契约
- *      兼容符号 = 11 个（D-13）。多一个少一个都要红。
+ *   1. **运行时导出面恰 7 个**（D-14 / D3-39）：src/animations/registry.ts 一共 17 个
+ *      纯类型 export（interface / type alias）运行时不产生任何符号 —— 运行时
+ *      导出 = 6 个契约符号 + 1 个非契约兼容符号（转义工具 escapeTemplateValue）
+ *      = 7 个。多一个少一个都要红；四个已删除的兼容符号逐个断言不得出现在导出面。
  *   2. **一条真实效果名的端到端追踪切片**（tracer）：拿 exit_fade 这一个键，
  *      把「语料页 → 占位符化模板 → 注册表条目 → 只读查询面 → 解析面 →
  *      复合查询面」整条链路一次跑完。后续计划再把这条链路横向铺开到 103 个键。
@@ -40,17 +39,24 @@ const CONTRACT_SYMBOLS = [
   'getEffectByPreset',
 ];
 
-/** D-13 的 5 个非契约兼容符号（D-16：物理删除延后到 Phase 03/04/05）。 */
-const COMPAT_SYMBOLS = [
+/** D-13 / D3-38：非契约兼容符号只剩转义工具一项。 */
+const COMPAT_SYMBOLS = ['escapeTemplateValue'];
+
+/**
+ * D3-38 / D3-39：已从运行时导出面物理删除的兼容符号。
+ *
+ * 守卫逐个断言这些名字**不得**出现在 `Object.keys(registryModule)` 里 ——
+ * 删掉的符号重新冒出来会让导出面漂回旧口径。
+ */
+const REMOVED_SYMBOLS = [
   'DIRECTION_PRESET_MAP',
   'deriveDirectionFromParams',
-  'escapeTemplateValue',
   'listParamsKeysForPresetKey',
   'validateParamsForPresetKey',
 ];
 
-/** D-14：registry.ts 的运行时导出恰 11 个。 */
-const EXPECTED_RUNTIME_EXPORT_COUNT = 11;
+/** D-14 / D3-39：registry.ts 的运行时导出恰 7 个。 */
+const EXPECTED_RUNTIME_EXPORT_COUNT = 7;
 
 /** tracer 切片唯一追踪的键。 */
 const TRACKED_PRESET_KEY = 'exit_fade';
@@ -178,10 +184,11 @@ function loadModule(relativePath, label) {
 }
 
 /**
- * 守卫一：运行时导出面恰 11 个，且名单与 CONTRACT + COMPAT 完全一致。
+ * 守卫一：运行时导出面恰 7 个，且名单与 CONTRACT + COMPAT 完全一致。
  *
  * 计数口径是 Object.keys(module) —— 运行时的真实导出集合。registry.ts 里的
  * 纯类型 export（interface / type alias）不产生运行时符号，不计入。
+ * 同时逐个断言 REMOVED_SYMBOLS 已从导出面消失（D3-38 / D3-39）。
  *
  * @param {object} registryModule registry.ts 的运行时命名空间
  */
@@ -197,16 +204,23 @@ function checkRuntimeExportSurface(registryModule) {
         `(got ${actual.length}: ${actual.join(', ')})`
     );
   }
+  for (const removed of REMOVED_SYMBOLS) {
+    checkTrue(
+      `${removed} is absent from the runtime export surface`,
+      actual.indexOf(removed) === -1,
+      'it was physically deleted in 03-03 (D3-38 / D3-39)'
+    );
+  }
 }
 
 /**
- * 窄接口：只断言 registry.ts 的运行时导出面恰 11 个符号（D-14）。
+ * 窄接口：只断言 registry.ts 的运行时导出面恰 7 个符号（D-14 / D3-39）。
  *
  * 供 `node scripts/gen-animation-templates.cjs --check` 内嵌调用：只加载
- * src/animations/registry.ts 并核对「6 个契约符号 + 5 个非契约兼容符号」，
+ * src/animations/registry.ts 并核对「6 个契约符号 + 1 个非契约兼容符号」，
  * 不触发 103 键 / 错误文案 / 排序等其余守卫，也不打印任何输出。
  *
- * @returns {number} 运行时导出符号数（恰 11）
+ * @returns {number} 运行时导出符号数（恰 7）
  * @throws {Error} 导出面不符时抛出（统一前缀）
  */
 function checkRegistryExportSurface() {
@@ -442,6 +456,10 @@ function checkErrorContract(registryModule) {
     'resolveEffect(params): 文案点名被拒的参数键',
     params.message.indexOf('foo') !== -1
   );
+  checkTrue(
+    'resolveEffect(params): 文案含 D3-38 参数面关闭措辞',
+    params.message.indexOf('库内 103 条模板无参数面') !== -1
+  );
 
   // (7) 未知 presetKey。
   const presetKey = captureError('getTemplateByPresetKey("entr:10:0")', () =>
@@ -530,14 +548,22 @@ function checkD12Boundaries(registryModule) {
     defaultParamsError ? defaultParamsError.message : ''
   );
 
-  // ⑤ validateParamsForPresetKey('entrance_fade', {}) 返回空对象。
-  const validated = registryModule.validateParamsForPresetKey('entrance_fade', {});
+  // ⑤ 公共契约面：任何 params 键一律被拒（D3-38 参数面永久关闭）。
+  const rejected = captureError('resolveEffect(exit_fade, params={foo:1})', () =>
+    registryModule.resolveEffect('exit_fade', { params: { foo: '1' } })
+  );
+  check(
+    'resolveEffect(params={foo:1}): error.code',
+    rejected.code,
+    EXPECTED_ERROR_CODES.PARAMS_REJECTED
+  );
   checkTrue(
-    "validateParamsForPresetKey('entrance_fade', {}) 返回空对象",
-    validated !== null &&
-      typeof validated === 'object' &&
-      Object.keys(validated).length === 0,
-    brief(validated)
+    'resolveEffect(params={foo:1}): 文案点名被拒的键 foo',
+    rejected.message.indexOf('foo') !== -1
+  );
+  checkTrue(
+    'resolveEffect(params={foo:1}): 文案含「库内 103 条模板无参数面」',
+    rejected.message.indexOf('库内 103 条模板无参数面') !== -1
   );
 }
 
@@ -627,10 +653,10 @@ function checkAvailableNameLists(registryModule) {
 }
 
 /**
- * 守卫七：非契约兼容层区块（X-02 / D-16）。
+ * 守卫七：非契约兼容层区块（X-02 / D-16 / D3-38）。
  *
- * 断言 @deprecated 恰 5 处、五个兼容符号都在区块内、六个契约符号都不在区块内，
- * 文件头有指向区块的指针注释，运行时导出集仍恰 11。
+ * 断言 @deprecated 恰 1 处（只剩转义工具 escapeTemplateValue）、该兼容符号在区块内、
+ * 六个契约符号都不在区块内，文件头有指向区块的指针注释，运行时导出集仍恰 7。
  *
  * @param {object} registryModule registry.ts 的运行时命名空间
  */
@@ -640,9 +666,9 @@ function checkCompatLayer(registryModule) {
     'utf8'
   );
 
-  // ① 弃用标注恰 5 处（一个兼容符号一处）。
+  // ① 弃用标注恰 1 处（一个兼容符号一处）。
   check(
-    'registry.ts 的 @deprecated 标注恰为 5 处',
+    'registry.ts 的 @deprecated 标注恰为 1 处',
     source.split('@deprecated').length - 1,
     COMPAT_SYMBOLS.length
   );
@@ -656,12 +682,9 @@ function checkCompatLayer(registryModule) {
     headerEnd !== -1 && source.slice(0, headerEnd).indexOf('非契约兼容层') !== -1
   );
 
-  // ③ 五个兼容符号都在区块内，且各自的 JSDoc 块带弃用标注。
+  // ③ 兼容符号都在区块内，且各自的 JSDoc 块带弃用标注。
   for (const symbol of COMPAT_SYMBOLS) {
-    const marker =
-      symbol === 'DIRECTION_PRESET_MAP'
-        ? `export const ${symbol}`
-        : `export function ${symbol}`;
+    const marker = `export function ${symbol}`;
     const at = source.indexOf(marker);
     checkTrue(`${symbol} 仍导出`, at !== -1);
     checkTrue(`${symbol} 位于「非契约兼容层」区块内`, at > blockAt);
@@ -682,7 +705,7 @@ function checkCompatLayer(registryModule) {
     checkTrue(`${symbol} 不在「非契约兼容层」区块内`, at < blockAt);
   }
 
-  // ⑤ 运行时导出集仍恰 11 且名字集合不变。
+  // ⑤ 运行时导出集仍恰 7 且名字集合不变。
   checkRuntimeExportSurface(registryModule);
 }
 

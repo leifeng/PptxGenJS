@@ -165,7 +165,7 @@
  * AC-05 → scripts/assert-registry-contract.cjs · checkErrorContract
  *         （守卫顺序 type → direction → params；族不符 / 方向 / 参数三类文案）
  *         ＋ checkD12Boundaries
- *         （validateParamsForPresetKey('entrance_fade', {}) 返回空对象）
+ *         （任何 params 键一律被拒：错误码 E-ANIM-105，文案点名该键并含「库内 103 条模板无参数面」）
  *         · node scripts/assert-registry-contract.cjs
  * AC-32 → scripts/assert-registry-contract.cjs · checkErrorContract
  *         （type 与家族一致：entr↔in、emph↔attention、exit↔out、path↔path）
