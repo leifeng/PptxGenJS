@@ -1,324 +1,224 @@
 /**
- * tests/animation-exit.test.cjs —— 退场模板族（计划 02-02）的断言。
+ * tests/animation-exit.test.cjs —— 退场族 24 条模板 + 隐藏时刻套件。
  *
- * 退场的 42 条模板体由 `scripts/derive-templates.cjs` 从同族入场模板派生
- * （D-08），46 个退场效果名逐字取自效果目录 `animation-format.md` §4.2
- * （D-18：唯一权威出处）。本文件断言：
+ * 口径（03-CONTEXT.md D3-29 / D3-30 / D3-31 / D3-35；语料重建 2026-11-26）：
  *
- *   1. 退场模板恰好 42 条，每条 presetClass 为 'exit'；
- *   2. 每条都满足 TPL-04 特征之一：visibility→hidden ∣ transition="out" ∣ 反向运动；
- *   3. 每条的 source 为 'derived' 且 sourcePresetKey 非空、可回溯到入场模板；
- *   4. 每条派生件都过共享闸门 `assertTemplate`（D-03 ①–⑤、⑤-b + 两条附加断言）；
- *   5. 46 个退场效果名全部可经 `resolveEffect` 查到，且其 presetKeys 全部
- *      可经 `getTemplateByPresetKey` 命中；
- *   6. 4 个 backOut* 是 D-13 的组合体：presetKeys 长度为 2 且两个模板都命中；
- *   7. 退场模板里不存在空 `<p:attrName/>` 的 `<p:anim>`。
+ *   - 库内退场模板 **24 条**，总模板 **103 条**（56 / 22 / 24 / 1），语料 **104 页**；
+ *   - 每条退场模板恰有一处把形状置 `hidden` 的 `<p:set>`，其 delay 由生成器
+ *     占位符化成 `__HIDEDELAY__`（不使用旧 `__ENDDELAY__`）；
+ *   - 渲染后的隐藏时刻 = **效果自身起点（delay）+ 渲染后链长 − 1ms**：
+ *     `0 / 500 ⇒ 499`、`1000 / 2000 ⇒ 2999`；
+ *   - 入场 / 强调 / 路径模板**不出现隐藏语义**（对照断言）；
+ *   - 退场模板本体不残留 `fill="remove"`（D-89 / D3-36）。
  *
- * 不依赖 `dist/`：用 `tests/load-animation-module.cjs` 在进程内转译 `.ts`。
+ * 写法沿用 SP-5：手搓 node + check()/checkTrue()，不引 XML 解析器。
+ *
+ * Run with: `node tests/animation-exit.test.cjs`
  */
 
 'use strict';
 
-const path = require('path');
 const { loadTsModule } = require('./load-animation-module.cjs');
-const { assertTemplate } = require('../scripts/assert-animation-templates.cjs');
+
+const generator = require('../scripts/gen-animation-templates.cjs');
+
+let failures = 0;
+let checks = 0;
+
+function check(label, actual, expected) {
+  const ok = JSON.stringify(actual) === JSON.stringify(expected);
+  if (!ok) failures++;
+  checks++;
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: got ${JSON.stringify(actual)} expected ${JSON.stringify(expected)}`);
+}
+
+function checkTrue(label, condition, detail) {
+  checks++;
+  if (!condition) failures++;
+  console.log(`${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? `: ${detail}` : ''}`);
+}
+
+// ── 模块装载 ──────────────────────────────────────────────────────────────
 
 const exitModule = loadTsModule('src/animations/exit.ts');
 const entranceModule = loadTsModule('src/animations/entrance.ts');
 const emphasisModule = loadTsModule('src/animations/emphasis.ts');
 const pathModule = loadTsModule('src/animations/path.ts');
 const registry = loadTsModule('src/animations/registry.ts');
+const engine = loadTsModule('src/animations/engine.ts');
 
 const exitTemplates = exitModule.exitTemplates;
 const entranceTemplates = entranceModule.entranceTemplates;
 const emphasisTemplates = emphasisModule.emphasisTemplates;
+const pathTemplates = pathModule.pathTemplates;
 
-/** 退场效果名 —— 逐字取自 `animation-format.md` §4.2（D-18）。 */
-const EXIT_EFFECT_NAMES = [
-  'bounceOut',
-  'bounceOutLeft',
-  'bounceOutRight',
-  'bounceOutUp',
-  'bounceOutDown',
-  'fadeOut',
-  'fadeOutDown',
-  'fadeOutDownBig',
-  'fadeOutLeft',
-  'fadeOutLeftBig',
-  'fadeOutRight',
-  'fadeOutRightBig',
-  'fadeOutUp',
-  'fadeOutUpBig',
-  'fadeOutTopLeft',
-  'fadeOutTopRight',
-  'fadeOutBottomLeft',
-  'fadeOutBottomRight',
-  'rotateOut',
-  'rotateOutDownLeft',
-  'rotateOutDownRight',
-  'rotateOutUpLeft',
-  'rotateOutUpRight',
-  'zoomOut',
-  'zoomOutDown',
-  'zoomOutLeft',
-  'zoomOutRight',
-  'zoomOutUp',
-  'slideOutDown',
-  'slideOutLeft',
-  'slideOutRight',
-  'slideOutUp',
-  'flipOutX',
-  'flipOutY',
-  'backOutDown',
-  'backOutLeft',
-  'backOutRight',
-  'backOutUp',
-  'lightSpeedOutRight',
-  'lightSpeedOutLeft',
-  'fxWipeOut',
-  'fxBoxOut',
-  'fxWheelOut1',
-  'fxWheelOut2',
-  'fxWheelOut4',
-  'fxWheelOut8',
-];
-
-/** D-13 的组合体：位移模板 + 弹跳模板。 */
-const COMBO_EFFECT_NAMES = ['backOutDown', 'backOutLeft', 'backOutRight', 'backOutUp'];
-
-let failures = 0;
-
-function check(label, actual, expected) {
-  const ok = JSON.stringify(actual) === JSON.stringify(expected);
-  if (!ok) failures++;
-  console.log(
-    `${ok ? 'PASS' : 'FAIL'}  ${label}: got ${JSON.stringify(actual)} expected ${JSON.stringify(expected)}`
-  );
+function countMatches(text, re) {
+  const flags = re.flags.indexOf('g') === -1 ? `${re.flags}g` : re.flags;
+  const found = String(text).match(new RegExp(re.source, flags));
+  return found ? found.length : 0;
 }
 
-/** 特征一：`style.visibility` 的终值是 `hidden`。 */
-function hasVisibilityHidden(xml) {
-  return /<p:attrName>style\.visibility<\/p:attrName>/.test(xml) && /<p:strVal val="hidden"\/>/.test(xml);
-}
-
-/** 特征二：带 `transition="out"`。 */
-function hasTransitionOut(xml) {
-  return /transition="out"/.test(xml);
-}
-
-/**
- * 运动节点的取值签名 —— 用来比对「退场的运动与入场是否已经不是同一条」。
- *
- * 顺序敏感：反向运动会把取值的先后次序调换，所以只看签名不同即可判定
- * 「运动被改写过」。
- *
- * @param {string} xml 模板正文
- * @returns {string} 签名
- */
-function motionSignature(xml) {
-  const signature = [];
-  const nodeRe = /<p:(anim|animScale|animRot)\b([^>]*)>([\s\S]*?)<\/p:\1>/g;
-  let node = nodeRe.exec(xml);
-  while (node !== null) {
-    const attributes = node[2];
-    const body = node[3];
-    signature.push(`${node[1]}[${attributes.replace(/\s+/g, ' ').trim()}]`);
-
-    const attributeRe = /(from|to|by)="([^"]*)"/g;
-    let attribute = attributeRe.exec(attributes);
-    while (attribute !== null) {
-      signature.push(`${attribute[1]}=${attribute[2]}`);
-      attribute = attributeRe.exec(attributes);
+/** 取所有 `style.visibility` 的 `<p:set>` 的 (delay, value)。 */
+function visibilitySets(xml) {
+  const out = [];
+  const re = /<p:set>[\s\S]*?<\/p:set>/g;
+  let match = re.exec(String(xml));
+  while (match !== null) {
+    const block = match[0];
+    if (/style\.visibility/.test(block)) {
+      const cond = /<p:cond\s+delay="([^"]*)"/.exec(block);
+      const value = /<p:strVal val="([^"]*)"\/>/.exec(block);
+      out.push({ delay: cond ? Number(cond[1]) : NaN, value: value ? value[1] : null });
     }
-
-    const valueRe = /<p:(?:strVal|fltVal) val="([^"]*)"\/>/g;
-    let value = valueRe.exec(body);
-    while (value !== null) {
-      signature.push(value[1]);
-      value = valueRe.exec(body);
-    }
-
-    const childRe = /<p:(?:from|to|by)\b[^>]*\/>/g;
-    let child = childRe.exec(body);
-    while (child !== null) {
-      signature.push(child[0]);
-      child = childRe.exec(body);
-    }
-
-    node = nodeRe.exec(xml);
+    match = re.exec(String(xml));
   }
-  return signature.join('|');
+  return out;
 }
 
-/** 模板正文里有没有运动节点。 */
-function hasMotion(xml) {
-  return /<p:(anim|animScale|animRot)\b/.test(xml);
+const host = { _slideObjects: [{ _type: 'shape', options: { id: 'card-a' } }] };
+function render(effect, duration, delay) {
+  const config = { effect, duration };
+  if (delay !== undefined) config.delay = delay;
+  return engine.buildPageAnimationTiming(host, [{ elId: 'card-a', config }], 'addAnimation').xml;
 }
 
-/** 空 `<p:attrName/>` —— 不指名任何可动画属性的 `<p:anim>`（断言 ⑤-b）。 */
-function hasEmptyAttrName(xml) {
-  return /<p:attrName\s*\/>|<p:attrName><\/p:attrName>/.test(xml);
-}
+// ── 1. 库容：24 条退场 / 103 条总数 / 104 页语料 ─────────────────────────
 
-// --- 1. 条数与形态 ------------------------------------------------------
+const exitKeys = Object.keys(exitTemplates).sort();
+check('退场模板恰好 24 条', exitKeys.length, 24);
+check('生成器常量的退场条数 == 24', generator.LIBRARY_COUNTS.exit, 24);
+check('模板总数 == 103', generator.EXPECTED_LIBRARY_TOTAL, 103);
+check('语料页数 == 104', generator.EXPECTED_CORPUS_PAGES, 104);
 
-const exitKeys = Object.keys(exitTemplates);
-check('exitTemplates exports 42 templates', exitKeys.length, 42);
-
-const notExit = exitKeys.filter((key) => exitTemplates[key].presetClass !== 'exit');
-check('every exit template carries presetClass "exit"', notExit, []);
-
-const notDerived = exitKeys.filter(
-  (key) => exitTemplates[key].source !== 'derived' || !exitTemplates[key].sourcePresetKey
-);
-check('every exit template is derived and names its source', notDerived, []);
-
-const unknownSources = exitKeys.filter(
-  (key) => !entranceTemplates[exitTemplates[key].sourcePresetKey]
-);
-check('every sourcePresetKey points at a stored entrance template', unknownSources, []);
-
-// --- 2. TPL-04 特征 + 共享闸门 -------------------------------------------
-
-const featureProblems = [];
-const harnessProblems = [];
-const motionProblems = [];
-const emptyAttrNameProblems = [];
-
-for (const key of exitKeys) {
-  const template = exitTemplates[key];
-  const xml = template.xml;
-
-  const features = [
-    hasVisibilityHidden(xml),
-    hasTransitionOut(xml),
-    hasMotion(xml) &&
-      motionSignature(xml) !== motionSignature(entranceTemplates[template.sourcePresetKey].xml),
-  ];
-  if (!features.some((on) => on)) {
-    featureProblems.push(key);
-  }
-
-  const sourceXml = entranceTemplates[template.sourcePresetKey].xml;
-
-  try {
-    assertTemplate(xml, {
-      key,
-      hasGrpId: sourceXml.indexOf('grpId=') !== -1,
-    });
-  } catch (error) {
-    harnessProblems.push(`${key}: ${error.message}`);
-  }
-
-  if (hasMotion(sourceXml) && motionSignature(xml) === motionSignature(sourceXml)) {
-    motionProblems.push(key);
-  }
-
-  if (hasEmptyAttrName(xml)) {
-    emptyAttrNameProblems.push(key);
-  }
-}
-
-check('every exit template shows a TPL-04 feature', featureProblems, []);
-check('every derived template passes the shared harness', harnessProblems, []);
-check('every derived template rewrote the motion of its source', motionProblems, []);
-check('no exit template carries an empty <p:attrName/>', emptyAttrNameProblems, []);
-
-// --- 3. 注册表：46 个退场名 ----------------------------------------------
-
-check('the catalogue lists 46 exit effect names', EXIT_EFFECT_NAMES.length, 46);
-check('the catalogue has no duplicates', new Set(EXIT_EFFECT_NAMES).size, 46);
-check('the registry exposes 46 "out" effects', registry.listEffects('out').length, 46);
-
-const unresolvable = [];
-const unhitKeys = [];
-const missingSource = [];
-const degradedWithoutWarning = [];
-
-for (const effect of EXIT_EFFECT_NAMES) {
-  let resolved = null;
-  try {
-    resolved = registry.resolveEffect(effect);
-  } catch (error) {
-    unresolvable.push(`${effect}: ${error.message}`);
-    continue;
-  }
-
-  if (!resolved.presetKeys.length) {
-    unresolvable.push(`${effect}: no preset keys`);
-    continue;
-  }
-
-  for (const presetKey of resolved.presetKeys) {
-    try {
-      registry.getTemplateByPresetKey(presetKey);
-    } catch (error) {
-      unhitKeys.push(`${effect}: ${presetKey}`);
-    }
-    if (!exitTemplates[presetKey]) {
-      missingSource.push(`${effect}: ${presetKey}`);
-    }
-  }
-
-  const entry = registry.getRegistryEntry(effect);
-  if (entry.type !== 'out') {
-    missingSource.push(`${effect}: type ${entry.type}`);
-  }
-  if (entry.match !== 'exact' && !entry.note) {
-    degradedWithoutWarning.push(`${effect}: approx without a note`);
-  }
-  if (entry.degraded && !entry.degrade) {
-    degradedWithoutWarning.push(`${effect}: degraded without a warning`);
-  }
-}
-
-check('every exit effect name resolves', unresolvable, []);
-check('every preset key of an exit effect hits the template table', unhitKeys, []);
-check('every exit effect maps onto exit templates', missingSource, []);
-check('every approx exit effect carries a note / degraded warning', degradedWithoutWarning, []);
-
-// --- 4. 4 个 backOut* 组合体 --------------------------------------------
-
-const comboProblems = [];
-for (const effect of COMBO_EFFECT_NAMES) {
-  const resolved = registry.resolveEffect(effect);
-  if (resolved.presetKeys.length !== 2) {
-    comboProblems.push(`${effect}: ${resolved.presetKeys.length} preset keys`);
-    continue;
-  }
-  for (const presetKey of resolved.presetKeys) {
-    try {
-      registry.getTemplateByPresetKey(presetKey);
-    } catch (error) {
-      comboProblems.push(`${effect}: ${presetKey} misses`);
-    }
-  }
-}
-check('the four backOut* effects are two-template combos', comboProblems, []);
-
-// --- 5. 库容与覆盖率 ----------------------------------------------------
-
+check('入场族 56 条', Object.keys(entranceTemplates).length, generator.LIBRARY_COUNTS.entr);
+check('强调族 22 条', Object.keys(emphasisTemplates).length, generator.LIBRARY_COUNTS.emph);
+check('路径族 1 条', Object.keys(pathTemplates).length, generator.LIBRARY_COUNTS.path);
 check(
-  'the library stores 88 + 37 + 42 + 1 = 168 templates',
+  '四族合计 == 103',
   Object.keys(entranceTemplates).length +
     Object.keys(emphasisTemplates).length +
     Object.keys(exitTemplates).length +
-    Object.keys(pathModule.pathTemplates).length,
-  168
+    Object.keys(pathTemplates).length,
+  103
 );
 
-const usedKeys = Object.create(null);
-for (const effect of registry.listEffects('out')) {
-  for (const presetKey of registry.resolveEffect(effect).presetKeys) {
-    usedKeys[presetKey] = true;
+check('每个退场键都以 exit_ 开头', exitKeys.filter((key) => key.indexOf('exit_') !== 0), []);
+check(
+  '每个退场模板的 presetClass 都是 exit',
+  exitKeys.filter((key) => exitTemplates[key].presetClass !== 'exit'),
+  []
+);
+check(
+  '每个退场模板的 presetKey 字段 == 键名',
+  exitKeys.filter((key) => exitTemplates[key].presetKey !== key),
+  []
+);
+
+// ── 2. 每条退场模板：一处 __HIDEDELAY__ + hidden 语义 + 不残留 remove ─────
+
+const missingHidePlaceholder = [];
+const multipleHidePlaceholders = [];
+const missingHiddenSet = [];
+const removeFillBodies = [];
+const endDelayBodies = [];
+
+for (const key of exitKeys) {
+  const xml = exitTemplates[key].xml;
+  const placeholderCount = countMatches(xml, /__HIDEDELAY__/g);
+  if (placeholderCount === 0) missingHidePlaceholder.push(key);
+  if (placeholderCount > 1) multipleHidePlaceholders.push(`${key}×${placeholderCount}`);
+
+  const hidden = visibilitySets(xml).filter((one) => one.value === 'hidden');
+  if (hidden.length !== 1) missingHiddenSet.push(`${key}×${hidden.length}`);
+
+  if (/fill="remove"/.test(xml)) removeFillBodies.push(key);
+  if (/__ENDDELAY__/.test(xml)) endDelayBodies.push(key);
+}
+
+check('每条退场模板恰有一处 __HIDEDELAY__（一条也不缺）', missingHidePlaceholder, []);
+check('每条退场模板的 __HIDEDELAY__ 不超过一处', multipleHidePlaceholders, []);
+check('每条退场模板恰有一处把形状置 hidden 的 <p:set>', missingHiddenSet, []);
+check('退场模板本体不残留 fill="remove"（D-89）', removeFillBodies, []);
+check('退场模板不再使用旧占位符 __ENDDELAY__', endDelayBodies, []);
+
+// ── 3. 入场 / 强调 / 路径：没有隐藏语义（对照断言） ───────────────────────
+
+const nonExit = [
+  ['entrance', entranceTemplates],
+  ['emphasis', emphasisTemplates],
+  ['path', pathTemplates],
+];
+const nonExitHidden = [];
+const nonExitHidePlaceholder = [];
+for (const [family, table] of nonExit) {
+  for (const key of Object.keys(table)) {
+    const xml = table[key].xml;
+    // emphasis_blink 的 hidden→visible 是强调动画本身（闪烁），不是退场终态；
+    // 对照断言只要求入场 / 路径不出现隐藏语义。
+    if ((family === 'entrance' || family === 'path') && /<p:strVal val="hidden"\/>/.test(xml)) {
+      nonExitHidden.push(`${family}/${key}`);
+    }
+    if (xml.indexOf('__HIDEDELAY__') !== -1) nonExitHidePlaceholder.push(`${family}/${key}`);
   }
 }
-const unusedKeys = exitKeys.filter((key) => !usedKeys[key]);
-check('every exit template is reachable from the registry', unusedKeys, []);
+check('入场 / 路径模板都不出现隐藏语义', nonExitHidden, []);
+check('入场 / 强调 / 路径模板都不带 __HIDEDELAY__', nonExitHidePlaceholder, []);
+
+// ── 4. 注册表：24 个退场实例键 1:1 命中退场模板 ──────────────────────────
+
+check('注册表 out 族恰好 24 个实例键', registry.listEffects('out').length, 24);
+check(
+  '注册表 out 族名字集合 == exitTemplates 键集合',
+  registry.listEffects('out').slice().sort(),
+  exitKeys
+);
+
+const badResolution = [];
+for (const key of exitKeys) {
+  let resolved = null;
+  try {
+    resolved = registry.resolveEffect(key);
+  } catch (error) {
+    badResolution.push(`${key}: ${error.message.slice(0, 80)}`);
+    continue;
+  }
+  if (resolved.presetKeys.length !== 1 || resolved.presetKeys[0] !== key) {
+    badResolution.push(`${key}: presetKeys=${JSON.stringify(resolved.presetKeys)}`);
+    continue;
+  }
+  if (!Array.isArray(resolved.templates) || resolved.templates.length !== 1 || !resolved.templates[0].length) {
+    badResolution.push(`${key}: template body missing`);
+  }
+  try {
+    registry.getTemplateByPresetKey(key);
+  } catch (error) {
+    badResolution.push(`${key}: getTemplateByPresetKey misses`);
+  }
+}
+check('24 个退场实例键各自 1:1 命中退场模板', badResolution, []);
+
+// ── 5. 隐藏时刻：起点 delay + 渲染后链长 − 1ms ───────────────────────────
+
+const exitFade500 = visibilitySets(render('exit_fade', 500, 0)).filter((one) => one.value === 'hidden');
+check('exit_fade / delay=0 / duration=500 ⇒ 隐藏时刻 499', exitFade500.map((one) => one.delay), [499]);
+
+const exitFadeLate = visibilitySets(render('exit_fade', 2000, 1000)).filter((one) => one.value === 'hidden');
+check('exit_fade / delay=1000 / duration=2000 ⇒ 隐藏时刻 2999', exitFadeLate.map((one) => one.delay), [2999]);
+
+// 每条退场键在「duration = 该模板默认链长」时，隐藏时刻 == 链长 − 1。
+const hiddenMismatch = [];
+for (const key of exitKeys) {
+  const duration = Math.max(1, Math.round(Number(exitTemplates[key].defaultDuration) || 0));
+  const hidden = visibilitySets(render(key, duration, 0)).filter((one) => one.value === 'hidden');
+  if (hidden.length !== 1 || hidden[0].delay !== duration - 1) {
+    hiddenMismatch.push(`${key}: delay=${hidden.map((one) => one.delay).join(',')} expected ${duration - 1}`);
+  }
+}
+check('24 条退场模板：隐藏时刻都等于「起点 delay(0) + 链长 − 1ms」', hiddenMismatch, []);
 
 console.log(
   failures === 0
-    ? '\nALL ANIMATION EXIT TESTS PASS'
-    : `\n${failures} ANIMATION EXIT TEST(S) FAILED`
+    ? `\nALL ANIMATION EXIT TESTS PASS (${checks} checks)`
+    : `\n${failures} of ${checks} ANIMATION EXIT TEST(S) FAILED`
 );
 process.exit(failures === 0 ? 0 : 1);

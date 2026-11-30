@@ -149,14 +149,14 @@ This is the same technique the existing template artifact assertions already use
 | Requirement | Layer | Automated Command | fails_when | Status |
 |-------------|-------|-------------------|-----------|--------|
 | GEN-01 | L-G | `node tests/run-all.cjs` | 汇总行不是 `17 files / 0 failed` | ⬜ pending |
-| GEN-02 | L-G | `node tests/animation-engine.test.cjs && node tests/animation-api.test.cjs` | 任一命令退出码非 0，或 stdout 出现 `FAIL ` 行（spTgt / spid 解析断言红） | ⬜ pending |
+| GEN-02 | L-G | `node tests/animation-engine.test.cjs && node tests/animation-api.test.cjs && node tests/animation-exit.test.cjs && node tests/animation-regression.test.cjs` | 任一命令退出码非 0，或 stdout 出现 `FAIL ` 行（spTgt / spid 解析断言红；或退场 / 回归套件用真实幻灯片对象渲染时 spid 解析失败、`spTgt` 缺 `spid`、ID 找不到对象） | ⬜ pending |
 | GEN-04 | L-G | `node tests/animation-engine.test.cjs` | 退出码非 0，或 stdout 出现 `FAIL ` 行（cTn id 唯一 / 连续断言红） | ⬜ pending |
 | GEN-05 | L-G | `node tests/animation-engine.test.cjs` | 退出码非 0，或 stdout 出现 `FAIL ` 行（grpId 唯一性断言红，或默认不写 `<p:bldP>` 的断言红） | ⬜ pending |
 | TRG-01 | L-G | `node tests/animation-seq-conditions.test.cjs && node tests/animation-engine.test.cjs` | 任一命令退出码非 0，或 stdout 出现 `FAIL ` 行（click / meantime / auto → clickEffect / withEffect / afterEffect 映射断言红） | ⬜ pending |
 | TRG-02 | L-G | `node tests/animation-seq-conditions.test.cjs && node tests/animation-engine.test.cjs` | 任一命令退出码非 0，或 stdout 出现 `FAIL ` 行（行为 par 深度 = 3、挂在 mainSeq 中层 childTnLst 的断言红） | ⬜ pending |
 | TRG-03 | L-G | `node tests/animation-seq-conditions.test.cjs && node tests/animation-engine.test.cjs` | 任一命令退出码非 0，或 stdout 出现 `FAIL ` 行（首个效果 trigger=auto 未抛「第一个效果不能是 afterEffect」） | ⬜ pending |
-| TPL-06 | L-D, L-G | `node scripts/assert-registry-contract.cjs && node tests/animation-registry.test.cjs` | 契约守卫退出码非 0 或 stdout 缺 `OK: registry contract guard passed (exports=7, tracked key=exit_fade)`；或三元组（`entr:10:0`）作入参键未抛 `ERROR: resolveEffect() error: ` 开头、未点名该键并列出全部 103 个可用实例键；或实例键（`entrance_fade`）解析不到模板；或 `getTemplateByPresetKey` 对未知名未抛 E-ANIM-106 | ⬜ pending |
-| PRM-01 | L-G, L-E | `node tests/run-all.cjs && npx tsc --noEmit -p tsconfig.json` | 参数渲染断言失败或 tsc 报错 | ⬜ pending |
+| TPL-06 | L-D, L-G | `node scripts/assert-registry-contract.cjs && node tests/animation-registry.test.cjs && node tests/animation-combo-group.test.cjs && node tests/animation-direction.test.cjs` | 契约守卫退出码非 0 或 stdout 缺 `OK: registry contract guard passed (exports=7, tracked key=exit_fade)`；或三元组（`entr:10:0`）作入参键未抛 `ERROR: resolveEffect() error: ` 开头、未点名该键并列出全部 103 个可用实例键；或实例键（`entrance_fade`）解析不到模板；或 `getTemplateByPresetKey` 对未知名未抛 E-ANIM-106；或 combo-group / direction 套件里退役名（`backIn*` / `tada` / `fadeIn` / `entr:10:0`）未报错并列出 `可用效果名（共 103 个）：` | ⬜ pending |
+| PRM-01 | L-G, L-E | `node tests/run-all.cjs && npx tsc --noEmit -p tsconfig.json && node tests/animation-direction.test.cjs && node tests/animation-extended.test.cjs && node tests/animation-fill-polarity.test.cjs` | 参数渲染断言失败或 tsc 报错；或 direction / extended / fill-polarity 的 PRM 断言红：`direction` 被静默忽略而未抛「方向已折进动画键名」、方向 / params 键未在渲染前抛错、CSS 字符串 easing（linear / easeIn / easeOut / easeInOut / swing）未被拒、数值 accel / decel 未落到行为层 cTn 或取 0 未清掉模板自带值、hold 单极被破坏（默认出现 `fill="remove"`）、非法 fill 未抛「fill 只接受 hold、remove」 | ⬜ pending |
 | D3-25 / D3-28（链式缩放） | L-A, L-C, L-G | `node scripts/gen-animation-templates.cjs --check && node scripts/assert-animation-templates.cjs --all && node tests/run-all.cjs` | L-A：退出码非 0，或 stdout 缺 'OK: 5 generated file(s) match the committed sources' / 'OK: 103 template(s) passed assertions' / 'OK: --check wrote nothing'。L-C：退出码非 0，或 stdout 缺 'OK: 103 template(s) passed assertions' / 'OK: grpId negatives (3/3 rejected)'，或链长探针红（chainLength ≠ max(该段 delay + 该段 dur)、D3-26 的 1822 / 560 / 1 被改、其余 100 条的 defaultDuration ≠ chainLength）。L-G：`node tests/run-all.cjs` 汇总行不是 `17 files / 0 failed`，或整链缩放断言红（渲染后链跨度 ≠ 用户给的 duration、出现 0ms 段、多段模板各段比例偏差 > 1ms） | ⬜ pending |
 | D3-25 / D3-28（链式缩放下界 D_min） | L-G | `node tests/animation-engine.test.cjs` | `duration` 恰等于 D_min 时链跨度 ≠ 该 duration；或 `duration` 低于 D_min 时未抛 'ERROR: genXmlAnimation() error: ' 开头、点名该效果键并给出最小可满足时长的错；或抛错时仍返回了 XML 字符串；或零链模板 `entrance_appear` 以显式 `duration ≠ 1` 时未抛含「只接受原生 1ms」的错 | ⬜ pending |
 | D3-16（duration 必填） | L-G | `node tests/animation-engine.test.cjs && node tests/animation-api.test.cjs` | 缺 `duration` 时未抛 'ERROR: genXmlAnimation() error: duration 必填' 开头的错；或错误文案未给出该效果的默认可用时长建议值；或抛错时仍返回了 XML 字符串 | ⬜ pending |
@@ -184,8 +184,8 @@ This is the same technique the existing template artifact assertions already use
 | 03-04 | 任务 1（animation-engine + animation-api） | L-G |
 | 03-04 | 任务 2（registry / params / seq-conditions / exit-visibility 四个套件） | L-G |
 | 03-04 | 任务 3（animation-templates + scripts/paths.cjs） | L-G + L-A |
-| 03-05 | 任务 1（combo-group + direction 两个退役面套件） | L-G |
-| 03-05 | 任务 2（fill-polarity / exit / extended / regression 四个套件） | L-G |
+| 03-05 | 任务 1（combo-group + direction 两个退役面套件） | L-G（行为门：两个套件在主验收门 node tests/run-all.cjs 里必须退出 0 且计入 17 files / 0 failed） |
+| 03-05 | 任务 2（fill-polarity / exit / extended / regression 四个套件） | L-G（行为门：四个套件在主验收门 node tests/run-all.cjs 里必须退出 0 且计入 17 files / 0 failed） |
 | 03-06 | 任务 1（两个 Phase 5 套件显式 SKIP） | L-G |
 | 03-06 | 任务 2（COM 夹具对齐 + 主验收门 17 files / 0 failed） | L-G + L-A + L-B + L-C + L-D + L-E + L-F |
 
