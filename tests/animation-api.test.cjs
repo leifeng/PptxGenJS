@@ -159,6 +159,18 @@ function messageOf(error) {
   return error ? String(error.message) : '';
 }
 
+/**
+ * 数一段 timing 里有几个效果（每个效果一个带 presetID= 的行为 cTn）。
+ *
+ * 语料重建后默认不写 <p:bldLst>，效果计数改看 presetID=。
+ *
+ * @param {string} xml XML
+ * @returns {number} 效果数
+ */
+function effectCount(xml) {
+  return (String(xml).match(/\bpresetID="/g) || []).length;
+}
+
 // ── 组 1：公开 API 的形状 ─────────────────────────────────────────────────
 
 const SlideClass = slideModule && slideModule.default;
@@ -171,11 +183,11 @@ checkTrue(
 
 if (SlideClass) {
   const shapeSlide = realSlide([makeObject('text', 'card-a')]);
-  const returned = shapeSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500 });
+  const returned = shapeSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500 });
   checkTrue('addAnimation 返回自身（可链式调用）', returned === shapeSlide);
   checkTrue(
     'addAnimation 可以链式接下一个公开方法',
-    shapeSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500 }).addText('hi') === shapeSlide
+    shapeSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500 }).addText('hi') === shapeSlide
   );
 }
 
@@ -184,7 +196,7 @@ if (SlideClass) {
 if (SlideClass) {
   const vSlide = realSlide([makeObject('text', 'card-a')]);
 
-  const missingDuration = capture(() => vSlide.addAnimation('card-a', { effect: 'fadeIn' }));
+  const missingDuration = capture(() => vSlide.addAnimation('card-a', { effect: 'entrance_fade' }));
   checkTrue('缺 duration 时抛错', missingDuration.error !== null);
   checkTrue(
     '缺 duration 时前缀是 addAnimation()',
@@ -197,7 +209,7 @@ if (SlideClass) {
     messageOf(missingDuration.error)
   );
 
-  const badDuration = capture(() => vSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 0 }));
+  const badDuration = capture(() => vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 0 }));
   checkTrue(
     'duration 不是 ≥ 1 的整数毫秒时抛错',
     messageOf(badDuration.error).indexOf('duration 必须是 ≥ 1 的整数毫秒值') !== -1,
@@ -205,7 +217,7 @@ if (SlideClass) {
   );
 
   const badDelay = capture(() =>
-    vSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500, delay: -1 })
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, delay: -1 })
   );
   checkTrue(
     'delay 不是 ≥ 0 的整数毫秒时抛错',
@@ -214,16 +226,16 @@ if (SlideClass) {
   );
 
   const badEasing = capture(() =>
-    vSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500, easing: 'nope' })
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, easing: 'nope' })
   );
   checkTrue(
     'easing 非法时抛错',
-    messageOf(badEasing.error).indexOf('easing 只接受 linear、easeIn、easeOut、easeInOut、swing') !== -1,
+    messageOf(badEasing.error).indexOf('easing 只接受数值型 accel / decel') !== -1,
     messageOf(badEasing.error)
   );
 
   const badTrigger = capture(() =>
-    vSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500, trigger: 'nope' })
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, trigger: 'nope' })
   );
   checkTrue(
     'trigger 非法时抛错',
@@ -232,7 +244,7 @@ if (SlideClass) {
   );
 
   const badFill = capture(() =>
-    vSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500, fill: 'nope' })
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, fill: 'nope' })
   );
   checkTrue(
     'fill 非法时抛错（引擎不管 fill，入口自己管）',
@@ -271,18 +283,18 @@ if (SlideClass) {
   );
 
   const badType = capture(() =>
-    vSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500, type: 'out' })
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, type: 'out' })
   );
   checkTrue('type 与效果家族不符时抛错', badType.error !== null, messageOf(badType.error));
 
-  const badElIdType = capture(() => vSlide.addAnimation(42, { effect: 'fadeIn', duration: 500 }));
+  const badElIdType = capture(() => vSlide.addAnimation(42, { effect: 'entrance_fade', duration: 500 }));
   checkTrue(
     '目标 ID 不是字符串时抛错',
     messageOf(badElIdType.error).indexOf('目标 ID 必须是字符串，收到 number。') !== -1,
     messageOf(badElIdType.error)
   );
 
-  const badElIdEmpty = capture(() => vSlide.addAnimation('', { effect: 'fadeIn', duration: 500 }));
+  const badElIdEmpty = capture(() => vSlide.addAnimation('', { effect: 'entrance_fade', duration: 500 }));
   checkTrue(
     '目标 ID 是空串时抛错',
     messageOf(badElIdEmpty.error).indexOf('目标 ID 不能为空字符串。') !== -1,
@@ -296,7 +308,7 @@ if (SlideClass) {
 
 if (SlideClass) {
   const dSlide = realSlide([makeObject('text', 'card-a')]);
-  const deferred = capture(() => dSlide.addAnimation('not-on-this-page', { effect: 'fadeIn', duration: 500 }));
+  const deferred = capture(() => dSlide.addAnimation('not-on-this-page', { effect: 'entrance_fade', duration: 500 }));
   checkTrue(
     '调用时不做 elId → spid 解析（目标对象还不存在也不报错）',
     deferred.error === null,
@@ -309,12 +321,12 @@ if (SlideClass) {
 
 if (SlideClass) {
   const cSlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
-  cSlide.addAnimation('card-a', { effect: 'fadeIn', duration: 500 });
-  cSlide.addAnimation('card-b', { effect: 'fxWipeIn', duration: 600 });
+  cSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500 });
+  cSlide.addAnimation('card-b', { effect: 'exit_wipe_left', duration: 600 });
   check('两次调用后收集区有两条', cSlide._animationEntries.length, 2);
   check('收集区按调用顺序（第 1 条）', cSlide._animationEntries[0].elId, 'card-a');
   check('收集区按调用顺序（第 2 条）', cSlide._animationEntries[1].elId, 'card-b');
-  check('收集区保留配置本身', cSlide._animationEntries[0].config.effect, 'fadeIn');
+  check('收集区保留配置本身', cSlide._animationEntries[0].config.effect, 'entrance_fade');
 }
 
 // ── 组 5：D-02 —— 配置数组里每条配置可以带自己的 elId ────────────────────
@@ -322,15 +334,15 @@ if (SlideClass) {
 if (SlideClass) {
   const d2Slide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
   d2Slide.addAnimation('card-a', [
-    { effect: 'fadeIn', duration: 500 },
-    { effect: 'fxWipeIn', duration: 600, elId: 'card-b' },
+    { effect: 'entrance_fade', duration: 500 },
+    { effect: 'exit_wipe_left', duration: 600, elId: 'card-b' },
   ]);
   check('数组配置拆成两条收集区条目', d2Slide._animationEntries.length, 2);
   check('没写 elId 的配置跟组里的 elId', d2Slide._animationEntries[0].elId, 'card-a');
   check('写了自己 elId 的配置用自己的 elId', d2Slide._animationEntries[1].elId, 'card-b');
 
   const d3Slide = realSlide([makeObject('text', 'card-a')]);
-  d3Slide.addAnimation('card-a', [{ effect: 'fadeIn', duration: 500 }, { effect: 'fxWipeIn', duration: 600 }]);
+  d3Slide.addAnimation('card-a', [{ effect: 'entrance_fade', duration: 500 }, { effect: 'exit_wipe_left', duration: 600 }]);
   check('整组都没有 elId 时共享组里的 elId', d3Slide._animationEntries.map((e) => e.elId), ['card-a', 'card-a']);
 }
 
@@ -338,28 +350,28 @@ if (SlideClass) {
 
 if (SlideClass) {
   const gSlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
-  const firstXml = gSlide.genXmlAnimation('card-a', { effect: 'fadeIn', duration: 500 });
+  const firstXml = gSlide.genXmlAnimation('card-a', { effect: 'entrance_fade', duration: 500 });
   checkTrue('genXmlAnimation 返回的仍是整段 <p:timing>', firstXml.indexOf('<p:timing>') === 0);
   checkTrue('genXmlAnimation 的返回以 </p:timing> 结尾', firstXml.slice(-'</p:timing>'.length) === '</p:timing>');
   check('genXmlAnimation 把配置写进了收集区', gSlide._animationEntries.length, 1);
 
-  const secondXml = gSlide.genXmlAnimation('card-b', { effect: 'fxWipeIn', duration: 600 });
+  const secondXml = gSlide.genXmlAnimation('card-b', { effect: 'exit_wipe_left', duration: 600 });
   check('第二次调用后收集区有两条', gSlide._animationEntries.length, 2);
   checkTrue(
     '第二次返回的是合并后的整页 timing（两条效果都在里面）',
-    (secondXml.match(/<p:bldP /g) || []).length === 2,
-    `bldP 段数 ${(secondXml.match(/<p:bldP /g) || []).length}`
+    effectCount(secondXml) === 2,
+    `效果数 ${effectCount(secondXml)}`
   );
 
-  const sameId = gSlide.genXmlAnimation('card-a', { effect: 'fadeIn', duration: 700 });
+  const sameId = gSlide.genXmlAnimation('card-a', { effect: 'entrance_fade', duration: 700 });
   check('同一个 elId 重复调用时覆盖旧条目（不重复累加）', gSlide._animationEntries.length, 2);
   checkTrue(
     '覆盖后仍然只有两条效果',
-    (sameId.match(/<p:bldP /g) || []).length === 2,
-    `bldP 段数 ${(sameId.match(/<p:bldP /g) || []).length}`
+    effectCount(sameId) === 2,
+    `效果数 ${effectCount(sameId)}`
   );
 
-  const missing = capture(() => gSlide.genXmlAnimation('nope', { effect: 'fadeIn', duration: 500 }));
+  const missing = capture(() => gSlide.genXmlAnimation('nope', { effect: 'entrance_fade', duration: 500 }));
   checkTrue(
     '目标 ID 找不到时抛错（原因文案与 Phase 3 一致）',
     messageOf(missing.error).indexOf('ERROR: genXmlAnimation() error: 页面上找不到自定义 ID "nope" 对应的对象。') === 0,
@@ -371,38 +383,31 @@ if (SlideClass) {
 // ── 组 6b：REVIEW WR-01 / WR-02 回归 ─────────────────────────────────────
 
 if (SlideClass) {
-  // WR-01：genXmlAnimation 每次都渲染**整页**，警告是整页集合；不加去重
-  // 则第 n 次调用会把前 n-1 次的警告再推一遍 —— O(calls²) 增长。
+  // WR-01：genXmlAnimation 每次都渲染**整页**。语料重建后参数面关闭、
+  // 模板全部有行为节点，运行期不再产生警告 —— 重复调用仍必须保持空数组，
+  // 不能因为整页重渲染把同一条警告反复堆进去。
   const wSlide = realSlide([
     makeObject('text', 'card-a'),
     makeObject('text', 'card-b'),
     makeObject('text', 'card-c'),
   ]);
-  const stretch = { effect: 'fxStretch', duration: 500, params: { '--ppt-scale': '2' } };
-  wSlide.genXmlAnimation('card-a', stretch);
+  const plain = { effect: 'entrance_fade', duration: 500 };
+  wSlide.genXmlAnimation('card-a', plain);
   const afterOne = wSlide.getAnimationWarnings().length;
-  wSlide.genXmlAnimation('card-b', stretch);
-  wSlide.genXmlAnimation('card-c', stretch);
+  wSlide.genXmlAnimation('card-b', plain);
+  wSlide.genXmlAnimation('card-c', plain);
   const afterThree = wSlide.getAnimationWarnings().length;
-  const uniqueWarnings = new Set(wSlide.getAnimationWarnings()).size;
-  checkTrue(
-    'WR-01：重复调用后警告数不再按调用次数平方增长',
-    afterThree === afterOne,
-    `1 次调用后 ${afterOne} 条，3 次调用后 ${afterThree} 条`
-  );
-  check(
-    'WR-01：警告列表里只有去重后的条目',
-    wSlide.getAnimationWarnings().length,
-    uniqueWarnings
-  );
+  check('WR-01：一次调用后没有警告', afterOne, 0);
+  check('WR-01：三次调用后仍然没有警告（不按调用次数累积）', afterThree, 0);
+  check('WR-01：警告列表是空数组', wSlide.getAnimationWarnings(), []);
 
   // WR-02：配置数组里每条都可以带自己的 elId（D-02）。覆盖必须按
   // **替换集**去匹配，否则只认外层 elId，被覆盖目标的旧条目会活下来，
   // 每次重复调用都追加一份。
   const rSlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
   const argList = [
-    { effect: 'fadeIn', duration: 500 },
-    { effect: 'fadeIn', duration: 500, elId: 'card-b' },
+    { effect: 'entrance_fade', duration: 500 },
+    { effect: 'entrance_fade', duration: 500, elId: 'card-b' },
   ];
   rSlide.genXmlAnimation('card-a', argList);
   rSlide.genXmlAnimation('card-a', argList);
@@ -419,8 +424,8 @@ if (SlideClass) {
   );
   const rXml = rSlide.genXmlAnimation('card-a', argList);
   check(
-    'WR-02：写盘 timing 里每个目标只有一条 bldP（效果没被重复堆叠）',
-    (rXml.match(/<p:bldP /g) || []).length,
+    'WR-02：写盘 timing 里每个目标只有一条效果（没被重复堆叠）',
+    effectCount(rXml),
     2
   );
 }
@@ -432,11 +437,11 @@ if (SlideClass) {
   // 旧入口 genXmlAnimation 若拿**整页**去解析，就会被这条延迟条目牵连：
   // 调用方问的是 card-x，报错却说 "later" 找不到。
   const d3Slide = realSlide([makeObject('text', 'card-x')]);
-  d3Slide.addAnimation('later-not-yet', { effect: 'fadeIn', duration: 500 });
+  d3Slide.addAnimation('later-not-yet', { effect: 'entrance_fade', duration: 500 });
   let d3Xml = '';
   let d3Err = null;
   try {
-    d3Xml = d3Slide.genXmlAnimation('card-x', { effect: 'fadeIn', duration: 500 });
+    d3Xml = d3Slide.genXmlAnimation('card-x', { effect: 'entrance_fade', duration: 500 });
   } catch (error) {
     d3Err = error;
   }
@@ -447,13 +452,13 @@ if (SlideClass) {
   );
   checkTrue(
     'WR-03：返回的整页 timing 里两条效果都在',
-    (d3Xml.match(/<p:bldP /g) || []).length === 2,
-    `bldP 段数 ${(d3Xml.match(/<p:bldP /g) || []).length}`
+    effectCount(d3Xml) === 2,
+    `效果数 ${effectCount(d3Xml)}`
   );
 
   // Phase 3 的既有契约不能松：**本调用自己的**目标仍要即时解析并报错。
   const ownMissing = capture(() =>
-    d3Slide.genXmlAnimation('nope', { effect: 'fadeIn', duration: 500 })
+    d3Slide.genXmlAnimation('nope', { effect: 'entrance_fade', duration: 500 })
   );
   checkTrue(
     'WR-03：本调用自己的目标仍按 Phase 3 口径即时报错',
@@ -466,7 +471,7 @@ if (SlideClass) {
   // IN-01：两个公开入口必须遵守同一条 fill 契约。
   const fillSlide = realSlide([makeObject('text', 'card-x')]);
   const fillBad = capture(() =>
-    fillSlide.genXmlAnimation('card-x', { effect: 'fadeIn', duration: 500, fill: 'bogus' })
+    fillSlide.genXmlAnimation('card-x', { effect: 'entrance_fade', duration: 500, fill: 'bogus' })
   );
   checkTrue(
     'IN-01：genXmlAnimation 与 addAnimation 一样拒绝非法 fill',
@@ -562,7 +567,7 @@ function buildGoldenSlides() {
   {
     const slide = pptx.addSlide();
     slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
-    slide.genXmlAnimation('card-a', { effect: 'fadeIn', duration: 500 });
+    slide.genXmlAnimation('card-a', { effect: 'entrance_fade', duration: 500 });
     slides.legacyAnimation = slide;
   }
 
@@ -664,15 +669,15 @@ async function writeTimeChecks() {
     const slide = pptx.addSlide();
     slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
     slide.addShape('rect', { id: 'card-b', x: 1, y: 3, w: 2, h: 1 });
-    slide.addAnimation('card-a', { effect: 'fadeIn', duration: 500 });
-    slide.addAnimation('card-b', { effect: 'fxWipeIn', duration: 600, trigger: 'meantime' });
+    slide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500 });
+    slide.addAnimation('card-b', { effect: 'exit_wipe_left', duration: 600, trigger: 'meantime' });
 
     const xml = await writeSlideXml(pptx, 1);
     checkTrue('SC1：整页只有一棵 <p:timing>', (xml.match(/<p:timing>/g) || []).length === 1);
     checkTrue(
       'SC1：两个效果都在同一棵 timing 里',
-      (xml.match(/<p:bldP /g) || []).length === 2,
-      `bldP 段数 ${(xml.match(/<p:bldP /g) || []).length}`
+      effectCount(xml) === 2,
+      `效果数 ${effectCount(xml)}`
     );
     checkTrue(
       'SC1：<p:timing> 排在 <p:clrMapOvr> 之后（CT_Slide 的子元素顺序）',
@@ -716,7 +721,7 @@ async function writeTimeChecks() {
     const pptx = new PptxGenJS();
     const slide = pptx.addSlide();
     slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
-    slide.addAnimation('not-here', { effect: 'fadeIn', duration: 500 });
+    slide.addAnimation('not-here', { effect: 'entrance_fade', duration: 500 });
     let writeError = null;
     try {
       await pptx.write({ outputType: 'nodebuffer' });
@@ -739,26 +744,27 @@ async function writeTimeChecks() {
     );
   }
 
-  // ── 口径 4：写盘期的警告回填进 slide.getAnimationWarnings() ───────────
+  // ── 口径 4：语料重建后没有降级路径，写盘期警告必须保持为空 ─────────────
   {
     const pptx = new PptxGenJS();
     const slide = pptx.addSlide();
     slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
-    slide.addAnimation('card-a', { effect: 'flipInX', duration: 1000 });
+    slide.addAnimation('card-a', { effect: 'entrance_fade', duration: 1000 });
     await pptx.write({ outputType: 'nodebuffer' });
-    const firstWrite = slide.getAnimationWarnings().length;
+    const firstWrite = slide.getAnimationWarnings();
     checkTrue(
-      '写盘期的降级警告回填进 getAnimationWarnings()',
-      firstWrite > 0,
-      brief(slide.getAnimationWarnings())
+      '写盘后的静态校验通过信息回填进 getAnimationWarnings()',
+      firstWrite.some((note) => note.indexOf('动画静态校验通过') !== -1),
+      brief(firstWrite)
     );
+    check('写盘后 getAnimationWarnings() 无重复条目', firstWrite.length, new Set(firstWrite).size);
 
     // 写第二次（write() / writeFile() 各自都会重新渲染本页），警告不能翻倍。
     await pptx.write({ outputType: 'nodebuffer' });
     check(
       '重复写盘不会让 getAnimationWarnings() 翻倍',
       slide.getAnimationWarnings().length,
-      firstWrite
+      firstWrite.length
     );
   }
 }
