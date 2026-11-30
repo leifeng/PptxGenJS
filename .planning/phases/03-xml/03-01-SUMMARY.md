@@ -233,6 +233,13 @@ OK: publish surface is exactly [dist, types]
 - **需要后续计划接手的两件事**：引擎的取整算法（D3-25 / D3-28）与隐藏时刻重算（D3-30）都还没有实现，本计划只把输入面准备好。
 - **执行期注意事项**：`.git/gsd-plan-head-before-03-02` 等账本文件是 2026-11-17 那一轮留下的陈旧值，03-02 起手时先重置账本再量提交数。
 
+## Self-Check: PASSED
+
+- 本计划改动的 10 个文件 + 4 个元数据文件逐个 `[ -f ]` 核对，全部存在。
+- 4 个提交都在 HEAD 的祖先链上：`dd4d7e9`（任务 1）、`fdd36fe`（任务 2）、`d701c698`（SUMMARY）、`36f8b16b`（元数据）。
+- 提交数按账本实测而非叙述：`git rev-list --count 5bc6bd8e..fdd36fe` = 2，与 frontmatter 的 `commits: 2` 一致（`plan_head_before` / `plan_head_after` 同源）。
+- 工作区没有本计划遗留的未跟踪文件（`git status --short` 列出的未跟踪项都是本计划开始前就存在的）。
+
 ---
 *Phase: 03-xml*
 *Completed: 2026-11-30*
