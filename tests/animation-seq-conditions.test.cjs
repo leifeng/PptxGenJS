@@ -1,43 +1,30 @@
 /**
- * tests/animation-seq-conditions.test.cjs —— mainSeq 的 `<p:seq>` 条件表回归
- * （debug 会话 node-demo-animation-noop 的第 2 个根因守卫测试）。
+ * tests/animation-seq-conditions.test.cjs —— mainSeq 的 `<p:seq>` 条件表与触发嵌套。
  *
- * 背景：`<p:seq>` 上原来只写了 `<p:cTn>`，没写 `<p:prevCondLst>` / `<p:nextCondLst>`。
- * `mainSeq` 下挂的点击组用的都是 `<p:cond delay="indefinite"/>`（等一次点击），
- * 而把「用户点击」推进进 mainSeq 的条件源正是 `<p:seq>` 的
- * `<p:nextCondLst><p:cond evt="onNext" ...><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>`。
- * 少了它，点击组永远等不到触发 —— 症状是「动画窗格里有条目，但放映时点击不播放」，
- * 与 fill 极性反了时的表现完全一样，只看动画窗格分辨不出来。
+ * 背景：`<p:seq>` 上必须同时有 `<p:prevCondLst>` / `<p:nextCondLst>`。mainSeq
+ * 下挂的点击组用 `<p:cond delay="indefinite"/>` 等一次点击，而把「用户点击」
+ * 推进 mainSeq 的条件源正是 `<p:nextCondLst>` 里的 `evt="onNext"` + `<p:sldTgt/>`。
+ * 少了它，动画窗格有条目但放映时点击不播放。
  *
- * 证据：真实 PowerPoint 15.0 导出样本
- * （`demos/node/PptxGenJS_Demo_Node/ppt/slides/slide1.xml`，= 仓根 `动画示例.xml`，
- * 82 个效果、实测可正常播放）里 `<p:prevCondLst>` / `<p:nextCondLst>` **各恰好 1 次**，
- * 都在 mainSeq 的 `<p:seq>` 上，字节见下面两个常量。
- * OOXML schema（ECMA-376 `CT_TLTimeNodeSequence`）把两者定义成 `minOccurs="0"`，
- * 所以少写不会让文件非法 —— 但 PowerPoint 自己的产物从不省。
+ * 本文件钉住的不变式（任何一条被破坏都必须变红）：
+ *   1. `<p:seq>` 的头 / 尾与真实 PowerPoint 样本逐字节一致；
+ *   2. 全文恰好各 1 个 `<p:prevCondLst>` / `<p:nextCondLst>`，都在 `<p:seq>` 上；
+ *   3. 条件语义正确（onPrev / onNext + sldTgt），且不在任何 `<p:stCondLst>` 里；
+ *   4. 默认不写 `<p:bldLst>`；
+ *   5. 触发嵌套：click / meantime / auto 三个行为 par 都是中层 par 的
+ *      `<p:childTnLst>` 直接子节点（par 深度 = 2），nodeType 依次是
+ *      clickEffect / withEffect / afterEffect，grpId 依次 0 / 1 / 2；
+ *   6. 第一个效果不能是 auto（没有可依附的前一个触发源）。
  *
- * 本文件把不变式钉死（任何一条被破坏都必须变红）：
- *   1. `<p:seq>` 的头（到 `<p:childTnLst>` 为止）与真实样本逐字节一致；
- *   2. `<p:seq>` 的尾（含两个条件表）与真实样本逐字节一致；
- *   3. 全文恰好各 1 个 `<p:prevCondLst>` / `<p:nextCondLst>`；
- *   4. 两者都挂在 `<p:seq>` 上（夹在 mainSeq 的 `</p:cTn>` 与 `</p:seq>` 之间），
- *      且顺序是 prev 在前、next 在后；
- *   5. 条件语义正确：`evt="onPrev"` / `evt="onNext"` + `<p:sldTgt/>`；
- *   6. 条件表**不在**任何 `<p:stCondLst>` 里（它们是序列级条件，不是节点起始条件）。
- *
- * 写法沿用 tests/animation-engine.test.cjs：`let failures = 0` + `check()` /
- * `checkTrue()` + 末尾 `process.exit(failures === 0 ? 0 : 1)`。
- *
- * Run with: node tests/animation-seq-conditions.test.cjs
+ * Run with: `node tests/animation-seq-conditions.test.cjs`
  */
 
 'use strict';
 
 const { loadTsModule } = require('./load-animation-module.cjs');
 
-// ── 断言工具层（与 animation-engine.test.cjs 同款，保持输出格式一致）───────
+// ── 断言工具层 ────────────────────────────────────────────────────────────
 
-/** 失败信息要短：拼出来的 XML 有几千字符，截断后仍然够定位。 */
 const MAX_LOGGED = 200;
 
 let failures = 0;
@@ -83,9 +70,62 @@ function checkTrue(label, condition, detail) {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${ok || detail === undefined ? '' : `: ${detail}`}`);
 }
 
+/**
+ * 走一遍 `<p:par>` 的嵌套深度，并标出带 presetID 的行为 par。
+ *
+ * @param {string} xml XML 文本
+ * @returns {Array<{depth: number, inner: boolean}>} 每个 `<p:par>` 一条
+ */
+function parDepth(xml) {
+  const text = String(xml);
+  const found = [];
+  const stack = [];
+  const tokenRe = /<p:par\b[^>]*>|<\/p:par>/g;
+  let token = tokenRe.exec(text);
+  while (token !== null) {
+    if (token[0] !== '</p:par>') {
+      stack.push({ start: token.index, depth: stack.length });
+    } else {
+      const open = stack.pop();
+      if (open) {
+        const body = text.slice(open.start, token.index + token[0].length);
+        found.push({ depth: open.depth, inner: body.indexOf('presetID=') !== -1 });
+      }
+    }
+    token = tokenRe.exec(text);
+  }
+  return found;
+}
+
+/**
+ * 按标签正则逐个抓属性。
+ *
+ * @param {string} xml XML 文本
+ * @param {RegExp} tagPattern 标签正则
+ * @returns {Array<Object>} 每个标签一个属性对象
+ */
+function attrsOf(xml, tagPattern) {
+  const text = String(xml);
+  const flags = tagPattern.flags.indexOf('g') === -1 ? `${tagPattern.flags}g` : tagPattern.flags;
+  const re = new RegExp(tagPattern.source, flags);
+  const found = [];
+  let tag = re.exec(text);
+  while (tag !== null) {
+    const attrs = {};
+    const attrRe = /([A-Za-z_:][-A-Za-z0-9_:.]*)="([^"]*)"/g;
+    let attr = attrRe.exec(tag[0]);
+    while (attr !== null) {
+      attrs[attr[1]] = attr[2];
+      attr = attrRe.exec(tag[0]);
+    }
+    found.push(attrs);
+    tag = re.exec(text);
+  }
+  return found;
+}
+
 // ── 模块装载 ──────────────────────────────────────────────────────────────
 
-/** `src/slide.ts` 加载失败时留 null，据此软失败而不是整文件崩掉。 */
 let slideModule = null;
 try {
   slideModule = loadTsModule('src/slide.ts');
@@ -94,11 +134,19 @@ try {
   console.log(`NOTE  src/slide.ts 加载失败：${error && error.message}`);
 }
 
+let engine = null;
+try {
+  engine = loadTsModule('src/animations/engine.ts');
+} catch (error) {
+  engine = null;
+  console.log(`NOTE  src/animations/engine.ts 加载失败：${error && error.message}`);
+}
+
 /**
- * 造一个真的 `Slide` 实例（走类本身，而不是假对象）。
+ * 造一个真的 `Slide` 实例。
  *
  * @param {Array<Object>} objects 对象数组
- * @returns {Object|null} Slide 实例（类加载失败时返回 null）
+ * @returns {Object|null} Slide 实例
  */
 function realSlide(objects) {
   const SlideClass = slideModule && slideModule.default;
@@ -117,7 +165,7 @@ function realSlide(objects) {
 }
 
 /**
- * 调 `genXmlAnimation` 并把结果 / 异常收成一对，便于断言。
+ * 调 `genXmlAnimation` 并把结果 / 异常收成一对。
  *
  * @param {Object} slide Slide 实例
  * @param {string} elId 目标 ID
@@ -146,10 +194,10 @@ const REAL_SEQ_TAIL =
   '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>' +
   '</p:seq>';
 
-// ── 用例 ──────────────────────────────────────────────────────────────────
+// ── 用例 1：单效果（实例键 entrance_fade）的 seq 条件表 ────────────────────
 
 const slide = realSlide([{ _type: 'text', options: { id: 'card-a' } }]);
-const result = generate(slide, 'card-a', { effect: 'fadeIn', duration: 500 });
+const result = generate(slide, 'card-a', { effect: 'entrance_fade', duration: 500 });
 
 if (result.error || !slide) {
   failures++;
@@ -162,19 +210,15 @@ if (result.error || !slide) {
   const seqEnd = xml.indexOf('</p:seq>');
   const seq = seqStart === -1 ? '' : xml.slice(seqStart, seqEnd + '</p:seq>'.length);
 
-  // 1) <p:seq> 的头与真实样本逐字节一致
   checkTrue('`<p:seq>` 存在', seq !== '', 'timing 里找不到 `<p:seq>`');
   check('`<p:seq>` 头部与真实 PowerPoint 样本逐字节一致', seq.slice(0, seq.indexOf('<p:par>')), REAL_SEQ_HEAD);
 
-  // 2) <p:seq> 的尾与真实样本逐字节一致（含两个条件表）
   const tailStart = seq.lastIndexOf('</p:childTnLst></p:cTn>');
   check('`<p:seq>` 尾部与真实 PowerPoint 样本逐字节一致', seq.slice(tailStart), REAL_SEQ_TAIL);
 
-  // 3) 全文恰好各 1 个条件表
   check('全文 `<p:prevCondLst>` 恰好 1 个', (xml.match(/<p:prevCondLst>/g) || []).length, 1);
   check('全文 `<p:nextCondLst>` 恰好 1 个', (xml.match(/<p:nextCondLst>/g) || []).length, 1);
 
-  // 4) 顺序：prev 在 next 之前，且都夹在 mainSeq 的 `</p:cTn>` 与 `</p:seq>` 之间
   const prevAt = xml.indexOf('<p:prevCondLst>');
   const nextAt = xml.indexOf('<p:nextCondLst>');
   const mainSeqEnd = xml.indexOf('</p:cTn>', seqStart);
@@ -184,7 +228,6 @@ if (result.error || !slide) {
     prevAt > mainSeqEnd && nextAt < seqEnd
   );
 
-  // 5) 条件语义
   checkTrue(
     'prevCondLst 用 evt="onPrev" + `<p:sldTgt/>`',
     xml.indexOf('<p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond>') !== -1
@@ -194,17 +237,74 @@ if (result.error || !slide) {
     xml.indexOf('<p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond>') !== -1
   );
 
-  // 6) 条件表不在任何 `<p:stCondLst>` 里 —— 它们是序列级条件，不是节点起始条件
   const stCondBlocks = xml.match(/<p:stCondLst>[\s\S]*?<\/p:stCondLst>/g) || [];
   checkTrue(
     '两个条件表都不在 `<p:stCondLst>` 内',
     stCondBlocks.every((block) => block.indexOf('<p:prevCondLst>') === -1 && block.indexOf('<p:nextCondLst>') === -1)
   );
 
-  // 7) 骨架没被这次改动带歪
   checkTrue('tmRoot 仍在 id="1"', xml.indexOf('<p:cTn id="1" dur="indefinite" restart="never" nodeType="tmRoot">') !== -1);
   checkTrue('mainSeq 仍是 nodeType="mainSeq"', xml.indexOf('nodeType="mainSeq"') !== -1);
-  checkTrue('`<p:bldLst>` 仍在 `<p:timing>` 内', xml.indexOf('<p:bldLst>') !== -1 && xml.indexOf('</p:bldLst>') !== -1);
+  check('默认不写 `<p:bldLst>`', xml.indexOf('<p:bldLst>'), -1);
+  check('默认不写 `<p:bldP>`', (xml.match(/<p:bldP\b/g) || []).length, 0);
+}
+
+// ── 用例 2：click / meantime / auto 的嵌套位置与 nodeType ──────────────────
+
+if (engine) {
+  const multiXml = engine.buildAnimationTiming(realSlide([{ _type: 'text', options: { id: 'card-a' } }]), 'card-a', [
+    { effect: 'entrance_fade', duration: 500, trigger: 'click' },
+    { effect: 'exit_fade', duration: 500, trigger: 'meantime' },
+    { effect: 'entrance_fade', duration: 500, trigger: 'auto' },
+  ]).xml;
+
+  const behaviorPars = parDepth(multiXml).filter((par) => par.depth === 3);
+  check('三个触发效果各有一个行为 par', behaviorPars.length, 3);
+  check(
+    '三个行为 par 都是中层 par 的 childTnLst 直接子节点（深度 3）',
+    behaviorPars.map((par) => par.depth),
+    [3, 3, 3]
+  );
+
+  const behaviors = attrsOf(multiXml, /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/g);
+  check(
+    '三个行为的 nodeType 依次是 clickEffect / withEffect / afterEffect',
+    behaviors.map((one) => one.nodeType),
+    ['clickEffect', 'withEffect', 'afterEffect']
+  );
+  check(
+    '三个行为的 grpId 依次是 0 / 1 / 2',
+    behaviors.map((one) => one.grpId),
+    ['0', '1', '2']
+  );
+  check(
+    '三个行为都带 presetClass（entr / exit / entr）',
+    behaviors.map((one) => one.presetClass),
+    ['entr', 'exit', 'entr']
+  );
+}
+
+// ── 用例 3：第一个效果不能是 auto ─────────────────────────────────────────
+
+if (engine) {
+  let firstAutoError = null;
+  try {
+    engine.buildAnimationTiming(realSlide([{ _type: 'text', options: { id: 'card-a' } }]), 'card-a', {
+      effect: 'entrance_fade',
+      duration: 500,
+      trigger: 'auto',
+    });
+  } catch (error) {
+    firstAutoError = error;
+  }
+  checkTrue('第一个效果 trigger=auto 抛错', firstAutoError !== null);
+  checkTrue(
+    '错误文案说明第一个效果不能是 afterEffect、没有可依附的触发源',
+    firstAutoError !== null &&
+      firstAutoError.message.indexOf('第一个效果不能是 afterEffect') !== -1 &&
+      firstAutoError.message.indexOf('没有可依附的前一个触发源') !== -1,
+    firstAutoError ? firstAutoError.message : ''
+  );
 }
 
 // ── 汇总 ──────────────────────────────────────────────────────────────────

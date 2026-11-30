@@ -1,37 +1,37 @@
 /**
- * 计划 02-04 / Task 1 —— 注册表完整性断言。
+ * tests/animation-registry.test.cjs —— 语料重建后的注册表完整性断言（03-04 Task 2）。
  *
- * 这一层只钉「表本身」的事实，不碰解析器的校验语义（那是 Task 2/3 的两个
- * dedicated 断言文件的事）：
+ * 这一层只钉「表本身」的事实与三条公开查询路径，不碰渲染语义：
  *
- *   1. 注册表正好 117 条，四类分布 in 58 / out 46 / attention 12 / path 1；
- *   2. 清单逐名对照（防止改名、漏名、多写一个不在目录里的名字，D-18）；
- *   3. 每条 presetKeys 非空、每个 key 都能查到模板；
- *   4. 模板的 presetClass 与条目的 type 同族 —— 两侧都走 `PRESET_CLASS` 枚举，
- *      不做字符串比较；
- *   5. match / degraded / note / degrade / directionEncoding / defaultFill 的
- *      组合自洽（D-11、D-12、D-23）；
- *   6. 组合体（D-13）只有 backIn* / backOut* / tada 这些名字，其它条目必须一张模板；
- *   7. `getTemplateByPresetKey(entry.presetKeys[0])` 与
- *      `resolveEffect(name).templates[0]` 逐字节相同（D-15 两条查询路径必须一致）。
+ *   1. 注册表正好 103 条；**双族口径**：
+ *      - 按 `type` 分：in 56 / out 24 / attention 22 / path 1；
+ *      - 按实例键名字前缀分：entrance 64 / emphasis 14 / exit 24 / path 1；
+ *      - 8 个 entrance_spin_* 的 presetClass 是 emph，因此按 type 落在 attention；
+ *   2. 每条都是实例键：presetKeys === [effect]，presetClass 与 type 同族；
+ *   3. 每条来自语料（source='corpus'），defaultFill='hold'，defaultDuration 是 ≥1 整数；
+ *   4. resolveEffect / getTemplateByPresetKey / getEffectByPreset 三条查询路径一致；
+ *   5. 错误码 E-ANIM-101/103/104/105/106 与原型名防御；
+ *   6. 旧的 presetKey 参数面导出（listParamsKeysForPresetKey /
+ *      validateParamsForPresetKey）**不存在**（D3-38 参数面关闭）。
  *
  * Run with: `node tests/animation-registry.test.cjs`
  */
+'use strict';
+
 const path = require('path');
 const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs'));
 
 const registry = loadTsModule('src/animations/registry.ts');
 const engine = loadTsModule('src/animations/engine.ts');
-const templateTables = {
-  entr: loadTsModule('src/animations/entrance.ts').entranceTemplates,
-  emph: loadTsModule('src/animations/emphasis.ts').emphasisTemplates,
-  exit: loadTsModule('src/animations/exit.ts').exitTemplates,
-  path: loadTsModule('src/animations/path.ts').pathTemplates,
-};
 
 const MAX_LOGGED = 140;
 
-/** 失败信息要短：模板 XML 有几千字符，截断后仍然够定位。 */
+/**
+ * 把取值压成单行可打印文本。
+ *
+ * @param {any} value 取值
+ * @returns {string} 单行文本
+ */
 function brief(value) {
   const text = JSON.stringify(value);
   if (typeof text !== 'string') return String(text);
@@ -40,235 +40,285 @@ function brief(value) {
 
 let failures = 0;
 let checks = 0;
+
+/**
+ * 比较两个值（按 JSON 结构比）。
+ *
+ * @param {string} label 断言名
+ * @param {any} actual 实际值
+ * @param {any} expected 期望值
+ */
 function check(label, actual, expected) {
   checks++;
   const ok = JSON.stringify(actual) === JSON.stringify(expected);
   if (!ok) failures++;
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: got ${brief(actual)} expected ${brief(expected)}`);
 }
+
+/**
+ * 断言一个布尔条件。
+ *
+ * @param {string} label 断言名
+ * @param {boolean} condition 条件
+ * @param {string} [detail] 失败时补充说明
+ */
 function checkTrue(label, condition, detail) {
   checks++;
   if (!condition) failures++;
   console.log(`${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? `: ${detail}` : ''}`);
 }
 
-/** 效果类别 ⇒ presetClass（家族映射只有一份，由引擎导出；D-12 / 03-04 T1）。 */
-const { TYPE_TO_PRESET_CLASS } = engine;
+/**
+ * 调用一个函数并收集异常。
+ *
+ * @param {Function} fn 待调用函数
+ * @returns {{value: any, error: Error|null}} 结果与异常
+ */
+function capture(fn) {
+  try {
+    return { value: fn(), error: null };
+  } catch (error) {
+    return { value: undefined, error };
+  }
+}
 
-/** 目录 §4 的 117 个效果名（52 + 46 之外的 12 强调 + 1 路径都在这）。 */
-const EXPECTED_EFFECTS = {
-  in: [
-    'backInDown', 'backInLeft', 'backInRight', 'backInUp', 'bounceIn', 'bounceInDown',
-    'bounceInLeft', 'bounceInRight', 'bounceInUp', 'fadeIn', 'fadeInBottomLeft',
-    'fadeInBottomRight', 'fadeInDown', 'fadeInDownBig', 'fadeInLeft', 'fadeInLeftBig',
-    'fadeInRight', 'fadeInRightBig', 'fadeInTopLeft', 'fadeInTopRight', 'fadeInUp',
-    'fadeInUpBig', 'flipInX', 'flipInY', 'fxAppear', 'fxBlindsH', 'fxBlindsV', 'fxBoxIn',
-    'fxCheckerboardAcross', 'fxCheckerboardDown', 'fxDissolve', 'fxPeek', 'fxRandomBarsH',
-    'fxRandomBarsV', 'fxSplit', 'fxStretch', 'fxStrips', 'fxWheelIn1', 'fxWheelIn2',
-    'fxWheelIn4', 'fxWheelIn8', 'fxWipeIn', 'lightSpeedInLeft', 'lightSpeedInRight',
-    'rotateIn', 'rotateInDownLeft', 'rotateInDownRight', 'rotateInUpLeft', 'rotateInUpRight',
-    'slideInDown', 'slideInLeft', 'slideInRight', 'slideInUp', 'zoomIn', 'zoomInDown',
-    'zoomInLeft', 'zoomInRight', 'zoomInUp',
-  ],
-  out: [
-    'backOutDown', 'backOutLeft', 'backOutRight', 'backOutUp', 'bounceOut', 'bounceOutDown',
-    'bounceOutLeft', 'bounceOutRight', 'bounceOutUp', 'fadeOut', 'fadeOutBottomLeft',
-    'fadeOutBottomRight', 'fadeOutDown', 'fadeOutDownBig', 'fadeOutLeft', 'fadeOutLeftBig',
-    'fadeOutRight', 'fadeOutRightBig', 'fadeOutTopLeft', 'fadeOutTopRight', 'fadeOutUp',
-    'fadeOutUpBig', 'flipOutX', 'flipOutY', 'fxBoxOut', 'fxWheelOut1', 'fxWheelOut2',
-    'fxWheelOut4', 'fxWheelOut8', 'fxWipeOut', 'lightSpeedOutLeft', 'lightSpeedOutRight',
-    'rotateOut', 'rotateOutDownLeft', 'rotateOutDownRight', 'rotateOutUpLeft',
-    'rotateOutUpRight', 'slideOutDown', 'slideOutLeft', 'slideOutRight', 'slideOutUp',
-    'zoomOut', 'zoomOutDown', 'zoomOutLeft', 'zoomOutRight', 'zoomOutUp',
-  ],
-  attention: [
-    'bounce', 'flash', 'headShake', 'heartBeat', 'jello', 'pulse', 'rubberBand',
-    'shakeX', 'shakeY', 'swing', 'tada', 'wobble',
-  ],
-  path: ['fxMotionPathLine'],
-};
+// ── 1. 总量与双族分布 ────────────────────────────────────────────────────
 
-const EXPECTED_COUNTS = { in: 58, out: 46, attention: 12, path: 1 };
-const EXPECTED_TOTAL = 117;
-const FAMILIES = ['in', 'out', 'attention', 'path'];
+const EXPECTED_TOTAL = 103;
+const TYPE_COUNTS = { in: 56, out: 24, attention: 22, path: 1 };
+const PREFIX_COUNTS = { emphasis: 14, entrance: 64, exit: 24, path: 1 };
+const SPIN_CROSS_FAMILY = [
+  'entrance_spin_full_ccw',
+  'entrance_spin_full_cw',
+  'entrance_spin_half_ccw',
+  'entrance_spin_half_cw',
+  'entrance_spin_quarter_ccw',
+  'entrance_spin_quarter_cw',
+  'entrance_spin_two_turns_ccw',
+  'entrance_spin_two_turns_cw',
+];
 
-// ── 1. 总量与分布 ────────────────────────────────────────────────────
 const allEffects = registry.listEffects();
-check('注册表条目总数（§4 目录共 117 个效果名）', allEffects.length, EXPECTED_TOTAL);
-
-for (const family of FAMILIES) {
-  check(`listEffects('${family}') 条数`, registry.listEffects(family).length, EXPECTED_COUNTS[family]);
-}
-
-const summed = FAMILIES.reduce((sum, family) => sum + registry.listEffects(family).length, 0);
-check('四类条数之和等于总数', summed, EXPECTED_TOTAL);
-
-// ── 2. 逐名对照 ──────────────────────────────────────────────────────
-for (const family of FAMILIES) {
-  const actual = registry.listEffects(family).slice().sort();
-  const expected = EXPECTED_EFFECTS[family].slice().sort();
-  check(`listEffects('${family}') 清单与目录一致`, actual, expected);
-}
-
-const flattened = FAMILIES.reduce((acc, family) => acc.concat(EXPECTED_EFFECTS[family]), []);
-check('117 名清单自身没有重复名', new Set(flattened).size, EXPECTED_TOTAL);
+check('注册表条目总数 = 103（104 页语料 − 页面 64/65 共用一个键）', allEffects.length, EXPECTED_TOTAL);
+check('listEffects() 按名字升序（稳定输出）', allEffects, allEffects.slice().sort());
 check('注册表清单没有重复名', new Set(allEffects).size, EXPECTED_TOTAL);
 
-// ── 3. 每条的 presetKeys / 模板 / presetClass ────────────────────────
-const comboEffects = [];
-for (const effect of allEffects) {
-  const entry = registry.ANIMATION_REGISTRY[effect];
-  checkTrue(`[${effect}] 条目按名字登记`, entry && entry.effect === effect);
-  checkTrue(`[${effect}] presetKeys 非空`, Array.isArray(entry.presetKeys) && entry.presetKeys.length > 0);
+for (const type of Object.keys(TYPE_COUNTS)) {
+  check(`listEffects('${type}') 条数`, registry.listEffects(type).length, TYPE_COUNTS[type]);
+}
+check(
+  '四类（type 口径）条数之和等于总数',
+  Object.keys(TYPE_COUNTS).reduce((sum, type) => sum + registry.listEffects(type).length, 0),
+  EXPECTED_TOTAL
+);
 
-  for (const presetKey of entry.presetKeys) {
-    let xml = '';
-    try {
-      xml = registry.getTemplateByPresetKey(presetKey);
-    } catch (error) {
-      checkTrue(`[${effect}] presetKey ${presetKey} 可解析`, false, error.message);
-      continue;
-    }
-    checkTrue(`[${effect}] presetKey ${presetKey} 返回非空模板`, typeof xml === 'string' && xml.length > 0);
+const prefixOf = (name) => name.split('_')[0];
+const prefixCounts = {};
+for (const name of allEffects) {
+  const prefix = prefixOf(name);
+  prefixCounts[prefix] = (prefixCounts[prefix] || 0) + 1;
+}
+check('按实例键名字前缀分族的条数', prefixCounts, PREFIX_COUNTS);
+check(
+  '按名字前缀分族的条数之和等于总数',
+  Object.keys(PREFIX_COUNTS).reduce((sum, prefix) => sum + prefixCounts[prefix], 0),
+  EXPECTED_TOTAL
+);
 
-    const className = presetKey.split(':')[0];
-    const template = templateTables[className] && templateTables[className][presetKey];
-    checkTrue(`[${effect}] presetKey ${presetKey} 在 ${className} 模板表里`, Boolean(template));
-    if (!template) continue;
-    check(
-      `[${effect}] ${presetKey} 的 presetClass 与 type='${entry.type}' 同族（PRESET_CLASS）`,
-      template.presetClass,
-      TYPE_TO_PRESET_CLASS[entry.type]
-    );
-  }
+// 双族口径的差值就是 8 个 spin：名字在 entrance_* 族，presetClass 却是 emph。
+const nameClassMismatches = allEffects.filter((name) => {
+  const entry = registry.ANIMATION_REGISTRY[name];
+  const prefix = prefixOf(name);
+  const expectedClass = { entrance: 'entr', emphasis: 'emph', exit: 'exit', path: 'path' }[prefix];
+  return entry.presetClass !== expectedClass;
+});
+check('名字前缀与 presetClass 不一致的条目恰好是 8 个 entrance_spin_*', nameClassMismatches.slice().sort(), SPIN_CROSS_FAMILY);
 
-  checkTrue(
-    `[${effect}] match 取值合法`,
-    ['exact', 'approx', 'none'].indexOf(entry.match) !== -1,
-    entry.match
-  );
-  checkTrue(
-    `[${effect}] directionEncoding 取值合法`,
-    ['key', 'params', 'none'].indexOf(entry.directionEncoding) !== -1,
-    entry.directionEncoding
-  );
-  check(`[${effect}] defaultFill 为 hold（D-23）`, entry.defaultFill, 'hold');
-
-  if (entry.match !== 'exact') {
-    checkTrue(`[${effect}] 非精确映射带 note`, typeof entry.note === 'string' && entry.note.length > 0);
-  }
-  if (entry.degraded) {
-    checkTrue(`[${effect}] degraded 必须带 degrade 说明（D-11）`, typeof entry.degrade === 'string' && entry.degrade.length > 0);
-  }
-
-  // ── 4. D-13 组合体白名单 ────────────────────────────────────────────
-  if (entry.presetKeys.length > 1) {
-    comboEffects.push(effect);
-  }
-  const isCombo = entry.presetKeys.length === 2;
-  const allowedCombo = /^back(In|Out)/.test(effect) || effect === 'tada';
-  checkTrue(
-    `[${effect}] 组合体规则（D-13）：${allowedCombo ? '两张模板' : '一张模板'}`,
-    allowedCombo ? isCombo : entry.presetKeys.length === 1,
-    `presetKeys=${JSON.stringify(entry.presetKeys)}`
-  );
+for (const name of SPIN_CROSS_FAMILY) {
+  check(`[${name}] 的 type 是 attention（presetClass=emph）`, registry.ANIMATION_REGISTRY[name].type, 'attention');
 }
 
-check('组合体恰好是 backIn* / backOut* / tada', comboEffects.slice().sort(), [
-  'backInDown', 'backInLeft', 'backInRight', 'backInUp',
-  'backOutDown', 'backOutLeft', 'backOutRight', 'backOutUp',
-  'tada',
-]);
+// ── 2. 每条条目的字段自洽 ────────────────────────────────────────────────
 
-// ── 5. 两条查询路径必须一致（D-15）───────────────────────────────────
-for (const effect of allEffects) {
-  const entry = registry.ANIMATION_REGISTRY[effect];
-  const resolved = registry.resolveEffect(effect);
-  check(`[${effect}] resolveEffect().presetKeys 与条目一致`, resolved.presetKeys, entry.presetKeys);
+const { TYPE_TO_PRESET_CLASS } = engine;
+check('TYPE_TO_PRESET_CLASS 是四类到 presetClass 的唯一映射', TYPE_TO_PRESET_CLASS, {
+  in: 'entr',
+  out: 'exit',
+  attention: 'emph',
+  path: 'path',
+});
+
+for (const name of allEffects) {
+  const entry = registry.ANIMATION_REGISTRY[name];
+  checkTrue(`[${name}] 按名字登记（entry.effect === key）`, entry && entry.effect === name);
+  check(`[${name}] 只有一张模板（实例键）`, entry.presetKeys, [name]);
+  check(`[${name}] presetClass 与 type 同族`, entry.presetClass, TYPE_TO_PRESET_CLASS[entry.type]);
+  check(`[${name}] source 是 corpus`, entry.source, 'corpus');
+  check(`[${name}] defaultFill 是 hold`, entry.defaultFill, 'hold');
+  checkTrue(
+    `[${name}] defaultDuration 是 ≥ 1 的整数`,
+    Number.isInteger(entry.defaultDuration) && entry.defaultDuration >= 1,
+    String(entry.defaultDuration)
+  );
+  checkTrue(
+    `[${name}] presetId / presetSubtype 是非负整数`,
+    Number.isInteger(entry.presetId) && entry.presetId >= 0 && Number.isInteger(entry.presetSubtype) && entry.presetSubtype >= 0,
+    `${entry.presetId}/${entry.presetSubtype}`
+  );
+  check(`[${name}] match 是 exact（语料一一对应）`, entry.match, 'exact');
+  check(`[${name}] directionEncoding 是 none（方向折进键名）`, entry.directionEncoding, 'none');
+  checkTrue(`[${name}] 没有组合体（isCombo 不存在）`, entry.isCombo === undefined);
+  checkTrue(`[${name}] 没有降级说明（degraded 不存在）`, entry.degraded === undefined);
+}
+
+// ── 3. 三条查询路径一致 ──────────────────────────────────────────────────
+
+for (const name of allEffects) {
+  const entry = registry.ANIMATION_REGISTRY[name];
+  const resolved = registry.resolveEffect(name);
+  check(`[${name}] resolveEffect().presetKeys === 条目 presetKeys`, resolved.presetKeys, entry.presetKeys);
+  checkTrue(
+    `[${name}] resolveEffect().templates 与 presetKeys 等长`,
+    resolved.templates.length === entry.presetKeys.length && resolved.templates.length === 1
+  );
   check(
-    `[${effect}] templates[0] 与 getTemplateByPresetKey(presetKeys[0]) 逐字节一致`,
+    `[${name}] templates[0] 与 getTemplateByPresetKey(key) 逐字节一致`,
     resolved.templates[0],
     registry.getTemplateByPresetKey(entry.presetKeys[0])
   );
+  check(`[${name}] 解析无警告（参数面已关闭）`, resolved.warnings, []);
+
+  // 同一个 preset 三元组可能对应多个实例键（如 entrance_fly_* 八个方向共用
+  // presetID=2）。getEffectByPreset 返回的是**整个三元组**，不是单条。
+  const group = allEffects
+    .filter((other) => {
+      const candidate = registry.ANIMATION_REGISTRY[other];
+      // getEffectByPreset 的三元组查询按 presetClass + presetId 归组
+      // （presetSubtype 不参与分组，见 registry.ts 的实现）。
+      return candidate.presetClass === entry.presetClass && candidate.presetId === entry.presetId;
+    })
+    .sort();
+  const byPreset = registry.getEffectByPreset(entry.presetClass, entry.presetId);
+  check(`[${name}] getEffectByPreset 命中同三元组的全部实例键`, byPreset.presetKeys.slice().sort(), group);
+  check(`[${name}] getEffectByPreset 的 isCombo=${group.length > 1}`, byPreset.isCombo, group.length > 1);
+  check(`[${name}] getEffectByPreset 的 isPath=${entry.type === 'path'}`, byPreset.isPath, entry.type === 'path');
+  check(`[${name}] getEffectByPreset 的 templateCount=${group.length}`, byPreset.templateCount, group.length);
+}
+
+// 已知三元组抽查：旧三元组现在只是查询参数，不再是 presetKey。
+check('entr:10:0 命中 entrance_fade', registry.getEffectByPreset('entr', 10, 0).presetKeys, ['entrance_fade']);
+check('exit:10:0 命中 exit_fade', registry.getEffectByPreset('exit', 10, 0).presetKeys, ['exit_fade']);
+check('emph:35:0 命中 emphasis_blink', registry.getEffectByPreset('emph', 35, 0).presetKeys, ['emphasis_blink']);
+check('path:63:0 命中 path_right 且 isPath=true', registry.getEffectByPreset('path', 63, 0), {
+  found: true,
+  presetKeys: ['path_right'],
+  isCombo: false,
+  isPath: true,
+  templateCount: 1,
+});
+check('未登记的 entr:999:0 返回 found=false 且空键', registry.getEffectByPreset('entr', 999, 0), {
+  found: false,
+  presetKeys: [],
+  isCombo: false,
+  isPath: false,
+  templateCount: 0,
+});
+
+const flyGroup = registry.getEffectByPreset('entr', 2, 4);
+checkTrue(
+  'entr:2:4 是一个多实例组（entrance_fly_* 共 8 个方向）',
+  flyGroup.isCombo === true && flyGroup.presetKeys.length === 8 && flyGroup.templateCount === 8,
+  brief(flyGroup)
+);
+
+// ── 4. 错误码与原型名防御 ────────────────────────────────────────────────
+
+const unknown = capture(() => registry.resolveEffect('fadeIn'));
+checkTrue('未知效果名抛错', unknown.error !== null);
+checkTrue(
+  '未知效果名的错误码是 E-ANIM-101，并列出 103 个实例键',
+  unknown.error !== null &&
+    unknown.error.message.indexOf('E-ANIM-101') !== -1 &&
+    unknown.error.message.indexOf('共 103 个') !== -1 &&
+    unknown.error.message.indexOf('entrance_fade') !== -1 &&
+    unknown.error.message.indexOf('exit_fade') !== -1,
+  unknown.error ? unknown.error.message : ''
+);
+checkTrue(
+  '未知效果名的分族清单是 emphasis / entrance / exit / path（名字前缀口径）',
+  unknown.error !== null &&
+    unknown.error.message.indexOf('emphasis（14 个）') !== -1 &&
+    unknown.error.message.indexOf('entrance（64 个）') !== -1 &&
+    unknown.error.message.indexOf('exit（24 个）') !== -1 &&
+    unknown.error.message.indexOf('path（1 个）') !== -1,
+  unknown.error ? unknown.error.message : ''
+);
+
+const direction = capture(() => registry.resolveEffect('entrance_fade', { direction: 'left' }));
+checkTrue(
+  'direction 被拒（E-ANIM-104）且指出方向已折进键名',
+  direction.error !== null &&
+    direction.error.message.indexOf('E-ANIM-104') !== -1 &&
+    direction.error.message.indexOf('不再接受 direction') !== -1,
+  direction.error ? direction.error.message : ''
+);
+
+const params = capture(() => registry.resolveEffect('entrance_fade', { params: { direction: 'left' } }));
+checkTrue(
+  'params 任何键都被拒（E-ANIM-105）',
+  params.error !== null &&
+    params.error.message.indexOf('E-ANIM-105') !== -1 &&
+    params.error.message.indexOf('不接受参数') !== -1 &&
+    params.error.message.indexOf('direction') !== -1,
+  params.error ? params.error.message : ''
+);
+
+const typeMismatch = capture(() => registry.resolveEffect('entrance_fade', { type: 'out' }));
+checkTrue(
+  'type 与效果家族不符时报 E-ANIM-103',
+  typeMismatch.error !== null &&
+    typeMismatch.error.message.indexOf('E-ANIM-103') !== -1 &&
+    typeMismatch.error.message.indexOf('属于 "in"') !== -1 &&
+    typeMismatch.error.message.indexOf('请求为 "out"') !== -1,
+  typeMismatch.error ? typeMismatch.error.message : ''
+);
+
+const legacyPresetKey = capture(() => registry.getTemplateByPresetKey('entr:10:0'));
+checkTrue(
+  '旧三元组 presetKey 被拒（E-ANIM-106）',
+  legacyPresetKey.error !== null &&
+    legacyPresetKey.error.message.indexOf('E-ANIM-106') !== -1 &&
+    legacyPresetKey.error.message.indexOf('已不再作为键') !== -1,
+  legacyPresetKey.error ? legacyPresetKey.error.message : ''
+);
+
+for (const name of ['toString', 'hasOwnProperty']) {
+  const guarded = capture(() => registry.resolveEffect(name));
   checkTrue(
-    `[${effect}] templates 数量与 presetKeys 数量一致`,
-    resolved.templates.length === entry.presetKeys.length
+    `原型名 ${name} 按未知效果名拒绝（E-ANIM-101）`,
+    guarded.error !== null && guarded.error.message.indexOf('E-ANIM-101') !== -1,
+    guarded.error ? guarded.error.message : '没有抛错'
+  );
+}
+for (const name of ['__proto__', 'constructor']) {
+  const guarded = capture(() => registry.resolveEffect(name));
+  checkTrue(
+    `保留属性名 ${name} 被原型防御拒绝（E-ANIM-102）`,
+    guarded.error !== null && guarded.error.message.indexOf('E-ANIM-102') !== -1,
+    guarded.error ? guarded.error.message : '没有抛错'
   );
 }
 
-// ── 6. presetKey 入口的参数面（03-04 T1）───────────────────────────────
-// presetKey 入口过去绕过注册表的参数校验；03-04 起由 registry 提供
-// listParamsKeysForPresetKey / validateParamsForPresetKey 两个导出兜底，
-// 键白名单取「命中该 presetKey 的效果条目的 paramsRules」。
+// ── 5. 参数面导出必须不存在（D3-38）─────────────────────────────────────
+
+check('注册表不再导出 listParamsKeysForPresetKey', Object.prototype.hasOwnProperty.call(registry, 'listParamsKeysForPresetKey'), false);
 check(
-  'entr:3:10 的参数白名单 = --ppt-reveal-pos + --ppt-slat',
-  registry.listParamsKeysForPresetKey('entr:3:10'),
-  ['--ppt-reveal-pos', '--ppt-slat']
+  '注册表不再导出 validateParamsForPresetKey',
+  Object.prototype.hasOwnProperty.call(registry, 'validateParamsForPresetKey'),
+  false
 );
-check(
-  'entr:10:0 命中的效果没有 paramsRules ⇒ 白名单为空',
-  registry.listParamsKeysForPresetKey('entr:10:0'),
-  []
-);
-
-check(
-  'entr:3:10 接受 --ppt-reveal-pos 并返回转义副本',
-  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-reveal-pos': '0% 0%' }),
-  { '--ppt-reveal-pos': '0% 0%' }
-);
-
-let presetKeyUnknownKeyError = null;
-try {
-  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-nope': '1px' });
-} catch (err) {
-  presetKeyUnknownKeyError = err;
-}
-checkTrue('entr:3:10 拒绝未知参数键', presetKeyUnknownKeyError !== null);
-checkTrue(
-  'entr:3:10 的未知参数错误消息列出可用键',
-  presetKeyUnknownKeyError !== null &&
-    presetKeyUnknownKeyError.message.indexOf('--ppt-reveal-pos') !== -1 &&
-    presetKeyUnknownKeyError.message.indexOf('--ppt-slat') !== -1,
-  presetKeyUnknownKeyError ? presetKeyUnknownKeyError.message : ''
-);
-checkTrue(
-  'entr:3:10 的未知参数错误前缀是 validateParamsForPresetKey',
-  presetKeyUnknownKeyError !== null &&
-    presetKeyUnknownKeyError.message.indexOf('ERROR: validateParamsForPresetKey() error:') === 0
-);
-
-let presetKeyEmptyError = null;
-try {
-  registry.validateParamsForPresetKey('entr:10:0', { '--ppt-reveal-pos': '0% 0%' });
-} catch (err) {
-  presetKeyEmptyError = err;
-}
-checkTrue('entr:10:0 拒绝任何参数键', presetKeyEmptyError !== null);
-
-let presetKeyRangeError = null;
-try {
-  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-slat': '1px' });
-} catch (err) {
-  presetKeyRangeError = err;
-}
-checkTrue(
-  'entr:3:10 的 --ppt-slat 复用键自身的区间规则（下限 4）',
-  presetKeyRangeError !== null && presetKeyRangeError.message.indexOf('小于下限 4') !== -1,
-  presetKeyRangeError ? presetKeyRangeError.message : ''
-);
-
-let presetKeyNonStringError = null;
-try {
-  registry.validateParamsForPresetKey('entr:3:10', { '--ppt-slat': 16 });
-} catch (err) {
-  presetKeyNonStringError = err;
-}
-checkTrue(
-  'entr:3:10 的参数值非字符串时报错',
-  presetKeyNonStringError !== null &&
-    presetKeyNonStringError.message.indexOf('必须是字符串') !== -1,
-  presetKeyNonStringError ? presetKeyNonStringError.message : ''
-);
+check('注册表兼容层只剩 escapeTemplateValue', typeof registry.escapeTemplateValue, 'function');
+check('escapeTemplateValue 转义 XML 元字符', registry.escapeTemplateValue('<&>"'), '&lt;&amp;&gt;&quot;');
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

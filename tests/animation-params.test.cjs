@@ -1,38 +1,77 @@
 /**
- * 计划 02-04 / Task 3 —— 参数校验断言（逐条钉文档 §6 / §8 第⑦项与 D-20）。
+ * tests/animation-params.test.cjs —— 参数面关闭与 easing 数值化的断言（03-04 Task 2）。
  *
- * 规矩：参数（params）是「效果的可调旋钮」，不是自由字段。这一层要求 ——
+ * 语料重建后（D3-38）动画参数面**整体关闭**：
  *
- *   1. 键必须在该效果的 D-20 清单里，未知键直接抛错，绝不忽略后继续；
- *   2. 值一律是字符串（数字、对象、数组都不收）；
- *   3. 值的形状要在白名单里：裸数字、px、%、deg、`var(--ppt-*)`、
- *      `calc(var(--ppt-*) * -1)`，以及两段坐标（如 `"0% 0%"`）；
- *   4. 带 min/max 的参数必须是有限数值并落在文档 §6 的区间内；
- *   5. 会破坏 XML 的字符（`<` `>` `"` `'` 与换行）一律拒绝。
- *
- * 另外把 D-23 的默认时长一并钉住：animate.css 家族 1000 ms、`fx*` 700 ms、
- * `fxAppear` 100 ms；退场与路径的结束填充是 hold（§8 第⑨项）。
+ *   1. `params` 里出现任何键都抛 E-ANIM-105，并说明「库内 103 条模板无参数面，
+ *      效果参数已折进实例键名」；
+ *   2. `params: {}` 是唯一的合法形态，效果与不传 params 逐字节相同（零影响）；
+ *   3. `easing` 只接受数值型 `{ accel?, decel? }`（千分比 0–100000），
+ *      CSS 字符串（ease-in / linear…）一律拒绝（D3-37）；
+ *   4. 未知效果名的错误信息列全 103 个实例键；大小写敏感；
+ *   5. type 必须与效果家族一致；原型名 / 保留属性名走防御分支。
  *
  * Run with: `node tests/animation-params.test.cjs`
  */
+'use strict';
+
 const path = require('path');
 const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs'));
 
 const registry = loadTsModule('src/animations/registry.ts');
+const engine = loadTsModule('src/animations/engine.ts');
+
+const MAX_LOGGED = 200;
+
+/**
+ * 把取值压成单行可打印文本。
+ *
+ * @param {any} value 取值
+ * @returns {string} 单行文本
+ */
+function brief(value) {
+  const text = JSON.stringify(value);
+  if (typeof text !== 'string') return String(text);
+  return text.length > MAX_LOGGED ? `${text.slice(0, MAX_LOGGED)}…(${text.length} chars)` : text;
+}
 
 let failures = 0;
 let checks = 0;
+
+/**
+ * 比较两个值（按 JSON 结构比）。
+ *
+ * @param {string} label 断言名
+ * @param {any} actual 实际值
+ * @param {any} expected 期望值
+ */
 function check(label, actual, expected) {
   checks++;
   const ok = JSON.stringify(actual) === JSON.stringify(expected);
   if (!ok) failures++;
-  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: got ${JSON.stringify(actual)} expected ${JSON.stringify(expected)}`);
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}: got ${brief(actual)} expected ${brief(expected)}`);
 }
+
+/**
+ * 断言一个布尔条件。
+ *
+ * @param {string} label 断言名
+ * @param {boolean} condition 条件
+ * @param {string} [detail] 失败时补充说明
+ */
 function checkTrue(label, condition, detail) {
   checks++;
   if (!condition) failures++;
   console.log(`${condition ? 'PASS' : 'FAIL'}  ${label}${detail ? `: ${detail}` : ''}`);
 }
+
+/**
+ * 断言一次调用抛错，并且错误文案包含全部 needle。
+ *
+ * @param {string} label 断言名
+ * @param {Function} run 待调用函数
+ * @param {Array<string>} needles 必须出现的子串
+ */
 function expectThrow(label, run, needles) {
   checks++;
   let error = null;
@@ -49,148 +88,200 @@ function expectThrow(label, run, needles) {
   const missing = needles.filter((needle) => error.message.indexOf(needle) === -1);
   if (missing.length > 0) {
     failures++;
-    console.log(`FAIL  ${label}: 错误信息缺少 ${JSON.stringify(missing)}；实际：${error.message.slice(0, 200)}`);
+    console.log(`FAIL  ${label}: 错误信息缺少 ${JSON.stringify(missing)}；实际：${error.message.slice(0, 240)}`);
     return;
   }
   console.log(`PASS  ${label}: ${error.message.slice(0, 96)}…`);
 }
 
-// ── 1. 键必须来自 D-20 清单 ─────────────────────────────────────────
+/**
+ * 造一个只带 `_slideObjects` 的假 slide。
+ *
+ * @param {string} id 目标 ID
+ * @returns {{_slideObjects: Array<Object>}} 假 slide
+ */
+function makeSlide(id) {
+  return { _slideObjects: [{ _type: 'text', options: { id } }] };
+}
+
+// ── 1. 任何 params 键都拒绝（D3-38）────────────────────────────────────
+
+const ALL = registry.listEffects();
+check('注册表共 103 条实例键', ALL.length, 103);
+
+for (const effect of ALL) {
+  expectThrow(
+    `[${effect}] params 任意键都抛 E-ANIM-105`,
+    () => registry.resolveEffect(effect, { params: { '--ppt-anything': '1' } }),
+    ['E-ANIM-105', '不接受参数', '--ppt-anything', '103', '实例键名']
+  );
+}
+
+for (const key of ['direction', '--ppt-scale', '--ppt-slat', 'x', '0']) {
+  expectThrow(
+    `旧参数键 ${JSON.stringify(key)} 也不再接受`,
+    () => registry.resolveEffect('entrance_fade', { params: { [key]: '1' } }),
+    ['E-ANIM-105', '不接受参数', key]
+  );
+}
+
+// 多个键同时出现时，错误必须点名其中一个（不是静默忽略）。
 expectThrow(
-  '完全不认识的参数键必须抛错',
-  () => registry.resolveEffect('fadeIn', { params: { '--ppt-bogus': '1' } }),
-  ['不接受参数', '--ppt-bogus', 'D-20']
-);
-expectThrow(
-  'D-20 里有、但不是这个效果的键也必须抛错',
-  () => registry.resolveEffect('fxStretch', { params: { '--ppt-slat': '24px' } }),
-  ['不接受参数', '--ppt-slat']
-);
-expectThrow(
-  '没有参数的效果传任何参数都要抛错',
-  () => registry.resolveEffect('fadeInRight', { params: { '--ppt-scale': '1' } }),
-  ['不接受参数']
+  'params 多个键同时出现仍然抛错并点名',
+  () => registry.resolveEffect('entrance_fade', { params: { alpha: '1', beta: '2' } }),
+  ['E-ANIM-105', '不接受参数']
 );
 
-// ── 2. 值必须是字符串 ───────────────────────────────────────────────
-for (const bad of [1.4, { value: '1' }, ['1.4'], null]) {
+// ── 2. params: {} 是唯一合法形态（零影响）──────────────────────────────
+
+for (const effect of ['entrance_fade', 'exit_fade', 'emphasis_teeter', 'path_right']) {
+  const without = registry.resolveEffect(effect);
+  const empty = registry.resolveEffect(effect, { params: {} });
+  check(`[${effect}] params={} 不改变 presetKeys`, empty.presetKeys, without.presetKeys);
+  check(`[${effect}] params={} 不改变模板正文`, empty.templates, without.templates);
+  check(`[${effect}] params={} 不产生警告`, empty.warnings, []);
+}
+
+const baselineXml = engine.buildAnimationTiming(makeSlide('card-a'), 'card-a', {
+  effect: 'entrance_fade',
+  duration: 500,
+}).xml;
+const emptyParamsXml = engine.buildAnimationTiming(makeSlide('card-a'), 'card-a', {
+  effect: 'entrance_fade',
+  duration: 500,
+  params: {},
+}).xml;
+check('params={} 与不传 params 的渲染 XML 逐字节相同', emptyParamsXml, baselineXml);
+
+// ── 3. easing：只收数值型 accel / decel（D3-37）────────────────────────
+
+const eased = engine.buildAnimationTiming(makeSlide('card-a'), 'card-a', {
+  effect: 'entrance_fade',
+  duration: 500,
+  easing: { accel: 5000, decel: 25000 },
+}).xml;
+checkTrue(
+  'easing 数值型 accel/decel 写进行为 cTn',
+  eased.indexOf('accel="5000"') !== -1 && eased.indexOf('decel="25000"') !== -1
+);
+
+for (const css of ['linear', 'ease-in', 'easeOut', 'ease-in-out', 'swing', 'cubic-bezier(0.1, 0.2, 0.3, 1)']) {
   expectThrow(
-    `非字符串参数值（${typeof bad}）必须抛错`,
-    () => registry.resolveEffect('fxStretch', { params: { '--ppt-scale': bad } }),
-    ['必须是字符串']
+    `CSS easing ${JSON.stringify(css)} 被拒`,
+    () =>
+      engine.buildAnimationTiming(makeSlide('card-a'), 'card-a', {
+        effect: 'entrance_fade',
+        duration: 500,
+        easing: css,
+      }),
+    ['只接受数值型 accel / decel', '0–100000', JSON.stringify(css)]
   );
 }
 
-// ── 3. 形状白名单：六种写法都能过 ───────────────────────────────────
-const ACCEPTED_SHAPES = [
-  ['fxStretch', '--ppt-scale', '1.4'],
-  ['fxBlindsH', '--ppt-slat', '24px'],
-  ['fxBoxIn', '--ppt-inset', '45%'],
-  ['fxStrips', '--ppt-strip-angle', '135deg'],
-  ['fxMotionPathLine', '--ppt-motion-x', 'var(--ppt-motion-distance)'],
-  ['fxMotionPathLine', '--ppt-motion-y', 'calc(var(--ppt-motion-distance) * -1)'],
-  ['fxCheckerboardDown', '--ppt-reveal-pos', '0% 0%'],
-];
-for (const [effect, key, value] of ACCEPTED_SHAPES) {
-  const params = registry.resolveEffect(effect, { params: { [key]: value } }).params;
-  check(`${effect} 接受 ${key}="${value}"`, params[key], value);
-}
-
-// ── 4. 破坏 XML 的字符必须拒绝 ──────────────────────────────────────
-for (const bad of ['1<2', '1>2', '1"2', "1'2", '1\n2']) {
+for (const bad of [-1, 1.5, 100001, '5000', NaN, Infinity, [5000], { accel: '5000' }]) {
   expectThrow(
-    `参数值含非法字符 ${JSON.stringify(bad)} 必须抛错`,
-    () => registry.resolveEffect('fxStrips', { params: { '--ppt-strip-angle': bad } }),
-    ['含非法字符']
+    `非法 easing 值 ${brief(bad)} 被拒`,
+    () =>
+      engine.buildAnimationTiming(makeSlide('card-a'), 'card-a', {
+        effect: 'entrance_fade',
+        duration: 500,
+        easing: { accel: bad },
+      }),
+    ['easing 只接受数值型 accel / decel']
   );
 }
 
-// ── 5. 数值区间（文档 §6 的 min/max）────────────────────────────────
-const RANGE_CASES = [
-  ['fxStretch', '--ppt-scale', '0.05', '下限'],
-  ['fxStretch', '--ppt-scale', '3.5', '上限'],
-  ['fxBlindsH', '--ppt-slat', '2', '下限'],
-  ['fxBlindsH', '--ppt-slat', '70', '上限'],
-  ['fxMotionPathLine', '--ppt-motion-distance', '1', '下限'],
-  ['fxMotionPathLine', '--ppt-motion-distance', '95', '上限'],
-  ['fxBoxIn', '--ppt-inset', '-1', '下限'],
-  ['fxDissolve', '--ppt-dissolve-levels', '41', '上限'],
-];
-for (const [effect, key, value, keyword] of RANGE_CASES) {
-  expectThrow(
-    `${effect} 的 ${key}=${value} 超出 §6 区间必须抛错`,
-    () => registry.resolveEffect(effect, { params: { [key]: value } }),
-    [keyword, key]
-  );
-}
+// 只给一端也合法；两端都缺省等于没给。
+const accelOnly = engine.buildAnimationTiming(makeSlide('card-a'), 'card-a', {
+  effect: 'entrance_fade',
+  duration: 500,
+  easing: { accel: 0 },
+}).xml;
+check('easing.accel=0 是显式清零（不写 accel="0"）', accelOnly.indexOf('accel="0"'), -1);
 
-const RANGE_OK = [
-  ['fxStretch', '--ppt-scale', '1.4'],
-  ['fxBlindsH', '--ppt-slat', '24'],
-  ['fxMotionPathLine', '--ppt-motion-distance', '25'],
-  ['fxBoxIn', '--ppt-inset', '0'],
-  ['fxDissolve', '--ppt-dissolve-levels', '2'],
-  ['fxPeek', '--ppt-peek', '200%'],
-];
-for (const [effect, key, value] of RANGE_OK) {
-  const params = registry.resolveEffect(effect, { params: { [key]: value } }).params;
-  check(`${effect} 的 ${key}=${value} 在 §6 区间内可接受`, params[key], value);
-}
+// ── 4. 未知效果名：列全 103 个实例键、大小写敏感 ───────────────────────
 
-// ── 6. 非有限数值必须拒绝 ──────────────────────────────────────────
-for (const bad of ['NaN', 'Infinity', '-Infinity']) {
-  expectThrow(
-    `参数值 ${bad} 不是有限数值必须抛错`,
-    () => registry.resolveEffect('fxStretch', { params: { '--ppt-scale': bad } }),
-    ['形状不合法']
-  );
-}
-
-// ── 7. 效果名大小写敏感（§8 第①项）─────────────────────────────────
-expectThrow('FadeIn 必须按未知效果名处理', () => registry.resolveEffect('FadeIn'), ['未知效果名', 'FadeIn']);
-expectThrow('fadein 必须按未知效果名处理', () => registry.resolveEffect('fadein'), ['未知效果名', 'fadein']);
-
-// 错误信息必须列全 117 个名字（不截断），并且被拒的名字要在里面。
-const allEffects = registry.listEffects();
-check('可用效果名共 117 个', allEffects.length, 117);
 let unknownMessage = '';
 try {
   registry.resolveEffect('noSuchEffect');
 } catch (error) {
   unknownMessage = error.message;
 }
-const missingNames = allEffects.filter((name) => unknownMessage.indexOf(name) === -1);
-check('未知效果名的错误信息列全部 117 个名字', missingNames, []);
+const missingNames = ALL.filter((name) => unknownMessage.indexOf(name) === -1);
+check('未知效果名的错误信息列全 103 个实例键', missingNames, []);
 checkTrue('未知效果名的错误信息点名被拒的名字', unknownMessage.indexOf('noSuchEffect') !== -1);
+checkTrue(
+  '未知效果名的错误码是 E-ANIM-101 并说明大小写敏感',
+  unknownMessage.indexOf('E-ANIM-101') !== -1 && unknownMessage.indexOf('大小写敏感') !== -1,
+  brief(unknownMessage)
+);
 
-// ── 8. type 必须与效果族一致（§8 第②项）───────────────────────────
-expectThrow('fadeIn 请求成 out 必须抛错', () => registry.resolveEffect('fadeIn', { type: 'out' }), ['type', '§8']);
-expectThrow('fxMotionPathLine 请求成 in 必须抛错', () => registry.resolveEffect('fxMotionPathLine', { type: 'in' }), ['type']);
-
-// ── 9. 默认填充与默认时长（D-23）──────────────────────────────────
-const outOfFamilyFill = [];
-const durationProblems = [];
-for (const effect of allEffects) {
-  const entry = registry.ANIMATION_REGISTRY[effect];
-  if (entry.type === 'out' || entry.type === 'path') {
-    if (entry.defaultFill !== 'hold') outOfFamilyFill.push(`${effect}:${entry.defaultFill}`);
-  }
-  const expected = effect === 'fxAppear' ? 100 : effect.indexOf('fx') === 0 ? 700 : 1000;
-  if (entry.defaultDuration !== expected) {
-    durationProblems.push(`${effect}:${entry.defaultDuration}≠${expected}`);
-  }
-}
-check('退场与路径的 defaultFill 全是 hold（§8 第⑨项）', outOfFamilyFill, []);
-check('默认时长符合 D-23（animate.css 1000 / fx* 700 / fxAppear 100）', durationProblems, []);
-
-// ── 10. 原型属性名不是效果名 ───────────────────────────────────────
-for (const forbidden of ['__proto__', 'constructor', 'prototype']) {
+for (const name of ['Entrance_Fade', 'ENTRANCE_FADE', 'entrance_Fade']) {
   expectThrow(
-    `${forbidden} 必须抛错，不能返回模板`,
-    () => registry.resolveEffect(forbidden),
-    [forbidden, '117']
+    `大小写变体 ${JSON.stringify(name)} 必须按未知效果名处理`,
+    () => registry.resolveEffect(name),
+    ['未知效果名', name]
   );
 }
+
+// ── 5. type 必须与效果家族一致（§8 第②项）─────────────────────────────
+
+expectThrow(
+  'entrance_fade 请求成 out 抛 E-ANIM-103',
+  () => registry.resolveEffect('entrance_fade', { type: 'out' }),
+  ['E-ANIM-103', '属于 "in"', '请求为 "out"']
+);
+expectThrow(
+  'exit_fade 请求成 in 抛 E-ANIM-103',
+  () => registry.resolveEffect('exit_fade', { type: 'in' }),
+  ['E-ANIM-103', '属于 "out"', '请求为 "in"']
+);
+expectThrow(
+  'path_right 请求成 attention 抛 E-ANIM-103',
+  () => registry.resolveEffect('path_right', { type: 'attention' }),
+  ['E-ANIM-103', '属于 "path"', '请求为 "attention"']
+);
+expectThrow(
+  'entrance_spin_full_cw 的 type 是 attention（presetClass=emph）',
+  () => registry.resolveEffect('entrance_spin_full_cw', { type: 'in' }),
+  ['E-ANIM-103', '属于 "attention"', '请求为 "in"']
+);
+
+// ── 6. 原型名 / 保留属性名 ─────────────────────────────────────────────
+
+for (const name of ['toString', 'valueOf', 'hasOwnProperty']) {
+  expectThrow(
+    `原型方法名 ${name} 按未知效果名拒绝`,
+    () => registry.resolveEffect(name),
+    ['E-ANIM-101', name]
+  );
+}
+for (const name of ['__proto__', 'constructor', 'prototype']) {
+  expectThrow(
+    `保留属性名 ${name} 走原型防御`,
+    () => registry.resolveEffect(name),
+    ['E-ANIM-102', name, '原型']
+  );
+}
+
+// ── 7. 语料默认值：fill 一律 hold、duration 为 ≥1 整数 ──────────────────
+
+const fillProblems = [];
+const durationProblems = [];
+for (const effect of ALL) {
+  const entry = registry.ANIMATION_REGISTRY[effect];
+  if (entry.defaultFill !== 'hold') fillProblems.push(`${effect}:${entry.defaultFill}`);
+  if (!Number.isInteger(entry.defaultDuration) || entry.defaultDuration < 1) {
+    durationProblems.push(`${effect}:${entry.defaultDuration}`);
+  }
+}
+check('全部 103 条的 defaultFill 都是 hold', fillProblems, []);
+check('全部 103 条的 defaultDuration 都是 ≥1 整数', durationProblems, []);
+check(
+  '入口 / 退场 / 强调 / 路径四类默认时长都有值（非空）',
+  ALL.filter((effect) => registry.ANIMATION_REGISTRY[effect].defaultDuration > 0).length,
+  103
+);
 
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
