@@ -5,17 +5,17 @@ milestone_name: 库内动画支持
 current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
 status: executing
-stopped_at: Completed 03-03-PLAN.md
-last_updated: "2026-11-30T04:35:58.673Z"
+stopped_at: Completed 03-04-PLAN.md
+last_updated: "2026-11-30T05:18:37.122Z"
 last_activity: 2026-11-27
 last_activity_desc: Phase 03 execution started
-state_head: 5ce4ac5d8decd6046b791391ee458d0ce7048c70
+state_head: a7b331a5fb6b7482439524623cb9e26d053a9c97
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 24
-  completed_plans: 21
-  percent: 88
+  completed_plans: 22
+  percent: 92
 ---
 
 # 项目状态
@@ -169,13 +169,13 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
-Plan: 4 of 6
+Plan: 5 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
 Last activity: 2026-11-27 — Phase 03 execution started
 Last Activity Description: Phase 03 execution started
 
-Progress: [███████████████░░░░░] 18/24 plans ([█████████░] 88%)
+Progress: [███████████████░░░░░] 18/24 plans ([█████████░] 92%)
 
 ## Operator Next Steps
 
@@ -186,8 +186,8 @@ Progress: [███████████████░░░░░] 18/24 p
 
 ## Session
 
-**Last session:** 2026-11-30T04:35:06.204Z
-**Stopped at:** Completed 03-03-PLAN.md
+**Last session:** 2026-11-30T05:18:33.536Z
+**Stopped at:** Completed 03-04-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -218,6 +218,7 @@ Progress: [███████████████░░░░░] 18/24 p
 | Phase 03 P01 | 32min | 2 tasks | 10 files |
 | Phase 03 P02 | 34min | 3 tasks | 4 files |
 | Phase 03 P03 | 617 | 3 tasks | 9 files |
+| Phase 03 P04 | 38min | 3 tasks | 9 files |
 
 ## Decisions
 
@@ -345,3 +346,6 @@ Progress: [███████████████░░░░░] 18/24 p
 - [Phase 03]: validateParams 只保留空对象放行，删除整套参数白名单机制，任何透传式放行路径都不得残留
 - [Phase 03]: easing 数值对象走 applyBehaviorAttributes 既有落点，PreparedEffect/AnimationBuildResult.easing 类型同步改为 { accel?, decel? }
 - [Phase 03]: types/index.d.ts 文件头去掉 Field-for-field mirror，改为「字段是 registry.ts 同名接口的子集」
+- [Phase 03]: 隐藏时刻按 delay + 渲染后链长 - 1 断言（499/2999），不再断言 __ENDDELAY__
+- [Phase 03]: 整链跨度断言排除 visibility set；getEffectByPreset 按 presetClass+presetId 归组
+- [Phase 03]: 空 params={} 逐字节等价；任何非空 params 键 E-ANIM-105；easing 只接受数值 accel/decel
