@@ -670,6 +670,90 @@ function duplicateBehaviourId(xml) {
   }
 }
 
+// ── 7. R2 条件式回归门（D3-33 / D3-34）：缺省即不适用、开启即双向覆盖 ──
+//
+// GAP-B：validate.ts 的 R2 在 03-02（a32843a6）改成条件式，但唯一的现有测试
+// tests/animation-validation.test.cjs 在本阶段是确定性 SKIP，所以这段生产行为
+// 一直没有活断言。这里直接喂整页 XML（含 p:timing 与 R3 需要的 p:cNvPr）。
+
+const validation = loadTsModule('src/animations/validate.ts');
+checkTrue(
+  '校验模块已就位（validateAnimationTiming 已导出）',
+  Boolean(validation && typeof validation.validateAnimationTiming === 'function')
+);
+
+const SLIDE_OPEN =
+  '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+  '<p:cSld><p:spTree><p:sp><p:nvSpPr><p:cNvPr id="2" name="card-a"/></p:nvSpPr></p:sp></p:spTree></p:cSld>';
+const SLIDE_CLOSE = '</p:sld>';
+
+/**
+ * 用引擎生产路径渲染一页整页 XML（含 p:timing 与 p:cNvPr）。
+ *
+ * @param {boolean} emitBuildList 是否输出 <p:bldLst>
+ * @returns {string} 整页 XML
+ */
+function wholePageXml(emitBuildList) {
+  const timing = engine.buildPageAnimationTiming(
+    makeHost(),
+    [
+      { elId: 'card-a', config: { effect: 'entrance_fade', duration: 1000, trigger: 'click' } },
+      { elId: 'card-a', config: { effect: 'exit_fade', duration: 500, trigger: 'meantime' } },
+      { elId: 'card-a', config: { effect: 'entrance_fade', duration: 800, trigger: 'auto' } },
+    ],
+    'addAnimation',
+    emitBuildList
+  );
+  return `${SLIDE_OPEN}${timing.xml}${SLIDE_CLOSE}`;
+}
+
+/** 取某一条规则的结果。 */
+function validationRule(report, rule) {
+  return report.rules.filter((one) => one.rule === rule)[0];
+}
+
+if (validation && typeof validation.validateAnimationTiming === 'function') {
+  // 情形 1：缺省形态（引擎默认不写 bldLst）⇒ R2 必须判 na，不得判 fail。
+  // 若回归成旧的「没有 bldLst 就是违规」，这条断言必须变红。
+  const defaultReport = validation.validateAnimationTiming(wholePageXml(false));
+  const defaultR2 = validationRule(defaultReport, 'R2');
+  check('R2 缺省：status === na', defaultR2.status, 'na');
+  check('R2 缺省：没有违规条目', defaultR2.violations.length, 0);
+  checkTrue(
+    'R2 缺省：note 是非空字符串并说明「缺省」与「不适用」',
+    typeof defaultR2.note === 'string' &&
+      defaultR2.note.length > 0 &&
+      defaultR2.note.indexOf('缺省') !== -1 &&
+      defaultR2.note.indexOf('不适用') !== -1,
+    brief(defaultR2.note)
+  );
+
+  // 情形 2：显式开启 bldLst（与页内 grpId 双向覆盖）⇒ R2 必须判 pass。
+  const emitXml = wholePageXml(true);
+  const emitReport = validation.validateAnimationTiming(emitXml);
+  const emitR2 = validationRule(emitReport, 'R2');
+  check('R2 开启：status === pass', emitR2.status, 'pass');
+  check('R2 开启：没有违规条目', emitR2.violations.length, 0);
+  check('R2 开启：整页恰好 3 条 bldP', attrsOf(emitXml, /<p:bldP\b[^>]*>/g).length, 3);
+
+  // 情形 3：在内存里删掉 grpId="1" 的那条 bldP ⇒ 该 grpId 变成孤儿，R2 必须判 fail。
+  const orphanedXml = emitXml.replace(/<p:bldP\b[^>]*\bgrpId="1"[^>]*\/>/, '');
+  checkTrue('R2 注入夹具：确实删掉了一条 bldP', orphanedXml !== emitXml, `长度 ${emitXml.length} → ${orphanedXml.length}`);
+  check('R2 注入夹具：删后剩 2 条 bldP', attrsOf(orphanedXml, /<p:bldP\b[^>]*>/g).length, 2);
+  const orphanedReport = validation.validateAnimationTiming(orphanedXml);
+  const orphanedR2 = validationRule(orphanedReport, 'R2');
+  check('R2 注入：status === fail', orphanedR2.status, 'fail');
+  checkTrue(
+    'R2 注入：违规点名孤立的 grpId="1" 且说明没有对应 bldP',
+    orphanedR2.violations.some(
+      (violation) =>
+        violation.message.indexOf('grpId="1"') !== -1 &&
+        violation.message.indexOf('没有对应的 <p:bldP>') !== -1
+    ),
+    brief(orphanedR2.violations.map((violation) => violation.message))
+  );
+}
+
 // ── 收尾 ──────────────────────────────────────────────────────────────────
 
 console.log('');

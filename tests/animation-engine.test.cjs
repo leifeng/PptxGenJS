@@ -981,6 +981,82 @@ checkTrue(
 const pageIds = ctnIds(pageResult.xml);
 check('04-01：整页 cTn id 连续且唯一', pageIds, pageIds.map((_, index) => index + 1));
 
+// ── D3-33 / D3-34：emitBuildList 活路径 —— bldP 与页内 grpId 双向覆盖 ─────
+//
+// GAP-A：此前只有手写的 renderTimingEnvelope(['<p:bldP …/>'], true) 覆盖了外壳，
+// buildPageAnimationTiming 的第 4 个参数（emitBuildList）没有活调用方。这一段
+// 让三个效果（click / meantime / auto）落在两个目标上，从产物 XML 独立推导
+// grpId 与 spid，再对 bldLst 做双向覆盖断言：漏一条或多一条都必须判红。
+
+const bldHost = makeSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
+const bldEntries = [
+  { elId: 'card-a', config: { effect: 'entrance_fade', duration: 500, trigger: 'click' } },
+  { elId: 'card-a', config: { effect: 'exit_fade', duration: 500, trigger: 'meantime' } },
+  { elId: 'card-b', config: { effect: 'entrance_fade', duration: 500, trigger: 'auto' } },
+];
+const bldEmit = engine.buildPageAnimationTiming(bldHost, bldEntries, 'addAnimation', true).xml;
+const bldDefault = engine.buildPageAnimationTiming(bldHost, bldEntries, 'addAnimation').xml;
+
+check('D3-33：默认（不传 emitBuildList）仍不写 <p:bldLst>', bldDefault.indexOf('<p:bldLst>'), -1);
+check('D3-33：默认（不传 emitBuildList）仍不写 <p:bldP>', countMatches(bldDefault, /<p:bldP\b/g), 0);
+check('D3-34：emitBuildList=true 时 <p:bldLst> 恰好 1 个', countMatches(bldEmit, /<p:bldLst>/g), 1);
+
+// 独立推导页内 grpId：带 presetID 的行为 cTn，按文档顺序（不读实现内部状态）。
+const bldBehaviorAttrs = attrsOf(bldEmit, /<p:cTn\b[^>]*>/g).filter(
+  (attrs) => attrs.presetID !== undefined && attrs.grpId !== undefined
+);
+const bldBehaviorGrpIds = bldBehaviorAttrs.map((attrs) => attrs.grpId);
+const bldAttrs = attrsOf(bldEmit, /<p:bldP\b[^>]*>/g);
+
+check('D3-34：三个效果 ⇒ 页内 3 个行为 grpId（0 / 1 / 2）', bldBehaviorGrpIds, ['0', '1', '2']);
+check('D3-34：三个效果 ⇒ 恰好 3 条 <p:bldP>', bldAttrs.length, 3);
+check('D3-34：3 条 bldP 的 grpId 互不相同', new Set(bldAttrs.map((attrs) => attrs.grpId)).size, 3);
+check(
+  'D3-34：每个页内 grpId 都有一条 bldP（页内 → bldLst）',
+  bldBehaviorGrpIds.filter((grpId) => !bldAttrs.some((attrs) => attrs.grpId === grpId)),
+  []
+);
+check(
+  'D3-34：每条 bldP 的 grpId 都在页内（bldLst → 页内）',
+  bldAttrs.map((attrs) => attrs.grpId).filter((grpId) => bldBehaviorGrpIds.indexOf(grpId) === -1),
+  []
+);
+check(
+  'D3-34：bldP grpId 集合与页内 grpId 集合排序后完全相同',
+  bldAttrs.map((attrs) => attrs.grpId).slice().sort(),
+  bldBehaviorGrpIds.slice().sort()
+);
+
+// spid 对应：每个行为 cTn 到下一段行为 cTn 之间的第一个 <p:spTgt> 就是该效果的目标。
+// bldP 的 spid 必须等于它所属效果的 spTgt spid（card-a 两个效果 → 2，card-b → 3）。
+const bldBehaviorTags = [];
+const bldTagRe = /<p:cTn\b[^>]*>/g;
+let bldTag = bldTagRe.exec(bldEmit);
+while (bldTag !== null) {
+  if (/\bpresetID="/.test(bldTag[0]) && /\bgrpId="/.test(bldTag[0])) {
+    bldBehaviorTags.push({ tag: bldTag[0], start: bldTag.index, end: bldTagRe.lastIndex });
+  }
+  bldTag = bldTagRe.exec(bldEmit);
+}
+const spidByGrpId = {};
+for (let index = 0; index < bldBehaviorTags.length; index++) {
+  const stop = index + 1 < bldBehaviorTags.length ? bldBehaviorTags[index + 1].start : bldEmit.length;
+  const region = bldEmit.slice(bldBehaviorTags[index].end, stop);
+  const grpIdMatch = /\bgrpId="([^"]*)"/.exec(bldBehaviorTags[index].tag);
+  const spidMatch = /<p:spTgt\b[^>]*\bspid="([^"]*)"/.exec(region);
+  spidByGrpId[grpIdMatch[1]] = spidMatch ? spidMatch[1] : null;
+}
+check(
+  'D3-34：每个效果都能从自己的片段里读出 spTgt spid（2 / 2 / 3）',
+  ['0', '1', '2'].map((grpId) => spidByGrpId[grpId]),
+  ['2', '2', '3']
+);
+check(
+  'D3-34：每条 bldP 的 spid == 该效果 <p:spTgt> 的 spid',
+  bldAttrs.filter((attrs) => spidByGrpId[attrs.grpId] !== attrs.spid),
+  []
+);
+
 // ── 公开类型双写：两份 AnimationTemplate 逐字一致且带语料字段 ────────────
 
 const repoRoot = path.resolve(__dirname, '..');
