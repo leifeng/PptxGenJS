@@ -3131,6 +3131,14 @@ declare namespace PptxGenJS {
     status: 'pass' | 'fail' | 'na';
     /** 违规明细（`status === 'fail'` 时非空）。 */
     violations: AnimationValidationViolation[];
+    /**
+     * 「不适用」的理由文本（只在 `status === 'na'` 时给出）。
+     *
+     * 规则只有 pass / fail 两档、没有 warn —— 「没有适用数据」只能落在 na 上。
+     * 这个字段说清**为什么**不适用（例如 R2：`<p:bldLst>` 缺省即不输出），
+     * 免得报告里一条 na 看起来像被跳过的检查。
+     */
+    note?: string;
   }
 
   /** 本页一个动画效果的校验摘要。 */

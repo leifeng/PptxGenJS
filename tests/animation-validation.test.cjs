@@ -392,6 +392,10 @@ const publicDtsSource = require('fs').readFileSync(
   path.join(__dirname, '..', 'types', 'index.d.ts'),
   'utf8'
 );
+const internalValidateSource = require('fs').readFileSync(
+  path.join(__dirname, '..', 'src', 'animations', 'validate.ts'),
+  'utf8'
+);
 
 check(
   'src/core-interfaces.ts 与 types/index.d.ts 的 AnimationValidationRuleResult 字段集合一致',
@@ -399,15 +403,30 @@ check(
   interfaceFieldNames(publicDtsSource, 'AnimationValidationRuleResult').join(',')
 );
 check(
-  'AnimationValidationRuleResult 的公开字段集合就是 rule/title/status/violations',
+  'AnimationValidationRuleResult 的公开字段集合就是 rule/title/status/violations/note',
   interfaceFieldNames(coreInterfacesSource, 'AnimationValidationRuleResult').join(','),
-  'rule,status,title,violations'
+  'note,rule,status,title,violations'
+);
+// 公开镜像是 src/animations/validate.ts 的 field-for-field 镜像：运行时声明了
+// `note`，两份公开镜像就必须也有 —— 否则 TypeScript 消费者读不到 na 的理由。
+check(
+  '公开镜像的 AnimationValidationRuleResult 与运行时内部声明字段级一致',
+  interfaceFieldNames(coreInterfacesSource, 'AnimationValidationRuleResult').join(','),
+  interfaceFieldNames(internalValidateSource, 'AnimationValidationRuleResult').join(',')
 );
 check(
   'AnimationValidationReport 的公开字段集合固定',
   interfaceFieldNames(coreInterfacesSource, 'AnimationValidationReport').join(','),
   'effects,errors,ok,pageNumber,rules,skipReason,skipped'
 );
+check(
+  '公开镜像的 AnimationValidationReport 与运行时内部声明字段级一致',
+  interfaceFieldNames(coreInterfacesSource, 'AnimationValidationReport').join(','),
+  interfaceFieldNames(internalValidateSource, 'AnimationValidationReport').join(',')
+);
+// 运行时真的会在 na 上给出 note（R2 缺 <p:bldLst> 时）。
+const naRule = ruleOf(validateAnimationTiming(SLIDE_OPEN + SLIDE_CLOSE), 'R2');
+check('R2 判 na 时运行时真的给出 note', typeof naRule.note, 'string');
 
 // ── 场景二：逐条注入一个违反项 ───────────────────────────────────
 console.log('— 场景二：逐条注入违反项 —');
