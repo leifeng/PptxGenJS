@@ -257,6 +257,18 @@ expectThrow(
   () => engine.resolveExtendedBehavior(base({ repeatCount: 0 }), 'addAnimation'),
   [ERROR_PREFIX, 'repeatCount 必须是大于等于 1 的整数', '收到 0。']
 );
+// 上界（REVIEW WR-12）：写入层是 repeatCount × 1000（p:ST_TLTime 千分之一，
+// xsd:unsignedInt 上界 4294967295）—— 1e9 次会写出 1000000000000，超界。
+expectThrow(
+  'repeatCount 乘以 1000 后超过 32 位上界',
+  () => engine.resolveExtendedBehavior(base({ repeatCount: 1e9 }), 'addAnimation'),
+  [ERROR_PREFIX, 'repeatCount 必须是大于等于 1 的整数', 'p:ST_TLTime 上界']
+);
+expectThrow(
+  'repeatCount 是指数形式的大数',
+  () => engine.resolveExtendedBehavior(base({ repeatCount: 1e21 }), 'addAnimation'),
+  [ERROR_PREFIX, 'repeatCount 必须是大于等于 1 的整数', 'p:ST_TLTime 上界']
+);
 
 // ── 5. 落层：repeatCount 在效果级 cTn，autoRev 在 <p:cBhvr> 层 ────────────
 const wipe = build(base({ effect: 'entrance_wipe_bottom', repeatCount: 3 })).xml;

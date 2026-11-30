@@ -225,6 +225,35 @@ if (SlideClass) {
     messageOf(badDelay.error)
   );
 
+  // 上界（REVIEW WR-12）：dur / delay 是 p:ST_TLTime（xsd:unsignedInt，4294967295）。
+  // 超界的值写进 slideN.xml 会产出 schema 非法的文件（PowerPoint 可能进「修复」流程）。
+  const hugeDuration = capture(() =>
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 4294967296 })
+  );
+  checkTrue(
+    'duration 超过 32 位上界时抛错',
+    messageOf(hugeDuration.error).indexOf('p:ST_TLTime 上界') !== -1,
+    messageOf(hugeDuration.error)
+  );
+
+  const exponentDuration = capture(() =>
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 1e21 })
+  );
+  checkTrue(
+    'duration 是指数形式的大数时抛错（不写进 XML）',
+    messageOf(exponentDuration.error).indexOf('p:ST_TLTime 上界') !== -1,
+    messageOf(exponentDuration.error)
+  );
+
+  const hugeDelay = capture(() =>
+    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, delay: 4294967296 })
+  );
+  checkTrue(
+    'delay 超过 32 位上界时抛错',
+    messageOf(hugeDelay.error).indexOf('p:ST_TLTime 上界') !== -1,
+    messageOf(hugeDelay.error)
+  );
+
   const badEasing = capture(() =>
     vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, easing: 'nope' })
   );

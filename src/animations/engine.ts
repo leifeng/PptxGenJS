@@ -189,6 +189,43 @@ export const PRESET_CLASS_TO_TYPE: Record<string, AnimationFamily | undefined> =
 export const BEHAVIOR_ATTR_TARGET: 'behavior' | 'effect' = 'behavior';
 
 /**
+ * `p:ST_TLTime` 的上界 —— `xsd:unsignedInt`（无符号 32 位，4294967295）。
+ *
+ * `dur` / `delay` / `repeatCount` 三类属性都是这个类型：
+ *   - `dur` / `delay` 单位是毫秒；
+ *   - `repeatCount` 单位是千分之一（1000 = 播 1 次）。
+ *
+ * 超界的值写进 `slideN.xml` 会产出 schema 非法的文件，PowerPoint 打开时可能
+ * 进入「修复」流程。校验层必须在上界处拦下（REVIEW WR-12）。
+ */
+const MAX_TL_TIME = 4294967295;
+
+/**
+ * 把一个时间值写成属性字面量（`p:ST_TLTime`：十进制、无符号 32 位整数）。
+ *
+ * 兜底两件事：
+ *   1. 小数截断（`Math.trunc`）—— 属性值必须是整数；
+ *   2. **指数形式绝不出现在属性值里** —— `String(1e21)` 是 `"1e+21"`，
+ *      那不是合法的 `unsignedInt` 词法；超出安全整数的值改用 `BigInt` 落成
+ *      十进制串（`"1000000000000000000000"`）。
+ *
+ * 正常路径上校验层已经把取值限死在 `[0, MAX_TL_TIME]`，这里是最后一道网。
+ *
+ * @param value 时间值（毫秒 / 千分之一）
+ * @returns {string} 十进制整数串
+ */
+function tlTimeLiteral(value: number): string {
+  if (!Number.isFinite(value)) {
+    return '0';
+  }
+  const truncated = Math.trunc(value);
+  if (Number.isSafeInteger(truncated)) {
+    return String(truncated);
+  }
+  return BigInt(truncated).toString();
+}
+
+/**
  * spid 与「对象索引 + 2」不同源的目标类型：表格 / 媒体 / 在线 / 表格单元格 / 备注。
  *
  * 表格走 `intTableNum * slide._slideNum + 1`、媒体走 `mediaRid + 2`
@@ -556,7 +593,7 @@ export function applyBehaviorAttributes(
     const repeatStart = effectCtnStart(segment);
     if (repeatStart !== -1) {
       segment = rewriteCtnAttributes(segment, repeatStart, [
-        { name: 'repeatCount', value: String(spec.repeatCount! * 1000) },
+        { name: 'repeatCount', value: tlTimeLiteral(spec.repeatCount! * 1000) },
       ]);
     }
   }
@@ -949,6 +986,16 @@ export function resolveExtendedBehavior(config: AnimationConfig, api: string = '
     ) {
       throw engineError(`repeatCount 必须是大于等于 1 的整数，收到 ${describeValue(repeatCount)}。`, api);
     }
+    // 上界（REVIEW WR-12）：写入层是 `repeatCount × 1000`（千分之一），
+    // 那是 `p:ST_TLTime`（xsd:unsignedInt，4294967295）。API 语义 4294968 次
+    // 就会写出 4294968000 —— 超界，且 PowerPoint 可能进「修复」流程。
+    if (!Number.isSafeInteger(repeatCount) || repeatCount * 1000 > MAX_TL_TIME) {
+      throw engineError(
+        `repeatCount 必须是大于等于 1 的整数，且乘以 1000 后不超过 ${MAX_TL_TIME}` +
+          `（p:ST_TLTime 上界），收到 ${describeValue(repeatCount)}。`,
+        api
+      );
+    }
     spec.repeatCount = repeatCount;
   }
 
@@ -1151,6 +1198,16 @@ export function validateAnimationConfig(
       api
     );
   }
+  // 上界（REVIEW WR-12）：`dur` / `delay` 是 `p:ST_TLTime`（xsd:unsignedInt）。
+  // `Number.isInteger(1e21)` 为真、`String(1e21)` 是 `"1e+21"` —— 不在这里拦下，
+  // 就会产出 schema 非法、PowerPoint 可能进「修复」流程的 slideN.xml。
+  if (!Number.isSafeInteger(duration) || duration > MAX_TL_TIME) {
+    throw engineError(
+      `duration 必须是 ≥ 1 的整数毫秒值且 ≤ ${MAX_TL_TIME}（p:ST_TLTime 上界），` +
+        `收到 ${describeValue(duration)}；${label} 默认可用 ${resolved.defaultDuration}ms。`,
+      api
+    );
+  }
 
   // 2. delay：缺省 0；给了就必须是 ≥ 0 的整数毫秒（D3-14）。
   if (!isMissing(config.delay)) {
@@ -1160,6 +1217,13 @@ export function validateAnimationConfig(
     }
     if (!Number.isInteger(delay) || delay < 0) {
       throw engineError(`delay 必须是 ≥ 0 的整数毫秒值，收到 ${escapeForMessage(delay)}。`, api);
+    }
+    if (!Number.isSafeInteger(delay) || delay > MAX_TL_TIME) {
+      throw engineError(
+        `delay 必须是 ≥ 0 的整数毫秒值且 ≤ ${MAX_TL_TIME}（p:ST_TLTime 上界），` +
+          `收到 ${describeValue(delay)}。`,
+        api
+      );
     }
   }
 
@@ -1626,7 +1690,7 @@ function renderTemplate(
   // 之前的（中层 par）固定 0，之后的（最内层行为 par）才是配置值（D3-14）。
   const presetPos = xml.indexOf('presetID=');
   xml = xml.replace(/__DELAY__/g, (match: string, offset: number) => {
-    const value = presetPos === -1 || offset < presetPos ? '0' : String(values.delay);
+    const value = presetPos === -1 || offset < presetPos ? '0' : tlTimeLiteral(values.delay);
     return escapeTemplateValue(value);
   });
 
@@ -1651,7 +1715,7 @@ function renderTemplate(
 
   // 标量 `__DUR__`：只有一段参与缩放时用它，值 = 那一段缩放后的时长。
   xml = xml.replace(/__DUR__/g, () =>
-    escapeTemplateValue(String(singleScaledDuration(values.scale)))
+    escapeTemplateValue(tlTimeLiteral(singleScaledDuration(values.scale)))
   );
 
   // `__HIDEDELAY__`（D3-29 / D3-30 / D3-31）：隐藏 `<p:set>` 位于带 presetID 的
@@ -1660,7 +1724,7 @@ function renderTemplate(
   // —— 渲染后链长 - 1ms（语料里的 499 / 699 就是这种相对值）。
   // 绝对隐藏时刻 = 效果 cTn 的 delay + 渲染后链长 - 1ms。
   xml = xml.replace(/__HIDEDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, values.scale.chainLength - 1)))
+    escapeTemplateValue(tlTimeLiteral(Math.max(0, values.scale.chainLength - 1)))
   );
 
   return xml;
@@ -1679,14 +1743,14 @@ function replaceSegmentPlaceholders(xml: string, scale: ChainScale): string {
     if (!segment) {
       return match;
     }
-    return escapeTemplateValue(String(segment.dur));
+    return escapeTemplateValue(tlTimeLiteral(segment.dur));
   });
   out = out.replace(/__DELAY_(\d+)__/g, (match: string, indexText: string) => {
     const segment = scale.segments[Number(indexText)];
     if (!segment) {
       return match;
     }
-    return escapeTemplateValue(String(segment.delay));
+    return escapeTemplateValue(tlTimeLiteral(segment.delay));
   });
   return out;
 }
@@ -1733,7 +1797,7 @@ function renderInnerLayer(
   const layers = splitParLayers(template, presetKey, api);
 
   // 最内层行为 par 自己的 cond delay 就是配置值（D3-14）。
-  let xml = layers.inner.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
+  let xml = layers.inner.replace(/__DELAY__/g, () => escapeTemplateValue(tlTimeLiteral(values.delay)));
 
   // `__ID__` 按出现先后顺序取号（D3-06）：嵌套效果只消耗**内层**那几个 id，
   // 它被丢掉的外层 / 中层不留号。
@@ -1752,10 +1816,10 @@ function renderInnerLayer(
   // `__DELAY__` 已经承担了 `values.delay`）。
   xml = replaceSegmentPlaceholders(xml, values.scale);
   xml = xml.replace(/__DUR__/g, () =>
-    escapeTemplateValue(String(singleScaledDuration(values.scale)))
+    escapeTemplateValue(tlTimeLiteral(singleScaledDuration(values.scale)))
   );
   xml = xml.replace(/__HIDEDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, values.scale.chainLength - 1)))
+    escapeTemplateValue(tlTimeLiteral(Math.max(0, values.scale.chainLength - 1)))
   );
 
   return xml;

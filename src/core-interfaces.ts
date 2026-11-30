@@ -2221,9 +2221,9 @@ export interface AnimationConfig {
   effect?: string;
   /** Template key (resolved through `getTemplateByPresetKey`); mutually exclusive with `effect`. */
   presetKey?: string;
-  /** Duration in milliseconds — mandatory (D3-16). */
+  /** Duration in milliseconds — mandatory (D3-16); 1…4294967295 (`p:ST_TLTime` upper bound). */
   duration: number;
-  /** Delay in milliseconds; defaults to 0. */
+  /** Delay in milliseconds; defaults to 0; 0…4294967295 (`p:ST_TLTime` upper bound). */
   delay?: number;
   /** Trigger kind; defaults to `click`. */
   trigger?: 'click' | 'meantime' | 'auto';
