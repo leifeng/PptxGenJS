@@ -644,19 +644,93 @@ function evaluateR1(scopeCTns: XmlNode[]): AnimationValidationRuleResult {
 /**
  * R2：grpId 页内唯一；`<p:bldLst>` 缺省不校验，输出时与 `<p:bldP>` 双向覆盖。
  *
- * 三种口径必须分清：
- *   - 没有 `<p:bldLst>` 元素 ⇒ **na**（没有适用数据；D3-33：段落构建表
- *     默认**不输出**，缺省即不校验，绝不判违规）；
- *   - 有 `<p:bldLst>` 但没有 `<p:bldP>` 子元素 ⇒ **fail**；
+ * 四种口径必须分清：
+ *   - **grpId 页内唯一**（行为节点之间、`<p:bldP>` 之间）—— 与 `<p:bldLst>`
+ *     在不在**无关**：重复的 grpId 会被 PowerPoint 当成同一组，这是硬违规，
+ *     任何时候都判 fail；
+ *   - 没有 `<p:bldLst>` 元素 ⇒ 覆盖比较那一段是 **na**（没有适用数据；
+ *     D3-33：段落构建表默认**不输出**，缺省即不校验，绝不判违规）；
+ *   - 有 `<p:bldLst>` 但页面上一个 `<p:bldP>` 都没有 ⇒ **fail**；
  *   - 否则做双向覆盖比较（每个 grpId 恰一条 bldP、每条 bldP 的 grpId 都在
  *     页内 grpId 集合里）。
  *
- * 比较只发生在「两边都带 grpId」的节点之间 —— 行为节点没带 grpId 时
+ * 覆盖比较发生在「两边都带 grpId」的节点之间 —— 行为节点没带 grpId 时
  * 不参与比较（D-27 没有 warn 档，不能记成违反）。
+ *
+ * 扫描范围与 R3 / `buildEffects` 一致：**整页**所有 `<p:bldP>`（不是只看
+ * `<p:bldLst>` 的直接子元素）—— 同一页出现多个 `<p:bldLst>` 时覆盖范围无法
+ * 确定，记一条结构性违规。
  */
 function evaluateR2(root: XmlNode, effectNodes: XmlNode[]): AnimationValidationRuleResult {
   const definition = VALIDATION_RULES[1];
   const bldLists = collectByName(root, 'p:bldLst');
+  const bldPs = collectByName(root, 'p:bldP');
+
+  const violations: AnimationValidationViolation[] = [];
+
+  // ── grpId 页内唯一：行为节点之间 ─────────────────────────────────
+  const behaviorGrpIds = new Set<string>();
+  const firstBehaviorOf = new Map<string, XmlNode>();
+  for (const node of effectNodes) {
+    const grpId = attrOf(node, 'grpId');
+    if (grpId === null) {
+      continue;
+    }
+    behaviorGrpIds.add(grpId);
+    const first = firstBehaviorOf.get(grpId);
+    if (first === undefined) {
+      firstBehaviorOf.set(grpId, node);
+      continue;
+    }
+    violations.push({
+      message:
+        `grpId="${
+        escapeForMessage(grpId)
+        }" 被 ${locator(effectNodes, first, 'p:cTn')} 与 ${locator(effectNodes, node, 'p:cTn')} 两个行为节点复用（grpId 必须页内唯一）。`,
+      fixHint: definition.fixHint,
+    });
+  }
+
+  // ── grpId 页内唯一：`<p:bldP>` 之间 ─────────────────────────────
+  const bldGrpIds = new Set<string>();
+  const firstBldPOf = new Map<string, XmlNode>();
+  for (const bldP of bldPs) {
+    const grpId = attrOf(bldP, 'grpId');
+    if (grpId === null) {
+      continue;
+    }
+    bldGrpIds.add(grpId);
+    const first = firstBldPOf.get(grpId);
+    if (first === undefined) {
+      firstBldPOf.set(grpId, bldP);
+      continue;
+    }
+    violations.push({
+      message:
+        `grpId="${
+        escapeForMessage(grpId)
+        }" 被 ${locator(bldPs, first, 'p:bldP')} 与 ${locator(bldPs, bldP, 'p:bldP')} 两条 <p:bldP> 复用（每个 grpId 恰有一条同 grpId 的 <p:bldP>）。`,
+      fixHint: definition.fixHint,
+    });
+  }
+
+  // ── 多个 <p:bldLst>：覆盖范围无法确定 ⇒ 结构性违规 ──────────────
+  if (bldLists.length > 1) {
+    violations.push({
+      message: `这一页有 ${  bldLists.length  } 个 <p:bldLst> 元素（段落构建表必须唯一，否则 grpId 的覆盖范围无法确定）。`,
+      fixHint: definition.fixHint,
+    });
+  }
+
+  if (violations.length > 0) {
+    return {
+      rule: definition.rule,
+      title: definition.title,
+      status: 'fail',
+      violations,
+    };
+  }
+
   if (bldLists.length === 0) {
     return {
       rule: definition.rule,
@@ -664,11 +738,9 @@ function evaluateR2(root: XmlNode, effectNodes: XmlNode[]): AnimationValidationR
       status: 'na',
       violations: [],
       note:
-        '这一页没有 <p:bldLst> 元素：段落构建表缺省即不输出（D3-33），没有可校验的数据 —— 缺省即不校验，判为不适用而不是违规。',
+        '这一页没有 <p:bldLst> 元素：段落构建表缺省即不输出（D3-33），没有可校验的覆盖数据 —— 缺省即不校验，判为不适用而不是违规。',
     };
   }
-  const bldList = bldLists[0];
-  const bldPs = bldList.children.filter((child) => child.name === 'p:bldP');
   if (bldPs.length === 0) {
     return {
       rule: definition.rule,
@@ -677,27 +749,11 @@ function evaluateR2(root: XmlNode, effectNodes: XmlNode[]): AnimationValidationR
       violations: [
         {
           message:
-            '这一页有 <p:bldLst> 元素，但里面一个 <p:bldP> 子元素都没有（段落构建表是空的）。',
+            '这一页有 <p:bldLst> 元素，但整页一个 <p:bldP> 子元素都没有（段落构建表是空的）。',
           fixHint: definition.fixHint,
         },
       ],
     };
-  }
-
-  const violations: AnimationValidationViolation[] = [];
-  const behaviorGrpIds = new Set<string>();
-  for (const node of effectNodes) {
-    const grpId = attrOf(node, 'grpId');
-    if (grpId !== null) {
-      behaviorGrpIds.add(grpId);
-    }
-  }
-  const bldGrpIds = new Set<string>();
-  for (const bldP of bldPs) {
-    const grpId = attrOf(bldP, 'grpId');
-    if (grpId !== null) {
-      bldGrpIds.add(grpId);
-    }
   }
 
   for (const bldP of bldPs) {
@@ -716,9 +772,9 @@ function evaluateR2(root: XmlNode, effectNodes: XmlNode[]): AnimationValidationR
     if (!bldGrpIds.has(grpId)) {
       violations.push({
         message:
-          `${locator(effectNodes, node, 'p:cTn') 
-          } 的 grpId="${ 
-          escapeForMessage(grpId) 
+          `${locator(effectNodes, node, 'p:cTn')
+          } 的 grpId="${
+          escapeForMessage(grpId)
           }" 在 <p:bldLst> 里没有对应的 <p:bldP>。`,
         fixHint: definition.fixHint,
       });
@@ -732,9 +788,9 @@ function evaluateR2(root: XmlNode, effectNodes: XmlNode[]): AnimationValidationR
     if (!behaviorGrpIds.has(grpId)) {
       violations.push({
         message:
-          `${locator(bldPs, bldP, 'p:bldP') 
-          } 的 grpId="${ 
-          escapeForMessage(grpId) 
+          `${locator(bldPs, bldP, 'p:bldP')
+          } 的 grpId="${
+          escapeForMessage(grpId)
           }" 在时序树里没有对应的行为节点。`,
         fixHint: definition.fixHint,
       });

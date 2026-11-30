@@ -97,6 +97,72 @@ function buildSlideXml() {
 
 const BASE_XML = buildSlideXml();
 
+/** 一页里带两个形状（spid = 2 / 3）。 */
+const SLIDE_OPEN_TWO =
+  '<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">' +
+  '<p:cSld><p:spTree>' +
+  '<p:sp><p:nvSpPr><p:cNvPr id="2" name="shape1"/></p:nvSpPr></p:sp>' +
+  '<p:sp><p:nvSpPr><p:cNvPr id="3" name="shape2"/></p:nvSpPr></p:sp>' +
+  '</p:spTree></p:cSld>';
+
+/**
+ * 用引擎渲染出一页带**两个**效果的动画时序（两个形状，各一个 entrance_fade）。
+ *
+ * 两个效果段各拿一个 grpId（0 / 1），是「页内唯一」的正常形态。
+ */
+function buildTwoEffectSlideXml() {
+  const host = {
+    _slideObjects: [
+      { _type: 'shape', options: { id: 'shape1' } },
+      { _type: 'shape', options: { id: 'shape2' } }
+    ]
+  };
+  const entries = [
+    { elId: 'shape1', config: { effect: 'entrance_fade', duration: 500, trigger: 'click' } },
+    { elId: 'shape2', config: { effect: 'entrance_fade', duration: 500, trigger: 'click' } }
+  ];
+  const prepared = engine.preparePageEffects(host, entries);
+  const segments = engine.renderEffectSegments(prepared, { next: 3 });
+  const bldPs = prepared.map((effect) =>
+    effect.segmentGrpIds
+      .map((grpId) => '<p:bldP spid="' + effect.spid + '" grpId="' + grpId + '" animBg="1"/>')
+      .join('')
+  );
+  return SLIDE_OPEN_TWO + engine.renderTimingEnvelope(segments, bldPs, true) + SLIDE_CLOSE;
+}
+
+/** 把第 index 个带 presetID 的行为节点的 grpId 改成指定值。 */
+function setEffectGrpId(xml, index, grpId) {
+  const re = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/g;
+  let count = 0;
+  let match = re.exec(xml);
+  while (match !== null) {
+    if (count === index) {
+      const tag = match[0].replace(/\bgrpId="[^"]*"/, 'grpId="' + grpId + '"');
+      return xml.slice(0, match.index) + tag + xml.slice(match.index + match[0].length);
+    }
+    count += 1;
+    match = re.exec(xml);
+  }
+  return xml;
+}
+
+/** 把第 index 条 `<p:bldP>` 的 grpId 改成指定值。 */
+function setBldPGrpId(xml, index, grpId) {
+  const re = /<p:bldP\b[^>]*\/>/g;
+  let count = 0;
+  let match = re.exec(xml);
+  while (match !== null) {
+    if (count === index) {
+      const tag = match[0].replace(/\bgrpId="[^"]*"/, 'grpId="' + grpId + '"');
+      return xml.slice(0, match.index) + tag + xml.slice(match.index + match[0].length);
+    }
+    count += 1;
+    match = re.exec(xml);
+  }
+  return xml;
+}
+
 /** 配置上下文：一条效果，模板库里查得到，段数也跟页面上对得上。 */
 const GOOD_CTX = {
   pageNumber: 1,
@@ -352,6 +418,31 @@ const r2NaXml = BASE_XML.replace(/<p:bldLst>[\s\S]*?<\/p:bldLst>/, '');
 const r2NaReport = validateAnimationTiming(r2NaXml, GOOD_CTX);
 check('R2 · 完全没有 bldLst 时是 na', ruleOf(r2NaReport, 'R2').status, 'na');
 check('R2 · 完全没有 bldLst 时其余规则不受影响', ruleOf(r2NaReport, 'R1').status, 'pass');
+
+// ── 场景二之二：grpId 页内唯一（R2 的另一半） ───────────────────────────
+// 规则标题写着「grpId 页内唯一」，实现就必须真的检查重复：两个行为节点
+// 共用一个 grpId（PowerPoint 会把它们当成同一组）必须判 fail。
+console.log('— 场景二之二：grpId 页内唯一 —— 重复的 grpId 必须 fail —');
+const twoEffectXml = buildTwoEffectSlideXml();
+const twoEffectCtx = {
+  pageNumber: 1,
+  effects: [
+    { presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 },
+    { presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 }
+  ]
+};
+const normalTwoEffect = validateAnimationTiming(twoEffectXml, twoEffectCtx);
+check('两个效果、grpId 互不相同时 R2 是 pass', ruleOf(normalTwoEffect, 'R2').status, 'pass');
+
+const duplicateGrpIdXml = setBldPGrpId(setEffectGrpId(twoEffectXml, 1, '0'), 1, '0');
+const duplicateGrpIdReport = validateAnimationTiming(duplicateGrpIdXml, twoEffectCtx);
+check('R2 · 两个行为节点共用一个 grpId ⇒ R2 判 fail', ruleOf(duplicateGrpIdReport, 'R2').status, 'fail');
+checkTrue(
+  'R2 · grpId 重复的违反项点名「复用」',
+  ruleOf(duplicateGrpIdReport, 'R2').violations.some((item) => item.message.indexOf('复用') !== -1),
+  JSON.stringify(ruleOf(duplicateGrpIdReport, 'R2').violations.map((item) => item.message))
+);
+check('R2 · grpId 重复 ⇒ 报告整体 ok 为 false', duplicateGrpIdReport.ok, false);
 
 const r3Report = validateAnimationTiming(pointSpTgtToNothing(BASE_XML), GOOD_CTX);
 assertOnlyFails('R3 · spid 指向不存在的元素', r3Report, 'R3');
