@@ -6,7 +6,8 @@
  *
  *   - SC1–SC5：整段 `<p:timing>`、spid 解析、cTn id 唯一、触发嵌套、duration 渲染；
  *   - 整链缩放：duration 是整个效果链的**跨度**，不是单段时长；
- *   - 隐藏时刻：退场模板的 `__HIDEDELAY__` = max(0, delay + 链长 - 1)；
+ *   - 隐藏时刻：退场模板的 `__HIDEDELAY__` = max(0, 链长 - 1)（**相对效果起点**）；
+ *     绝对隐藏时刻 = 效果 cTn 的 delay + 链长 - 1；
  *   - 零链 / D_min：entrance_appear 只接受原生 1ms；bounce / teeter 有最小可满足时长；
  *   - 默认不写 `<p:bldLst>`；参数面关闭（任何 params 键都拒绝）；easing 只收数值。
  *
@@ -284,16 +285,35 @@ function chainSpan(xml) {
 }
 
 /**
- * 取退场模板里 `<p:set>` 的隐藏时刻（visibility 显隐段落的 delay）。
+ * 取退场模板里 `<p:set>` 的隐藏延时（visibility 显隐段落的 delay）。
+ *
+ * 这个值是**相对效果起点**的：隐藏 `<p:set>` 位于带 `presetID` 的效果 cTn 的
+ * `childTnLst` 内，它的 `<p:cond delay>` 相对那个效果 cTn 自己的起点。
  *
  * @param {string} xml XML 文本
- * @returns {number} 隐藏时刻（毫秒；没有 set 时返回 -1）
+ * @returns {number} 相对延时（毫秒；没有 set 时返回 -1）
  */
 function hiddenSetDelay(xml) {
   const block = sliceBetween(xml, '<p:set>', '</p:set>');
   if (!block) return -1;
   const conds = attrsOf(block, /<p:cond\b[^>]*>/g);
   return conds.length > 0 && conds[0].delay !== undefined ? Number(conds[0].delay) : -1;
+}
+
+/**
+ * 取带 `presetID` 的效果 cTn 自己的 `<p:cond delay>`（效果起点，毫秒）。
+ *
+ * 隐藏 `<p:set>` 的延时相对这个值，所以「绝对隐藏时刻」= 本值 + 隐藏 set 的延时。
+ *
+ * @param {string} xml XML 文本
+ * @returns {number} 效果起点的延时（毫秒；找不到效果 cTn 时返回 -1）
+ */
+function effectCtnDelay(xml) {
+  const text = String(xml);
+  const at = text.indexOf('presetID=');
+  if (at === -1) return -1;
+  const cond = /<p:cond\b[^>]*\bdelay="([^"]*)"/.exec(text.slice(at));
+  return cond ? Number(cond[1]) : -1;
 }
 
 // ── 公开类型双写的文本工具（Phase 4 / GEN-03） ────────────────────────────
@@ -817,7 +837,7 @@ checkTrue(
   appearZero.error ? appearZero.error.message : ''
 );
 
-// ── 隐藏时刻：exit_fade 的 set 时刻 = max(0, delay + 链长 - 1) ───────────
+// ── 隐藏时刻：exit_fade 的 set 延时 = max(0, 链长 - 1)（相对效果起点） ──────
 
 const exitBaseline = generate(realSlide([makeObject('text', 'card-a')]), 'card-a', {
   effect: 'exit_fade',
@@ -834,8 +854,21 @@ const exitLate = generate(realSlide([makeObject('text', 'card-a')]), 'card-a', {
   delay: 1000,
 });
 checkTrue('隐藏时刻：exit_fade 2000ms + delay 1000 不抛错', exitLate.error === null, exitLate.error ? exitLate.error.message : '');
-check('隐藏时刻：delay=1000 / 链长=2000 → set 在 2999ms', hiddenSetDelay(exitLate.xml), 2999);
+check('隐藏时刻：delay=1000 / 链长=2000 → set 仍是 1999ms（相对值与 delay 无关）', hiddenSetDelay(exitLate.xml), 1999);
 check('隐藏时刻：2000ms 的链跨度精确为 2000', chainSpan(exitLate.xml), 2000);
+
+// 绝对隐藏时刻 = 效果 cTn 自己的起点延时 + 隐藏 set 的相对延时（D3-30 口径）。
+check('隐藏时刻：delay=1000 / 链长=2000 → 效果 cTn 起点是 1000ms', effectCtnDelay(exitLate.xml), 1000);
+check(
+  '隐藏时刻（绝对）：效果起点 1000 + set 相对 1999 ⇒ 绝对隐藏时刻 2999ms',
+  effectCtnDelay(exitLate.xml) + hiddenSetDelay(exitLate.xml),
+  2999
+);
+check(
+  '隐藏时刻（绝对）：delay=0 / 链长=500 → 绝对隐藏时刻 499ms',
+  effectCtnDelay(exitBaseline.xml) + hiddenSetDelay(exitBaseline.xml),
+  499
+);
 
 const entranceVisibility = generate(realSlide([makeObject('text', 'card-a')]), 'card-a', {
   effect: 'entrance_fade',

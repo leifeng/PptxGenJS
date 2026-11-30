@@ -40,9 +40,13 @@
  *   - D3-27：缩放用的逐段数据来自**模板记录**（`segments` / `chainLength`），
  *     引擎**不在运行期解析模板 XML**。
  *   - D3-29 / D3-30 / D3-31：退场模板把形状置 `hidden` 的那一条 `<p:set>`，
- *     其延时由引擎按「效果起点 delay + 渲染后链长 - 1ms」**重算**，不再沿用
+ *     其延时由引擎按「渲染后链长 - 1ms」**重算**，不再沿用
  *     语料字面值（499 / 699）；隐藏点靠模板里的 `__HIDEDELAY__` 占位符认出，
  *     不靠 XML 结构猜测。
+ *     该 `<p:set>` 位于带 `presetID` 的效果 `<p:cTn>` 的 `childTnLst` 内，
+ *     它的 `<p:cond delay>` 是**相对效果起点**的；效果 cTn 自己的 `cond delay`
+ *     已经承担了 `config.delay`，所以这里写的只是相对量。绝对隐藏时刻 =
+ *     效果 cTn 的 delay + 渲染后链长 - 1ms。
  *   - D3-33 / D3-34：**默认不输出 `<p:bldLst>` / `<p:bldP>`**（真实 PowerPoint
  *     形状级动画 104/104 页没有 `bldLst`）。`grpId` 仍按效果段分配并写入内层
  *     `<p:cTn>`，页内唯一；需要 `bldLst` 时由**内部**布尔开关开启（Phase 4
@@ -1604,11 +1608,13 @@ function renderTemplate(
     escapeTemplateValue(String(singleScaledDuration(values.scale)))
   );
 
-  // `__HIDEDELAY__`（D3-29 / D3-30 / D3-31）：隐藏时刻 = 效果自身起点
-  // （config 的 delay）+ 渲染后链长 - 1ms。语料里的 499 / 699 是「500ms /
-  // 700ms 链」的产物，不再沿用。
+  // `__HIDEDELAY__`（D3-29 / D3-30 / D3-31）：隐藏 `<p:set>` 位于带 presetID 的
+  // 效果 cTn 的 `childTnLst` 内，它的 `<p:cond delay>` 是**相对效果起点**的；
+  // 效果 cTn 自己的 `cond delay` 已经承担了 `values.delay`，所以这里只写相对量
+  // —— 渲染后链长 - 1ms（语料里的 499 / 699 就是这种相对值）。
+  // 绝对隐藏时刻 = 效果 cTn 的 delay + 渲染后链长 - 1ms。
   xml = xml.replace(/__HIDEDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, values.delay + values.scale.chainLength - 1)))
+    escapeTemplateValue(String(Math.max(0, values.scale.chainLength - 1)))
   );
 
   return xml;
@@ -1695,13 +1701,15 @@ function renderInnerLayer(
   xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
   xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
 
-  // 逐段占位符 + 标量 `__DUR__` + 隐藏时刻占位符（与 `renderTemplate` 同口径）。
+  // 逐段占位符 + 标量 `__DUR__` + 隐藏时刻占位符（与 `renderTemplate` 同口径：
+  // 隐藏延时是**相对效果起点**的相对量，不含 `values.delay` —— 内层行为 par 的
+  // `__DELAY__` 已经承担了 `values.delay`）。
   xml = replaceSegmentPlaceholders(xml, values.scale);
   xml = xml.replace(/__DUR__/g, () =>
     escapeTemplateValue(String(singleScaledDuration(values.scale)))
   );
   xml = xml.replace(/__HIDEDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, values.delay + values.scale.chainLength - 1)))
+    escapeTemplateValue(String(Math.max(0, values.scale.chainLength - 1)))
   );
 
   return xml;

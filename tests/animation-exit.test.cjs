@@ -6,8 +6,9 @@
  *   - 库内退场模板 **24 条**，总模板 **103 条**（56 / 22 / 24 / 1），语料 **104 页**；
  *   - 每条退场模板恰有一处把形状置 `hidden` 的 `<p:set>`，其 delay 由生成器
  *     占位符化成 `__HIDEDELAY__`（不使用旧 `__ENDDELAY__`）；
- *   - 渲染后的隐藏时刻 = **效果自身起点（delay）+ 渲染后链长 − 1ms**：
- *     `0 / 500 ⇒ 499`、`1000 / 2000 ⇒ 2999`；
+ *   - 渲染后的隐藏延时 = **相对效果起点**的「渲染后链长 − 1ms」：
+ *     `duration=500 ⇒ 499`、`duration=2000 ⇒ 1999`；
+ *     绝对隐藏时刻 = 效果 cTn 的 delay + 该相对值（`1000 / 2000 ⇒ 2999`）；
  *   - 入场 / 强调 / 路径模板**不出现隐藏语义**（对照断言）；
  *   - 退场模板本体不残留 `fill="remove"`（D-89 / D3-36）。
  *
@@ -197,15 +198,30 @@ for (const key of exitKeys) {
 }
 check('24 个退场实例键各自 1:1 命中退场模板', badResolution, []);
 
-// ── 5. 隐藏时刻：起点 delay + 渲染后链长 − 1ms ───────────────────────────
+// ── 5. 隐藏延时：相对效果起点的「渲染后链长 − 1ms」 ──────────────────────
 
 const exitFade500 = visibilitySets(render('exit_fade', 500, 0)).filter((one) => one.value === 'hidden');
-check('exit_fade / delay=0 / duration=500 ⇒ 隐藏时刻 499', exitFade500.map((one) => one.delay), [499]);
+check('exit_fade / delay=0 / duration=500 ⇒ 隐藏延时 499（相对值）', exitFade500.map((one) => one.delay), [499]);
 
 const exitFadeLate = visibilitySets(render('exit_fade', 2000, 1000)).filter((one) => one.value === 'hidden');
-check('exit_fade / delay=1000 / duration=2000 ⇒ 隐藏时刻 2999', exitFadeLate.map((one) => one.delay), [2999]);
+check('exit_fade / delay=1000 / duration=2000 ⇒ 隐藏延时 1999（相对值，与 delay 无关）', exitFadeLate.map((one) => one.delay), [1999]);
 
-// 每条退场键在「duration = 该模板默认链长」时，隐藏时刻 == 链长 − 1。
+// 绝对隐藏时刻 = 效果 cTn 自己的起点延时 + 隐藏 set 的相对延时。
+const effectCtnDelay = (xml) => {
+  const at = String(xml).indexOf('presetID=');
+  if (at === -1) return -1;
+  const cond = /<p:cond\b[^>]*\bdelay="([^"]*)"/.exec(String(xml).slice(at));
+  return cond ? Number(cond[1]) : -1;
+};
+const lateXml = render('exit_fade', 2000, 1000);
+check('exit_fade / delay=1000 ⇒ 效果 cTn 起点 1000ms', effectCtnDelay(lateXml), 1000);
+check(
+  'exit_fade / delay=1000 / duration=2000 ⇒ 绝对隐藏时刻 2999ms',
+  effectCtnDelay(lateXml) + Number(exitFadeLate[0].delay),
+  2999
+);
+
+// 每条退场键在「duration = 该模板默认链长」时，隐藏延时 == 链长 − 1。
 const hiddenMismatch = [];
 for (const key of exitKeys) {
   const duration = Math.max(1, Math.round(Number(exitTemplates[key].defaultDuration) || 0));
@@ -214,7 +230,7 @@ for (const key of exitKeys) {
     hiddenMismatch.push(`${key}: delay=${hidden.map((one) => one.delay).join(',')} expected ${duration - 1}`);
   }
 }
-check('24 条退场模板：隐藏时刻都等于「起点 delay(0) + 链长 − 1ms」', hiddenMismatch, []);
+check('24 条退场模板：隐藏延时都等于「相对效果起点的链长 − 1ms」', hiddenMismatch, []);
 
 console.log(
   failures === 0

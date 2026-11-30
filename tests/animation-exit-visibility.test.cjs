@@ -7,16 +7,24 @@
  *
  * 引擎在渲染时把 `__HIDEDELAY__` 重算成：
  *
- *   隐藏时刻 = max(0, config.delay + 渲染后整条动画链的跨度 - 1)
+ *   隐藏延时（相对效果起点） = max(0, 渲染后整条动画链的跨度 - 1)
  *
- * 两个基准：delay=0 / duration=500 → 499；delay=1000 / duration=2000 → 2999。
- * 语料里的字面值（499 / 699）只是「原始链长」的产物，不再沿用。
+ * 隐藏 `<p:set>` 位于带 `presetID` 的效果 cTn 的 `childTnLst` 内，它的
+ * `<p:cond delay>` 是**相对**那个效果 cTn 的起点的；效果 cTn 自己的起点已经
+ * 承担了 `config.delay`。所以属性值与 `config.delay` 无关：
+ *
+ *   相对属性值：duration=500 → 499；duration=2000 → 1999。
+ *   绝对隐藏时刻 = 效果 cTn 的 delay + 相对属性值：
+ *   delay=0 / duration=500 → 499；delay=1000 / duration=2000 → 2999。
+ *
+ * 语料里的字面值（499 / 699）是「原始链长」的产物，是**相对**值。
  *
  * 本文件钉住的不变式：
  *   1. 模板层：24 条退场模板每条恰好一个 hidden set，延时是 `__HIDEDELAY__`；
  *      模板里没有 `val="visible"`，也没有旧的 `__ENDDELAY__`；
- *   2. 端到端：每个退场效果 × 多个 duration，隐藏时刻 == duration - 1；
- *      delay 参与计算（1000 + 2000 - 1 = 2999）；
+ *   2. 端到端：每个退场效果 × 多个 duration，隐藏延时（相对）== duration - 1；
+ *      绝对隐藏时刻 = 效果起点 delay + duration - 1
+ *      （delay=1000 / duration=2000 ⇒ 1000 + 1999 = 2999）；
  *   3. 占位符全部回填（输出里不残留 `__`）；
  *   4. 对照组：入场模板保留开头的 `visible@0`，没有 hidden 语义；
  *   5. 强调 / 路径模板不含 hidden set（非退场家族不该有隐藏时刻）。
@@ -189,7 +197,7 @@ check(
   []
 );
 
-// ── 2. 端到端：隐藏时刻 = delay + duration - 1 ────────────────────────────
+// ── 2. 端到端：隐藏延时（相对效果起点）= duration - 1 ────────────────────
 
 const slide = realSlide([{ _type: 'text', options: { id: 'card-a' } }]);
 checkTrue('src/slide.ts 装载成功（真实 Slide 实例可用）', Boolean(slide));
@@ -215,7 +223,7 @@ for (const effect of outEffects) {
       continue;
     }
     if (Number(sets[0].delay) !== duration - 1) {
-      offenders.push(`${effect}@${duration}: 隐藏时刻 ${sets[0].delay} ≠ ${duration} - 1`);
+      offenders.push(`${effect}@${duration}: 隐藏延时（相对）${sets[0].delay} ≠ ${duration} - 1`);
       continue;
     }
     if (result.xml.indexOf('__') !== -1) {
@@ -223,26 +231,44 @@ for (const effect of outEffects) {
     }
   }
 }
-check('EXIT-03：每个退场效果的隐藏时刻 == duration - 1 且无残留占位符', offenders, []);
+check('EXIT-03：每个退场效果的隐藏延时（相对效果起点）== duration - 1 且无残留占位符', offenders, []);
 
-// 两个基准：499 与 2999。
+// 两个基准：相对属性值 499 / 1999；绝对隐藏时刻 499 / 2999。
 const baseline = generate(slide, 'card-a', { effect: 'exit_fade', duration: 500 });
 check(
-  'EXIT-04：exit_fade duration=500 / delay=0 → hidden @ 499ms',
+  'EXIT-04：exit_fade duration=500 / delay=0 → hidden @ 499ms（相对值）',
   visibilitySets(baseline.xml).map((set) => set.delay),
   ['499']
 );
 
 const late = generate(slide, 'card-a', { effect: 'exit_fade', duration: 2000, delay: 1000 });
 check(
-  'EXIT-04：exit_fade duration=2000 / delay=1000 → hidden @ 2999ms',
+  'EXIT-04：exit_fade duration=2000 / delay=1000 → hidden @ 1999ms（相对值，与 delay 无关）',
   visibilitySets(late.xml).map((set) => set.delay),
-  ['2999']
+  ['1999']
 );
 check(
   'EXIT-04：late 渲染不残留旧字面量 699',
   late.xml.indexOf('delay="699"'),
   -1
+);
+
+// 绝对隐藏时刻 = 效果 cTn 自己的起点延时 + 隐藏 set 的相对延时。
+const effectCtnDelay = (xml) => {
+  const at = String(xml).indexOf('presetID=');
+  if (at === -1) return -1;
+  const cond = /<p:cond\b[^>]*\bdelay="([^"]*)"/.exec(String(xml).slice(at));
+  return cond ? Number(cond[1]) : -1;
+};
+check(
+  'EXIT-04：exit_fade duration=2000 / delay=1000 → 效果 cTn 起点 1000ms',
+  effectCtnDelay(late.xml),
+  1000
+);
+check(
+  'EXIT-04：绝对隐藏时刻 = 起点 1000 + 相对 1999 ⇒ 2999ms',
+  effectCtnDelay(late.xml) + Number(visibilitySets(late.xml)[0].delay),
+  2999
 );
 
 // 链跨度仍然是 user duration（隐藏时刻不是按单段 dur 算的旁证）。
