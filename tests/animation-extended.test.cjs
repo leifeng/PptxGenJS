@@ -102,6 +102,12 @@ function countOf(xml, needle) {
   return (xml.match(new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
 }
 
+/** 取第一个 `<p:set>…</p:set>` 整块（可见性布尔写入）。 */
+function visibilitySetBlock(xml) {
+  const match = /<p:set>[\s\S]*?<\/p:set>/.exec(xml);
+  return match ? match[0] : '';
+}
+
 // ── 1. pickExtension：顶层优先，其次 extensions（D-13）────────────────────
 check('顶层字段优先于 extensions', engine.pickExtension({ accelerate: 0.5, extensions: { accelerate: 1 } }, 'accelerate'), 0.5);
 check('顶层没有时读 extensions', engine.pickExtension({ extensions: { repeatCount: 2 } }, 'repeatCount'), 2);
@@ -190,6 +196,27 @@ const pathCurved = build(base({ effect: 'path_right', easing: { accel: 25000 } }
 check('path_right 显式给 accel=25000 ⇒ 整段只有 1 处 accel', countOf(pathCurved, 'accel="'), 1);
 checkTrue('path_right 显式给 accel=25000 ⇒ 该值就是 25000', pathCurved.indexOf('accel="25000"') !== -1);
 checkTrue('path_right 显式给 accel ⇒ 模板自带的 decel="50000" 被清掉', pathCurved.indexOf('decel="') === -1);
+
+// ── 3b. 缓动不许落在可见性写入（<p:set>）上 ─────────────────────────────
+// 四条 entrance_stretch_* 模板的可见性 <p:set> 写的是 dur="__DUR_0__"
+// （不是 1），只靠 dur="1" 识别 set 会把它当成计时行为 ⇒ 用户只为运动段
+// 请求的缓动被撒到了显隐写入上。
+const stretchEased = build(base({ effect: 'entrance_stretch_top', easing: { accel: 25000 } })).xml;
+const stretchSet = visibilitySetBlock(stretchEased);
+checkTrue('entrance_stretch_top 渲染出了可见性 <p:set>', stretchSet.length > 0);
+checkTrue(
+  'entrance_stretch_top 的 <p:set> 不带 accel / decel / autoRev',
+  stretchSet.indexOf('accel=') === -1 && stretchSet.indexOf('decel=') === -1 && stretchSet.indexOf('autoRev=') === -1,
+  stretchSet.slice(0, 200)
+);
+check('entrance_stretch_top 的 4 个运动段各带一份 accel', countOf(stretchEased, 'accel="25000"'), 4);
+
+const stretchAutoRev = build(base({ effect: 'entrance_stretch_top', autoReverse: true })).xml;
+checkTrue(
+  'entrance_stretch_top 的 <p:set> 不带 autoRev',
+  visibilitySetBlock(stretchAutoRev).indexOf('autoRev=') === -1,
+  visibilitySetBlock(stretchAutoRev).slice(0, 200)
+);
 
 // ── 4. resolveExtendedBehavior 的取值语义（D-15 / 口径决定 3、4、8）──────
 check(

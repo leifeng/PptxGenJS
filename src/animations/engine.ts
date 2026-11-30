@@ -445,6 +445,26 @@ function effectCtnStart(xmlSegment: string): number {
 }
 
 /**
+ * 判断某个 `<p:cBhvr>` 是不是落在 `<p:set>`（可见性布尔写入）里。
+ *
+ * 曲线（`accel` / `decel` / `autoRev`）只对**计时行为**有意义；`<p:set>` 是把
+ * 形状置成 `visible` / `hidden` 的布尔写入，不该带曲线。
+ *
+ * 判据：往前找最近的一个 `<p:set>` 与最近的一个 `</p:set>` —— 最近的是开标签
+ * 就说明还在 set 里（`<p:set>` 不嵌套）。
+ *
+ * @param {string} xmlSegment 一段效果片段
+ * @param {number} cBhvrAt `<p:cBhvr` 的起始下标
+ * @returns {boolean} true = 这个 cBhvr 属于某个 `<p:set>`
+ */
+function insideVisibilitySet(xmlSegment: string, cBhvrAt: number): boolean {
+  const before = xmlSegment.slice(0, cBhvrAt);
+  const openAt = before.lastIndexOf('<p:set');
+  const closeAt = before.lastIndexOf('</p:set>');
+  return openAt > closeAt;
+}
+
+/**
  * 找所有「计时行为」的 cTn 下标 —— `<p:cBhvr>` 之后紧跟的那个 `<p:cTn …>`（落层 D-14 修正）。
  *
  * 为什么必须落 `<p:cBhvr>` 层：`accel` / `decel` 是**时长百分比**，而带 `presetID`
@@ -454,10 +474,14 @@ function effectCtnStart(xmlSegment: string): number {
  * `presetID` 的效果级 cTn 上（语料事实），所以效果级那一层也要参与清写
  * （见 `applyBehaviorAttributes` 的第③步）。
  *
- * **跳过 `dur="1"` 的瞬时行为**：那是 `<p:set>`（切可见性）的写入，没有曲线可言；
- * 一张模板里往往既有 `<p:set>` 又有真正的 `animEffect`，不跳过就会把 accel
- * 撒到可见性写入上。这也正好让「整段没有计时行为」（如 `entrance_appear` 只有
- * `<p:set>`）走到回退分支。
+ * **跳过 `<p:set>`（可见性写入）与 `dur="1"` 的瞬时行为**：前者是切可见性的
+ * 布尔写入，没有曲线可言；后者是 1ms 的瞬时动作。一张模板里往往既有 `<p:set>`
+ * 又有真正的 `animEffect`，不跳过就会把 accel 撒到可见性写入上。这也正好让
+ * 「整段没有计时行为」（如 `entrance_appear` 只有 `<p:set>`）走到回退分支。
+ *
+ * 注意：**不能只靠 `dur="1"` 识别 set** —— 四条 `entrance_stretch_*` 模板的
+ * 可见性 `<p:set>` 写的是 `dur="__DUR_0__"`（语料里是 700，缩放后如 500），
+ * 只看 dur 会把它当成计时行为，把用户只为运动段请求的缓动撒到显隐写入上。
  *
  * @param {string} xmlSegment 一段效果片段
  * @returns {number[]} 起始下标数组（升序）
@@ -467,6 +491,9 @@ function behaviorCtnStarts(xmlSegment: string): number[] {
   const pattern = /<p:cBhvr\b/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(xmlSegment)) !== null) {
+    if (insideVisibilitySet(xmlSegment, match.index)) {
+      continue;
+    }
     const tagStart = xmlSegment.indexOf('<p:cTn', match.index);
     if (tagStart === -1) {
       continue;
