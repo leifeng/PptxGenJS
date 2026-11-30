@@ -432,11 +432,86 @@ const MANIFEST_TEMPLATE_KEYS = [
   'presetSubtype',
   'slides',
   'defaultDuration',
+  'chainLength',
   'easing',
   'hasFormula',
   'hasGrpId',
   'behaviour',
 ];
+
+/**
+ * 占位符名的收集正则（D3-27 / D3-31）。
+ *
+ * 比旧的 `/__[A-Z]+__/g` 宽一档：带编号的段占位符（`__DUR_0__` / `__DELAY_0__`）
+ * 与隐藏时刻占位符（`__HIDEDELAY__`）都含下划线与数字，旧正则一个都匹配不到。
+ *
+ * @type {RegExp}
+ */
+const PLACEHOLDER_TOKEN_RE = /__[A-Z][A-Z0-9_]*__/g;
+
+/**
+ * 单个占位符名的判定正则（**不带 g 标志** —— 带 g 的正则用 test() 会带状态）。
+ *
+ * @type {RegExp}
+ */
+const PLACEHOLDER_TOKEN_TEST_RE = /^__[A-Z][A-Z0-9_]*$/;
+
+/**
+ * 带编号的段时长占位符（`__DUR_0__` / `__DUR_1__` …）。
+ *
+ * @type {RegExp}
+ */
+const NUMBERED_DUR_RE = /__DUR_(\d+)__/g;
+
+/**
+ * 带编号的段起始延时占位符（`__DELAY_0__` / `__DELAY_1__` …）。
+ *
+ * `__DELAY__` 是 par 级的标量延时（每个模板固定两处），不归它管。
+ *
+ * @type {RegExp}
+ */
+const NUMBERED_DELAY_RE = /__DELAY_(\d+)__/g;
+
+/**
+ * 隐藏时刻占位符（D3-31：把形状置为 hidden 的那一条 `<p:set>` 的延时）。
+ *
+ * @type {string}
+ */
+const HIDDEN_DELAY_PLACEHOLDER = '__HIDEDELAY__';
+
+/**
+ * D3-26 锁定的三个模板的链长与默认时长（**守卫侧独立字面值**，不从生成器读）。
+ *
+ * 生成器自己导出的 D3_26_DEFAULT_DURATIONS 表与这份字面值必须一致 ——
+ * 两边独立写死，任一边被改错都会在守卫这里翻红。
+ *
+ * @type {{[key:string]:{chainLength:number, defaultDuration:number}}}
+ */
+const D3_26_LOCKED_DEFAULTS = {
+  entrance_bounce: { chainLength: 2000, defaultDuration: 1822 },
+  emphasis_teeter: { chainLength: 700, defaultDuration: 560 },
+  entrance_appear: { chainLength: 0, defaultDuration: 1 },
+};
+
+/**
+ * 「跨度 ≠ 求和」这条对照**只**落在含并行兄弟段的模板上。
+ *
+ * 单段模板的跨度恰等于求和值，entrance_appear 的 0 与求和 0 也相等 ——
+ * 这不是全称不变式，别把它写成每条模板都要成立。
+ *
+ * @type {{[key:string]:{span:number, sum:number}}}
+ */
+const SPAN_VS_SUM_CONTRAST = {
+  entrance_bounce: { span: 2000, sum: 4994 },
+  emphasis_teeter: { span: 700, sum: 630 },
+};
+
+/**
+ * 允许被占位符化的属性名（其余属性的值必须与语料**逐字**相同）。
+ *
+ * @type {string[]}
+ */
+const PLACEHOLDERABLE_ATTRS = ['id', 'spid', 'grpId', 'nodeType'];
 
 /**
  * MANIFEST 的分表顺序（AC-57：先 emph，再 entr，再 exit，最后 path —— 不是字典序）。
@@ -818,6 +893,13 @@ function assertTemplate(frag, meta) {
 let templateRecords = null;
 
 /**
+ * 语料原文的顶层 par 切片（懒加载后的缓存）。
+ *
+ * @type {Map<string,string>|null}
+ */
+let corpusSlices = null;
+
+/**
  * 懒加载生成器模块。
  *
  * 必须在函数体内调用：生成器在模块顶层 require 本文件，本文件若在模块顶层再
@@ -867,6 +949,38 @@ function loadTemplateRecords() {
 }
 
 /**
+ * 读出语料里每条模板的**原始**顶层 par 切片（改造前的正文）。
+ *
+ * 对照源：hidden 语义与链长两条探针要拿语料原文跟库内正文对账 ——
+ * 生成器改写之前的正文就是语料原文，比「改造前的生成物」更稳（不依赖 git 历史）。
+ *
+ * @returns {Map<string,string>} 模板键 → 原始切片
+ */
+function loadCorpusSlices() {
+  if (!corpusSlices) {
+    const generator = loadGenerator();
+    const slices = new Map();
+    for (const file of generator.readCorpus()) {
+      const header = generator.parseHeader(file.text, file.name);
+      const containers = generator.extractRawContainers(file.text, file.name);
+      if (containers.length !== 1) {
+        failWithPrefix(
+          `Corpus: ${file.name} carries ${containers.length} top-level <p:par> containers ` +
+            '(expected 1)'
+        );
+      }
+      // 与生成器同一处规范化：WPS 导出的自闭合标签带一个空格。
+      const raw = containers[0].replace(/\s+\/>/g, '/>');
+      if (!slices.has(header.key)) {
+        slices.set(header.key, raw);
+      }
+    }
+    corpusSlices = slices;
+  }
+  return corpusSlices;
+}
+
+/**
  * 对全库模板逐条跑 assertTemplate。
  *
  * @returns {{total:number, counts:{entr:number, emph:number, exit:number, path:number}}} 条数与分类计数
@@ -900,31 +1014,99 @@ function hasVisibilityHide(xml) {
 }
 
 /**
- * 探针一：占位符覆盖。
+ * 收集一段文本里出现的占位符名。
+ *
+ * 带编号的段占位符折成两种形态（`__DUR_n__` / `__DELAY_n__`）——
+ * 库内的占位符名集合按「形态」而不是按「具体下标」断言（D3-27 的 9 个名字）。
+ *
+ * @param {string} xml 模板正文
+ * @returns {Set<string>} 占位符名集合
+ */
+function collectPlaceholderNames(xml) {
+  const names = new Set();
+  for (const token of xml.match(PLACEHOLDER_TOKEN_RE) || []) {
+    names.add(token.replace(/_\d+__$/, '_n__'));
+  }
+  return names;
+}
+
+/**
+ * 收集一段文本里带编号的占位符下标（按出现顺序）。
+ *
+ * @param {string} xml 模板正文
+ * @param {RegExp} re 带编号的占位符正则（必须带一个捕获组）
+ * @returns {number[]} 下标列表
+ */
+function collectNumberedIndices(xml, re) {
+  const indices = [];
+  const local = new RegExp(re.source, 'g');
+  let match = local.exec(xml);
+  while (match !== null) {
+    indices.push(Number(match[1]));
+    match = local.exec(xml);
+  }
+  return indices;
+}
+
+/**
+ * 断言段占位符的编号从 0 起连续、不跳号、不重号。
+ *
+ * @param {string} key 模板键
+ * @param {string} label 占位符族名（DUR / DELAY）
+ * @param {number[]} indices 下标列表
+ * @throws {Error} 编号跳号或重号
+ */
+function assertContiguousIndices(key, label, indices) {
+  const seen = new Set();
+  for (const index of indices) {
+    if (seen.has(index)) {
+      failWithPrefix(`Template ${key}: the segment ${label} index ${index} is used twice`);
+    }
+    seen.add(index);
+  }
+  const sorted = Array.from(seen).sort((a, b) => a - b);
+  for (let position = 0; position < sorted.length; position += 1) {
+    if (sorted[position] !== position) {
+      failWithPrefix(
+        `Template ${key}: the segment ${label} indices are [${sorted.join(', ')}] ` +
+          '(expected a gapless run from 0)'
+      );
+    }
+  }
+}
+
+/**
+ * 探针一：占位符覆盖（D3-27 / D3-31 的 9 个名字口径）。
  *
  * @param {Array<object>} records 全库模板记录
- * @param {object} baseline 2026-11-24 实测基线
+ * @param {object} baseline 实测基线
  * @throws {Error} 任一占位符覆盖与实测基线不符
  */
 function probePlaceholderCoverage(records, baseline) {
   const expectedTotal = baseline.total;
   const expectedDelayPerTemplate = baseline.delayPerTemplate;
   const expectedDelayTotal = baseline.delayTotal;
-  const expectedDurTemplates = baseline.durTemplates;
+  const expectedDurScalar = baseline.durScalarTemplates;
+  const expectedDurNumbered = baseline.durNumberedTemplates;
   const expectedDurAbsent = baseline.durAbsent;
+  const expectedDelayNumberedTemplates = baseline.delayNumberedTemplates;
+  const expectedDelayNumberedTotal = baseline.delayNumberedTotal;
   const expectedGrpIdTemplates = baseline.grpIdTemplates;
   const expectedPlaceholders = baseline.placeholders;
 
   const seen = new Set();
   const durAbsent = [];
   let delayTotal = 0;
-  let durTemplates = 0;
+  let durScalarTemplates = 0;
+  let durNumberedTemplates = 0;
+  let delayNumberedTemplates = 0;
+  let delayNumberedTotal = 0;
   let grpIdTemplates = 0;
 
   for (const record of records) {
     const xml = record.xml;
-    for (const token of xml.match(/__[A-Z]+__/g) || []) {
-      seen.add(token);
+    for (const name of collectPlaceholderNames(xml)) {
+      seen.add(name);
     }
     for (const required of ['__ID__', '__SPID__', '__NODETYPE__']) {
       if (xml.indexOf(required) === -1) {
@@ -938,11 +1120,58 @@ function probePlaceholderCoverage(records, baseline) {
       );
     }
     delayTotal += delays;
-    if (xml.indexOf('__DUR__') === -1) {
-      durAbsent.push(record.presetKey);
-    } else {
-      durTemplates += 1;
+
+    // 段时长占位符的两种形态（D3-27）：单段模板用标量 __DUR__，多段模板用
+    // __DUR_0__ / __DUR_1__ …；同一个模板里两种形态不同时出现。
+    const scalarDur = countOf(xml, /__DUR__/g);
+    const durIndices = collectNumberedIndices(xml, NUMBERED_DUR_RE);
+    if (scalarDur > 0 && durIndices.length > 0) {
+      failWithPrefix(
+        `Template ${record.presetKey}: carries both the scalar __DUR__ and the numbered __DUR_n__`
+      );
     }
+    if (scalarDur > 1) {
+      failWithPrefix(
+        `Template ${record.presetKey}: carries ${scalarDur} __DUR__ (expected at most 1)`
+      );
+    }
+    if (scalarDur === 1) {
+      durScalarTemplates += 1;
+    }
+    if (durIndices.length > 0) {
+      durNumberedTemplates += 1;
+    }
+    if (scalarDur === 0 && durIndices.length === 0) {
+      durAbsent.push(record.presetKey);
+    }
+    // 段编号从 0 起连续、无跳号、无重号。
+    assertContiguousIndices(record.presetKey, 'DUR', durIndices);
+
+    // 段起始延时的占位符：编号同样不重号，且必须落在段时长占位符的下标集合里
+    // —— 延时 n 说的就是第 n 段（单段模板的段时长写成标量 __DUR__，即下标 0）。
+    const delayIndices = collectNumberedIndices(xml, NUMBERED_DELAY_RE);
+    const delaySeen = new Set();
+    for (const index of delayIndices) {
+      if (delaySeen.has(index)) {
+        failWithPrefix(`Template ${record.presetKey}: the segment DELAY index ${index} is used twice`);
+      }
+      delaySeen.add(index);
+    }
+    if (delayIndices.length > 0) {
+      delayNumberedTemplates += 1;
+      delayNumberedTotal += delayIndices.length;
+    }
+    const durIndexSet =
+      durIndices.length > 0 ? new Set(durIndices) : new Set(scalarDur === 1 ? [0] : []);
+    for (const index of delayIndices) {
+      if (!durIndexSet.has(index)) {
+        failWithPrefix(
+          `Template ${record.presetKey}: the segment delay __DELAY_${index}__ has no matching ` +
+            'segment duration placeholder'
+        );
+      }
+    }
+
     if (xml.indexOf('__GRPID__') !== -1) {
       grpIdTemplates += 1;
     }
@@ -964,17 +1193,35 @@ function probePlaceholderCoverage(records, baseline) {
       `Library: ${delayTotal} __DELAY__ in total (expected ${expectedDelayTotal})`
     );
   }
-  if (durTemplates !== expectedDurTemplates) {
+  if (durScalarTemplates !== expectedDurScalar) {
     failWithPrefix(
-      `Library: ${durTemplates} template(s) carry __DUR__ (expected ${expectedDurTemplates})`
+      `Library: ${durScalarTemplates} template(s) carry the scalar __DUR__ ` +
+        `(expected ${expectedDurScalar})`
+    );
+  }
+  if (durNumberedTemplates !== expectedDurNumbered) {
+    failWithPrefix(
+      `Library: ${durNumberedTemplates} template(s) carry the numbered __DUR_n__ ` +
+        `(expected ${expectedDurNumbered})`
     );
   }
   const sortedAbsent = durAbsent.slice().sort();
   const sortedDurAbsent = expectedDurAbsent.slice().sort();
   if (JSON.stringify(sortedAbsent) !== JSON.stringify(sortedDurAbsent)) {
     failWithPrefix(
-      `Library: the template(s) without __DUR__ are [${sortedAbsent.join(', ')}] ` +
-        `(expected [${sortedDurAbsent.join(', ')}])`
+      `Library: the template(s) without any segment duration placeholder are ` +
+        `[${sortedAbsent.join(', ')}] (expected [${sortedDurAbsent.join(', ')}])`
+    );
+  }
+  if (delayNumberedTemplates !== expectedDelayNumberedTemplates) {
+    failWithPrefix(
+      `Library: ${delayNumberedTemplates} template(s) carry a numbered __DELAY_n__ ` +
+        `(expected ${expectedDelayNumberedTemplates})`
+    );
+  }
+  if (delayNumberedTotal !== expectedDelayNumberedTotal) {
+    failWithPrefix(
+      `Library: ${delayNumberedTotal} __DELAY_n__ in total (expected ${expectedDelayNumberedTotal})`
     );
   }
   if (grpIdTemplates !== expectedGrpIdTemplates) {
@@ -982,6 +1229,398 @@ function probePlaceholderCoverage(records, baseline) {
       `Library: ${grpIdTemplates} template(s) carry __GRPID__ (expected ${expectedGrpIdTemplates})`
     );
   }
+}
+
+/**
+ * 探针：hidden 语义（D3-31 / D3-32）。
+ *
+ * 三件事：
+ * ① 退场模板恰有一处隐藏占位符，入场 / 强调 / 路径模板零处；
+ * ② 占位符落在「把形状置为 hidden 的那一条 `<p:set>`」上；
+ * ③ 被命中块里除 delay 外的属性与**语料原文**逐字相同（additive 等不许被改写）。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @returns {number} 带隐藏占位符的模板条数
+ * @throws {Error} 任一 hidden 语义契约被违反
+ */
+function probeHiddenSemantics(records) {
+  const slices = loadCorpusSlices();
+  let hiddenTemplates = 0;
+
+  for (const record of records) {
+    const blocks = record.xml.match(/<p:set\b[^>]*>[\s\S]*?<\/p:set>/g) || [];
+    const hit = blocks.filter((block) => block.indexOf(HIDDEN_DELAY_PLACEHOLDER) !== -1);
+    const semantic = blocks.filter((block) => hidesVisibility(block));
+    const expected = record.presetClass === 'exit' ? 1 : 0;
+
+    if (hit.length !== expected) {
+      failWithPrefix(
+        `Template ${record.presetKey}: carries ${hit.length} ${HIDDEN_DELAY_PLACEHOLDER} ` +
+          `(expected ${expected})`
+      );
+    }
+    if (semantic.length !== expected) {
+      failWithPrefix(
+        `Template ${record.presetKey}: carries ${semantic.length} hidden-semantics <p:set> block(s) ` +
+          `(expected ${expected})`
+      );
+    }
+    if (expected === 0) {
+      continue;
+    }
+    hiddenTemplates += 1;
+
+    // 占位符必须落在 <p:cond delay="__HIDEDELAY__"/> 上，而不是别的地方。
+    const block = hit[0];
+    const delayConds = (block.match(/<p:cond\b[^>]*>/g) || []).filter((tag) =>
+      tag.indexOf(`delay="${HIDDEN_DELAY_PLACEHOLDER}"`) !== -1
+    );
+    if (delayConds.length !== 1) {
+      failWithPrefix(
+        `Template ${record.presetKey}: the hidden block carries ${delayConds.length} ` +
+          `<p:cond delay="${HIDDEN_DELAY_PLACEHOLDER}"> condition(s) (expected 1)`
+      );
+    }
+
+    // 对照源：语料原文（改造前的正文）里的同一个块。
+    const raw = slices.get(record.presetKey);
+    if (raw === undefined) {
+      failWithPrefix(`Corpus: no top-level <p:par> slice for ${record.presetKey}`);
+    }
+    const rawBlocks = raw.match(/<p:set\b[^>]*>[\s\S]*?<\/p:set>/g) || [];
+    const rawHit = rawBlocks.filter((one) => hidesVisibility(one));
+    if (rawHit.length !== 1) {
+      failWithPrefix(
+        `Corpus: ${record.presetKey} carries ${rawHit.length} hidden-semantics <p:set> block(s) ` +
+          '(expected 1)'
+      );
+    }
+    assertHiddenBlockPreserved(record.presetKey, rawHit[0], block);
+
+    // 记录里的 hiddenDelay 必须是语料里的字面延时。
+    const rawDelay = (/<p:cond\b[^>]*?\sdelay="([^"]*)"/.exec(rawHit[0]) || [])[1];
+    if (rawDelay === undefined) {
+      failWithPrefix(`Corpus: the hidden block of ${record.presetKey} carries no literal delay`);
+    }
+    if (record.hiddenDelay !== Number(rawDelay)) {
+      failWithPrefix(
+        `Template ${record.presetKey}: hiddenDelay is ${JSON.stringify(record.hiddenDelay)} ` +
+          `(the corpus literal is ${rawDelay})`
+      );
+    }
+  }
+
+  if (hiddenTemplates !== 24) {
+    failWithPrefix(
+      `Library: ${hiddenTemplates} template(s) carry ${HIDDEN_DELAY_PLACEHOLDER} (expected 24)`
+    );
+  }
+  return hiddenTemplates;
+}
+
+/**
+ * 逐条比对 hidden 块被命中前后的属性集合（delay 除外）。
+ *
+ * @param {string} key 模板键
+ * @param {string} rawBlock 语料原文里的 hidden 块
+ * @param {string} block 库内被占位符化后的 hidden 块
+ * @throws {Error} 块的结构或属性被改写
+ */
+function assertHiddenBlockPreserved(key, rawBlock, block) {
+  const rawTags = blockTags(rawBlock);
+  const libTags = blockTags(block);
+  if (rawTags.length !== libTags.length) {
+    failWithPrefix(
+      `Template ${key}: the hidden <p:set> block carries ${libTags.length} tag(s) ` +
+        `(the corpus slice carries ${rawTags.length})`
+    );
+  }
+  for (let index = 0; index < rawTags.length; index += 1) {
+    const rawTag = rawTags[index];
+    const libTag = libTags[index];
+    if (rawTag.name !== libTag.name) {
+      failWithPrefix(
+        `Template ${key}: the hidden <p:set> block carries <${libTag.name}> ` +
+          `(the corpus slice carries <${rawTag.name}>)`
+      );
+    }
+    const rawNames = Object.keys(rawTag.attrs)
+      .filter((name) => name !== 'delay')
+      .sort();
+    const libNames = Object.keys(libTag.attrs)
+      .filter((name) => name !== 'delay')
+      .sort();
+    if (JSON.stringify(libNames) !== JSON.stringify(rawNames)) {
+      failWithPrefix(
+        `Template ${key}: the hidden <p:set> block carries the attributes [${libNames.join(', ')}] ` +
+          `(the corpus slice carries [${rawNames.join(', ')}])`
+      );
+    }
+    for (const name of libNames) {
+      const libValue = libTag.attrs[name];
+      const rawValue = rawTag.attrs[name];
+      if (PLACEHOLDERABLE_ATTRS.indexOf(name) !== -1) {
+        // id / spid / grpId / nodeType 走占位符化，语料侧是字面值。
+        if (!PLACEHOLDER_TOKEN_TEST_RE.test(libValue)) {
+          failWithPrefix(
+            `Template ${key}: the hidden <p:set> block keeps the literal ${name}="${rawValue}" ` +
+              '(expected a placeholder)'
+          );
+        }
+        continue;
+      }
+      // 其余属性（additive / dur / fill / val …）必须与语料逐字相同。
+      if (libValue !== rawValue) {
+        failWithPrefix(
+          `Template ${key}: the hidden <p:set> block rewrites ${name}="${rawValue}" into ` +
+            `"${libValue}" (the corpus literal must be preserved verbatim)`
+        );
+      }
+    }
+  }
+}
+
+/**
+ * 取出一个块里全部开标签的名字与属性。
+ *
+ * @param {string} block 块文本
+ * @returns {Array<{name:string, attrs:Object<string,string>}>} 开标签列表
+ */
+function blockTags(block) {
+  const tags = [];
+  for (const tag of scanTags(block)) {
+    if (tag.closing) {
+      continue;
+    }
+    tags.push({ name: tag.name, attrs: parseAttributes(block.slice(tag.start, tag.end)) });
+  }
+  return tags;
+}
+
+/**
+ * 独立地从一个**原始**语料切片里数出链段（守卫侧自己的实现，不 import 生成器的采集）。
+ *
+ * 与生成器的 collectSegments 同源不同实现：段 = 带 dur 的行为节点；
+ * `<p:set dur="1">` 的显隐节点单列且不参与缩放；段起始延时 = 该段 cBhvr 里
+ * 那一条字面 `<p:cond delay="N">`（没写就是起始即 0）。
+ *
+ * @param {string} raw 原始顶层 par 切片
+ * @returns {Array<{tag:string,dur:number,delay:number,hasDelay:boolean,participates:boolean}>} 链段列表
+ */
+function collectGuardSegments(raw) {
+  const segments = [];
+  const behaviourRe =
+    /<p:(animEffect|animScale|animMotion|animClr|animRot|anim|set)\b[^>]*>([\s\S]*?)<\/p:\1>/g;
+  let match = behaviourRe.exec(raw);
+  while (match !== null) {
+    const tag = match[1];
+    const body = match[2];
+    const cBhvr = /<p:cBhvr\b[^>]*>([\s\S]*?)<\/p:cBhvr>/.exec(body);
+    let dur = null;
+    let delay = null;
+    let hasDelay = false;
+    if (cBhvr) {
+      const durMatch = /<p:cTn\b[^>]*?\sdur="([^"]*)"/.exec(cBhvr[1]);
+      if (durMatch) {
+        dur = Number(durMatch[1]);
+      }
+      const condMatch = /<p:cond\b[^>]*?\sdelay="([^"]*)"/.exec(cBhvr[1]);
+      if (condMatch) {
+        delay = Number(condMatch[1]);
+        hasDelay = true;
+      }
+    }
+    segments.push({
+      tag,
+      dur: dur === null ? 0 : dur,
+      delay: delay === null ? 0 : delay,
+      hasDelay,
+      participates: !(tag === 'set' && dur === 1),
+    });
+    match = behaviourRe.exec(raw);
+  }
+  return segments;
+}
+
+/**
+ * 探针：链长与默认时长（D3-25 / D3-26，**跨度口径**）。
+ *
+ * 链长 = 参与缩放的各段里 max(该段原始起始延时 + 该段原始 dur)。
+ * 守卫侧从语料原文**独立**重算一遍跨度，再与记录里的 chainLength 对账 ——
+ * 「各段 dur 求和」的读法过不了这条探针（entrance_bounce 2000 ≠ 4994）。
+ *
+ * @param {Array<object>} records 全库模板记录
+ * @returns {number} defaultDuration 等于 chainLength 的模板条数
+ * @throws {Error} 任一链长 / 默认时长契约被违反
+ */
+function probeChainLength(records) {
+  const slices = loadCorpusSlices();
+
+  // 生成器导出的 D3-26 锁定表必须与守卫侧的字面值一致（两边独立写死）。
+  const exported = loadGenerator().D3_26_DEFAULT_DURATIONS;
+  if (!exported || typeof exported !== 'object') {
+    failWithPrefix('The generator does not export D3_26_DEFAULT_DURATIONS');
+  }
+  for (const key of Object.keys(D3_26_LOCKED_DEFAULTS)) {
+    const expected = D3_26_LOCKED_DEFAULTS[key];
+    if (exported[key] === undefined || Number(exported[key]) !== expected.defaultDuration) {
+      failWithPrefix(
+        `The generator exports D3_26_DEFAULT_DURATIONS.${key} = ${JSON.stringify(exported[key])} ` +
+          `(expected ${expected.defaultDuration})`
+      );
+    }
+  }
+
+  const manifest = readManifest().parsed;
+  const manifestByKey = new Map();
+  for (const template of manifest.templates || []) {
+    manifestByKey.set(template.key, template);
+  }
+
+  let equalToChain = 0;
+  for (const record of records) {
+    const raw = slices.get(record.presetKey);
+    if (raw === undefined) {
+      failWithPrefix(`Corpus: no top-level <p:par> slice for ${record.presetKey}`);
+    }
+    const segments = collectGuardSegments(raw);
+    const scaling = segments.filter((segment) => segment.participates);
+
+    // 跨度口径：max(该段 delay + 该段 dur)；求和口径：各段 dur 之和。
+    let span = 0;
+    let sum = 0;
+    for (const segment of scaling) {
+      span = Math.max(span, segment.delay + segment.dur);
+      sum += segment.dur;
+    }
+
+    if (span !== record.chainLength) {
+      failWithPrefix(
+        `Template ${record.presetKey}: chainLength is ${record.chainLength} ` +
+          `(the span of its scaling segments is ${span})`
+      );
+    }
+
+    // 记录里的 segments 必须与语料原文逐段对得上（D3-25 的逐段数据）。
+    const recorded = record.segments || [];
+    if (recorded.length !== segments.length) {
+      failWithPrefix(
+        `Template ${record.presetKey}: carries ${recorded.length} segment(s) ` +
+          `(the corpus slice holds ${segments.length})`
+      );
+    }
+    for (let index = 0; index < segments.length; index += 1) {
+      const expected = segments[index];
+      const actual = recorded[index];
+      if (
+        actual.dur !== expected.dur ||
+        actual.delay !== expected.delay ||
+        actual.scales !== expected.participates
+      ) {
+        failWithPrefix(
+          `Template ${record.presetKey}: segment ${index} is ` +
+            `{dur:${actual.dur},delay:${actual.delay},scales:${actual.scales}} ` +
+            `(the corpus slice says {dur:${expected.dur},delay:${expected.delay},` +
+            `scales:${expected.participates}})`
+        );
+      }
+    }
+
+    // defaultDuration 与 chainLength 并存、互不覆盖（D3-26）。
+    const locked = D3_26_LOCKED_DEFAULTS[record.presetKey];
+    if (locked) {
+      if (record.chainLength !== locked.chainLength) {
+        failWithPrefix(
+          `Template ${record.presetKey}: chainLength is ${record.chainLength} ` +
+            `(D3-26 pins it to ${locked.chainLength})`
+        );
+      }
+      if (record.defaultDuration !== locked.defaultDuration) {
+        failWithPrefix(
+          `Template ${record.presetKey}: defaultDuration is ${record.defaultDuration} ` +
+            `(D3-26 pins it to ${locked.defaultDuration})`
+        );
+      }
+    } else {
+      if (record.defaultDuration !== record.chainLength) {
+        failWithPrefix(
+          `Template ${record.presetKey}: defaultDuration is ${record.defaultDuration} ` +
+            `but its chainLength is ${record.chainLength} (the two must be equal outside D3-26)`
+        );
+      }
+      equalToChain += 1;
+    }
+
+    // MANIFEST 的审计快照与模板记录必须对齐。
+    const manifestRecord = manifestByKey.get(record.presetKey);
+    if (!manifestRecord) {
+      failWithPrefix(`Manifest: no record for ${record.presetKey}`);
+    }
+    if (
+      manifestRecord.chainLength !== record.chainLength ||
+      manifestRecord.defaultDuration !== record.defaultDuration
+    ) {
+      failWithPrefix(
+        `Manifest: ${record.presetKey} carries chainLength=${manifestRecord.chainLength} / ` +
+          `defaultDuration=${manifestRecord.defaultDuration} ` +
+          `(the template record says ${record.chainLength} / ${record.defaultDuration})`
+      );
+    }
+
+    // 零链模板（当前只有 entrance_appear）：只有一段 1ms 的显隐 set，正文里没有段占位符。
+    if (record.chainLength === 0) {
+      if (segments.length !== 1 || segments[0].participates || segments[0].dur !== 1) {
+        failWithPrefix(
+          `Template ${record.presetKey}: chainLength is 0 but its segments are not a single ` +
+            '1ms visibility set'
+        );
+      }
+      const names = collectPlaceholderNames(record.xml);
+      for (const forbidden of ['__DUR__', '__DUR_n__', '__DELAY_n__', HIDDEN_DELAY_PLACEHOLDER]) {
+        if (names.has(forbidden)) {
+          failWithPrefix(
+            `Template ${record.presetKey}: is a zero-chain template but carries ${forbidden}`
+          );
+        }
+      }
+    }
+  }
+
+  if (equalToChain !== 100) {
+    failWithPrefix(
+      `Library: ${equalToChain} template(s) have defaultDuration === chainLength (expected 100)`
+    );
+  }
+
+  // 「跨度 ≠ 求和」只作为含并行兄弟段的模板上的对照，不是全称不变式。
+  for (const key of Object.keys(SPAN_VS_SUM_CONTRAST)) {
+    const record = records.find((one) => one.presetKey === key);
+    if (!record) {
+      failWithPrefix(`Library: the contrast template ${key} is missing`);
+    }
+    const raw = slices.get(key);
+    const scaling = collectGuardSegments(raw).filter((segment) => segment.participates);
+    const sum = scaling.reduce((total, segment) => total + segment.dur, 0);
+    const contrast = SPAN_VS_SUM_CONTRAST[key];
+    if (record.chainLength !== contrast.span) {
+      failWithPrefix(
+        `Template ${key}: chainLength is ${record.chainLength} (the contrast expects ${contrast.span})`
+      );
+    }
+    if (sum !== contrast.sum) {
+      failWithPrefix(
+        `Template ${key}: the sum of its scaling durations is ${sum} (the contrast expects ${contrast.sum})`
+      );
+    }
+    if (record.chainLength === sum) {
+      failWithPrefix(
+        `Template ${key}: chainLength (${record.chainLength}) equals the sum of its scaling ` +
+          'durations (the span and the sum must differ on this template)'
+      );
+    }
+  }
+
+  return equalToChain;
 }
 
 /**
@@ -1578,10 +2217,26 @@ function probeLibrary() {
     total: 103,
     delayPerTemplate: 2,
     delayTotal: 206,
-    durTemplates: 102,
+    // 段时长占位符的两种形态（D3-27）：单段模板带标量 __DUR__，
+    // 多段模板带带编号的 __DUR_n__；entrance_appear 一段都不带（零链模板）。
+    durScalarTemplates: 59,
+    durNumberedTemplates: 43,
     durAbsent: ['entrance_appear'],
+    // 段起始延时的占位符（__DELAY_n__）：只落在写了字面 <p:cond delay> 的段上。
+    delayNumberedTemplates: 12,
+    delayNumberedTotal: 29,
     grpIdTemplates: 103,
-    placeholders: ['__ID__', '__SPID__', '__GRPID__', '__NODETYPE__', '__DUR__', '__DELAY__'],
+    placeholders: [
+      '__ID__',
+      '__SPID__',
+      '__GRPID__',
+      '__NODETYPE__',
+      '__DELAY__',
+      '__DELAY_n__',
+      '__DUR__',
+      '__DUR_n__',
+      '__HIDEDELAY__',
+    ],
     exitTemplates: 24,
     transitionOut: 10,
     transitionOutKeys: [
@@ -1608,6 +2263,8 @@ function probeLibrary() {
   };
   probeGrpIdNegatives();
   probePlaceholderCoverage(records, baseline);
+  probeHiddenSemantics(records);
+  probeChainLength(records);
   probeExitCharacteristics(records, baseline);
   probeAttributeAllowlist(records, baseline);
   probePlaceholderPlacement(records);

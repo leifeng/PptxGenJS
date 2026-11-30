@@ -48,7 +48,7 @@ if (!Array.isArray(INJECTION_KEYS) || INJECTION_KEYS.length !== 8) {
 }
 
 /**
- * MANIFEST 里每条模板记录的字段集合（D-08 十字段形状契约）。
+ * MANIFEST 里每条模板记录的字段集合（D-08 十一字段形状契约）。
  *
  * 与 scripts/assert-animation-templates.cjs 的 MANIFEST_TEMPLATE_KEYS 描述同一份
  * 契约；那个常量目前没有导出，本计划不改那个文件，所以此处本地声明一次，
@@ -65,6 +65,7 @@ const MANIFEST_RECORD_FIELDS = [
   'presetSubtype',
   'slides',
   'defaultDuration',
+  'chainLength',
   'easing',
   'hasFormula',
   'hasGrpId',
