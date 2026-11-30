@@ -11,13 +11,14 @@
  *   - 加载方式是进程内转译 `src/*.ts`（复用 tests/load-animation-module.cjs），
  *     不依赖 `dist/`，也不需要先 `npm run build`（D-52）。
  *
- * fixture 覆盖（D-50）：
+ * fixture 覆盖（D-50 / Phase 3 口径）：
  *   1. 四个家族各至少一页：入场 / 退场 / 强调 / 路径；
- *   2. 一条 combo（同一效果两段：click + with）；
- *   3. 至少两种方向写法：`direction` 顶层写法 与 `params` 写法；
- *   4. repeatCount > 1 一页；
- *   5. autoReverse 一页；
- *   6. 缓动覆盖 linear / easeIn / easeOut。
+ *   2. 同一页出现三种触发：click / meantime / auto；
+ *   3. repeatCount > 1 一页；
+ *   4. autoReverse 一页；
+ *   5. 缓动覆盖 linear / easeIn / easeOut / easeInOut，写法是 config 的
+ *      `accelerate` / `decelerate`（0–1 分数；true ⇒ 0.5），不是 CSS 字符串；
+ *   6. 组合体已退役（D3-19 / D3-39）：一条配置恒落 1 段，不再传 `segments`。
  *
  * 期望清单字段口径（与 scripts/com-verify.ps1 的 JSON 一一对应）：
  *   - `family`：取自静态校验报告的 `presetClass`（entr/exit/emph/path），
@@ -72,6 +73,34 @@ function toFraction(value) {
 }
 
 /**
+ * 实例键逐槽映射表（Phase 3 / 03-06，D3-36 / D3-37 / D3-38 / D3-39）：
+ * 旧效果名 → 注册表真实实例键（src/animations/registry.ts 的 103 键之一）。
+ * 槽位编号 = expected.json 里 effects 数组的顺序 1..19；组合体（segments: 2）已退役，
+ * 一条配置恒落 1 段，故页 8 / 12 / 13 的「第 1 段 / 第 2 段」合并成一条配置（effectCount 2 → 1）。
+ *
+ *   槽 1（页 1） fadeIn          → entrance_fade
+ *   槽 2（页 2） fadeIn          → entrance_fade
+ *   槽 3（页 3） fxWipeIn        → entrance_wipe_top
+ *   槽 4（页 4） fadeOut         → exit_fade
+ *   槽 5（页 5） bounce          → entrance_bounce
+ *   槽 6（页 6） flash           → emphasis_blink
+ *   槽 7（页 7） fxMotionPathLine → path_right
+ *   槽 8/9（页 8 两段）backInDown → entrance_bounce（单段）
+ *   槽 10（页 9） fadeIn         → entrance_fade
+ *   槽 11（页 9） fadeOut        → exit_fade
+ *   槽 12（页 9） zoomIn         → entrance_zoom_in
+ *   槽 13（页 10）fadeIn         → entrance_fade
+ *   槽 14（页 11）zoomIn         → entrance_zoom_in
+ *   槽 15/16（页 12 两段）backOutUp → exit_fly_top（单段）
+ *   槽 17/18（页 13 两段）backOutLeft → exit_fly_left（单段）
+ *   槽 19（页 14）fadeOut        → exit_fade
+ *
+ * 方向（direction）与 params 面已永久关闭（D3-19 / D3-38）：两者都折进了实例键名，
+ * 传了会在渲染前抛错，故 fixture 一律不传。缓动只走 config 的 `accelerate` / `decelerate`
+ * 扩展面（0–1 分数；easeIn 0.5 / easeOut 0.5 / easeInOut 0.25+0.25），不是 CSS 字符串，
+ * 也不是 03-03 引入的 easing:{accel,decel} 千分比面 —— 单位不同，COM 读数与期望清单
+ * 都是 0–1 浮点（scripts/com-verify.ps1:135-136）。
+ *
  * fixture 的页面定义：一份配置同时用于建 deck 和建期望清单（同源，D-49）。
  *
  * `expect` 里只放【COM 与配置不是 1:1】的实测覆盖项，且必须写明理由：
@@ -80,80 +109,73 @@ function toFraction(value) {
  */
 const PAGES = [
   {
-    title: '入场 · fadeIn 500ms linear（基准页）',
-    configs: [{ effect: 'fadeIn', duration: 500, easing: 'linear' }],
+    title: '入场 · entrance_fade 500ms linear（基准页）',
+    configs: [{ effect: 'entrance_fade', duration: 500 }],
   },
   {
-    title: '入场 · fadeIn 450ms easeIn + direction:right（写法 A）',
-    configs: [{ effect: 'fadeIn', duration: 450, easing: 'easeIn', direction: 'right' }],
+    title: '入场 · entrance_fade 450ms easeIn（accelerate 0.5）',
+    configs: [{ effect: 'entrance_fade', duration: 450, accelerate: 0.5 }],
   },
   {
-    title: '入场 · fxWipeIn 550ms easeOut + params 写法（写法 B）',
-    configs: [
-      {
-        effect: 'fxWipeIn',
-        duration: 550,
-        easing: 'easeOut',
-        params: { '--ppt-wipe-top': '0%', '--ppt-wipe-right': '0%', '--ppt-wipe-bottom': '0%', '--ppt-wipe-left': '100%' },
-      },
-    ],
+    title: '入场 · entrance_wipe_top 550ms easeOut（decelerate 0.5）',
+    configs: [{ effect: 'entrance_wipe_top', duration: 550, decelerate: 0.5 }],
   },
   {
-    title: '退场 · fadeOut 400ms linear',
-    configs: [{ effect: 'fadeOut', duration: 400, easing: 'linear' }],
+    title: '退场 · exit_fade 400ms linear',
+    configs: [{ effect: 'exit_fade', duration: 400 }],
   },
   {
-    title: '强调 · bounce 800ms linear',
-    configs: [{ effect: 'bounce', duration: 800, easing: 'linear' }],
+    title: '入场 · entrance_bounce 800ms linear',
+    configs: [{ effect: 'entrance_bounce', duration: 800 }],
   },
   {
-    title: '强调 · flash 600ms linear + autoReverse（自动反向）',
-    configs: [{ effect: 'flash', duration: 600, easing: 'linear', autoReverse: true }],
+    title: '强调 · emphasis_blink 600ms linear + autoReverse（自动反向）',
+    configs: [{ effect: 'emphasis_blink', duration: 600, autoReverse: true }],
     // 自动反向会让 PowerPoint 把时长翻倍（实测），所以本页时长不参与机读比对。
     expect: { durationMachineVerifiable: false },
   },
   {
-    title: '路径 · fxMotionPathLine 800ms linear + direction:right',
-    configs: [{ effect: 'fxMotionPathLine', duration: 800, easing: 'linear', direction: 'right' }],
+    title: '路径 · path_right 800ms linear',
+    configs: [{ effect: 'path_right', duration: 800 }],
   },
   {
-    title: '入场 · backInDown 700ms easeInOut（combo：两段 click + with）',
-    configs: [{ effect: 'backInDown', duration: 700, easing: 'easeInOut', segments: 2 }],
-    // combo 的第二段由 PowerPoint 补一条原生加速曲线（实测 COM = 1），与配置无关。
+    title: '入场 · entrance_bounce 700ms easeInOut（单段）',
+    configs: [{ effect: 'entrance_bounce', duration: 700, accelerate: 0.25, decelerate: 0.25 }],
+    // entrance_bounce 模板自带加速曲线（实测 COM = 1），与配置无关。
     expect: { accelerateMachineVerifiable: false },
   },
   {
-    title: '同一页三种触发：fadeIn(click) / fadeOut(meantime,delay 250) / zoomIn(auto,delay 400)',
+    title: '同一页三种触发：entrance_fade(click) / exit_fade(meantime,delay 250) / entrance_zoom_in(auto,delay 400)',
     configs: [
-      { effect: 'fadeIn', duration: 500, easing: 'linear', trigger: 'click' },
-      { effect: 'fadeOut', duration: 400, easing: 'linear', trigger: 'meantime', delay: 250 },
-      { effect: 'zoomIn', duration: 600, easing: 'linear', trigger: 'auto', delay: 400 },
+      { effect: 'entrance_fade', duration: 500, trigger: 'click' },
+      { effect: 'exit_fade', duration: 400, trigger: 'meantime', delay: 250 },
+      { effect: 'entrance_zoom_in', duration: 600, trigger: 'auto', delay: 400 },
     ],
-    // zoomIn 模板原生带加速曲线，COM 读到的 accelerate 与配置无关（实测 1）。
+    // entrance_zoom_in 模板原生带加速曲线，COM 读到的 accelerate 与配置无关（实测 1）。
     expect: { accelerateMachineVerifiable: false },
   },
   {
-    title: '入场 · fadeIn 500ms easeOut + repeatCount:3',
-    configs: [{ effect: 'fadeIn', duration: 500, easing: 'easeOut', repeatCount: 3 }],
+    title: '入场 · entrance_fade 500ms easeOut + repeatCount:3',
+    configs: [{ effect: 'entrance_fade', duration: 500, decelerate: 0.5, repeatCount: 3 }],
   },
   {
-    title: '入场 · zoomIn 600ms linear（原生加速曲线的对照组）',
-    configs: [{ effect: 'zoomIn', duration: 600, easing: 'linear' }],
+    title: '入场 · entrance_zoom_in 600ms linear（原生加速曲线的对照组）',
+    configs: [{ effect: 'entrance_zoom_in', duration: 600 }],
     expect: { accelerateMachineVerifiable: false },
   },
   {
-    title: '入场 · backOutUp 700ms easeInOut（combo 两段 + 加速/减速机读）',
-    configs: [{ effect: 'backOutUp', duration: 700, easing: 'easeInOut', segments: 2 }],
-    // backOutUp 模板自带加速曲线：COM 读到 0.5 与配置无关（实测），只做人工验收。
+    title: '退场 · exit_fly_top 700ms easeInOut（单段 + 加速/减速机读）',
+    configs: [{ effect: 'exit_fly_top', duration: 700, accelerate: 0.25, decelerate: 0.25 }],
+    // exit_fly_top 模板自带加速曲线：COM 读到 0.5 与配置无关（实测），只做人工验收。
     expect: { accelerateMachineVerifiable: false },
   },
   {
-    title: '退场 · backOutLeft 600ms easeOut（combo 两段）',
-    configs: [{ effect: 'backOutLeft', duration: 600, easing: 'easeOut', segments: 2 }],
+    title: '退场 · exit_fly_left 600ms easeOut（单段）',
+    configs: [{ effect: 'exit_fly_left', duration: 600, decelerate: 0.5 }],
   },
   {
-    title: '退场 · fadeOut 450ms easeIn + direction:left（写法 A 的退场方向）',
-    configs: [{ effect: 'fadeOut', duration: 450, easing: 'easeIn', direction: 'left' }],
+    title: '退场 · exit_fade 450ms easeIn（退场缓动）',
+    configs: [{ effect: 'exit_fade', duration: 450, accelerate: 0.5 }],
   },
 ];
 

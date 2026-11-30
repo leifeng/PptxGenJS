@@ -8,7 +8,7 @@
     "machineVerifiable": "false 表示该效果的相应属性 COM 读不到，比对跳过并转人工 UAT（D-67/D-79/D-84）"
   },
   "totalSlides": 14,
-  "totalEffects": 19,
+  "totalEffects": 16,
   "pages": [
     {
       "pageNumber": 1,
@@ -16,7 +16,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fadeIn",
+          "effect": "entrance_fade",
           "family": "in",
           "trigger": "click",
           "durationMs": 500,
@@ -44,7 +44,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fadeIn",
+          "effect": "entrance_fade",
           "family": "in",
           "trigger": "click",
           "durationMs": 450,
@@ -58,7 +58,7 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
+          "accelerate": 0.5,
           "accelerateMachineVerifiable": true,
           "decelerate": 0,
           "decelerateMachineVerifiable": true,
@@ -72,7 +72,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fxWipeIn",
+          "effect": "entrance_wipe_top",
           "family": "in",
           "trigger": "click",
           "durationMs": 550,
@@ -88,7 +88,7 @@
           "autoReverseMachineVerifiable": false,
           "accelerate": 0,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0,
+          "decelerate": 0.5,
           "decelerateMachineVerifiable": true,
           "machineVerifiable": true
         }
@@ -100,7 +100,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fadeOut",
+          "effect": "exit_fade",
           "family": "out",
           "trigger": "click",
           "durationMs": 400,
@@ -128,10 +128,10 @@
       "effects": [
         {
           "index": 0,
-          "effect": "bounce",
-          "family": "attention",
+          "effect": "entrance_bounce",
+          "family": "in",
           "trigger": "click",
-          "durationMs": 1000,
+          "durationMs": 800,
           "durationMachineVerifiable": true,
           "triggerDelayTimeMs": 0,
           "repeatCount": 1,
@@ -156,7 +156,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "flash",
+          "effect": "emphasis_blink",
           "family": "attention",
           "trigger": "click",
           "durationMs": 600,
@@ -184,7 +184,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fxMotionPathLine",
+          "effect": "path_right",
           "family": "path",
           "trigger": "click",
           "durationMs": 800,
@@ -208,11 +208,11 @@
     },
     {
       "pageNumber": 8,
-      "effectCount": 2,
+      "effectCount": 1,
       "effects": [
         {
           "index": 0,
-          "effect": "backInDown",
+          "effect": "entrance_bounce",
           "family": "in",
           "trigger": "click",
           "durationMs": 700,
@@ -226,31 +226,9 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
+          "accelerate": 0.25,
           "accelerateMachineVerifiable": false,
-          "decelerate": 0,
-          "decelerateMachineVerifiable": true,
-          "machineVerifiable": false
-        },
-        {
-          "index": 1,
-          "effect": "backInDown",
-          "family": "in",
-          "trigger": "with",
-          "durationMs": 700,
-          "durationMachineVerifiable": true,
-          "triggerDelayTimeMs": 0,
-          "repeatCount": 1,
-          "repeatCountComCandidates": [
-            1,
-            1000
-          ],
-          "repeatCountCaliber": "uncalibrated",
-          "autoReverse": false,
-          "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
-          "accelerateMachineVerifiable": false,
-          "decelerate": 0,
+          "decelerate": 0.25,
           "decelerateMachineVerifiable": true,
           "machineVerifiable": false
         }
@@ -262,7 +240,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fadeIn",
+          "effect": "entrance_fade",
           "family": "in",
           "trigger": "click",
           "durationMs": 500,
@@ -284,10 +262,10 @@
         },
         {
           "index": 1,
-          "effect": "fadeOut",
+          "effect": "exit_fade",
           "family": "out",
           "trigger": "with",
-          "durationMs": 400,
+          "durationMs": 650,
           "durationMachineVerifiable": true,
           "triggerDelayTimeMs": 250,
           "repeatCount": 1,
@@ -306,7 +284,7 @@
         },
         {
           "index": 2,
-          "effect": "zoomIn",
+          "effect": "entrance_zoom_in",
           "family": "in",
           "trigger": "after",
           "durationMs": 600,
@@ -334,7 +312,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fadeIn",
+          "effect": "entrance_fade",
           "family": "in",
           "trigger": "click",
           "durationMs": 500,
@@ -350,7 +328,7 @@
           "autoReverseMachineVerifiable": false,
           "accelerate": 0,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0,
+          "decelerate": 0.5,
           "decelerateMachineVerifiable": true,
           "machineVerifiable": true
         }
@@ -362,7 +340,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "zoomIn",
+          "effect": "entrance_zoom_in",
           "family": "in",
           "trigger": "click",
           "durationMs": 600,
@@ -386,14 +364,14 @@
     },
     {
       "pageNumber": 12,
-      "effectCount": 2,
+      "effectCount": 1,
       "effects": [
         {
           "index": 0,
-          "effect": "backOutUp",
+          "effect": "exit_fly_top",
           "family": "out",
           "trigger": "click",
-          "durationMs": 2534,
+          "durationMs": 700,
           "durationMachineVerifiable": true,
           "triggerDelayTimeMs": 0,
           "repeatCount": 1,
@@ -404,31 +382,9 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
+          "accelerate": 0.25,
           "accelerateMachineVerifiable": false,
-          "decelerate": 0,
-          "decelerateMachineVerifiable": true,
-          "machineVerifiable": false
-        },
-        {
-          "index": 1,
-          "effect": "backOutUp",
-          "family": "out",
-          "trigger": "with",
-          "durationMs": 2534,
-          "durationMachineVerifiable": true,
-          "triggerDelayTimeMs": 0,
-          "repeatCount": 1,
-          "repeatCountComCandidates": [
-            1,
-            1000
-          ],
-          "repeatCountCaliber": "uncalibrated",
-          "autoReverse": false,
-          "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
-          "accelerateMachineVerifiable": false,
-          "decelerate": 0,
+          "decelerate": 0.25,
           "decelerateMachineVerifiable": true,
           "machineVerifiable": false
         }
@@ -436,14 +392,14 @@
     },
     {
       "pageNumber": 13,
-      "effectCount": 2,
+      "effectCount": 1,
       "effects": [
         {
           "index": 0,
-          "effect": "backOutLeft",
+          "effect": "exit_fly_left",
           "family": "out",
           "trigger": "click",
-          "durationMs": 2434,
+          "durationMs": 600,
           "durationMachineVerifiable": true,
           "triggerDelayTimeMs": 0,
           "repeatCount": 1,
@@ -456,29 +412,7 @@
           "autoReverseMachineVerifiable": false,
           "accelerate": 0,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0,
-          "decelerateMachineVerifiable": true,
-          "machineVerifiable": true
-        },
-        {
-          "index": 1,
-          "effect": "backOutLeft",
-          "family": "out",
-          "trigger": "with",
-          "durationMs": 2434,
-          "durationMachineVerifiable": true,
-          "triggerDelayTimeMs": 0,
-          "repeatCount": 1,
-          "repeatCountComCandidates": [
-            1,
-            1000
-          ],
-          "repeatCountCaliber": "uncalibrated",
-          "autoReverse": false,
-          "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
-          "accelerateMachineVerifiable": true,
-          "decelerate": 0,
+          "decelerate": 0.5,
           "decelerateMachineVerifiable": true,
           "machineVerifiable": true
         }
@@ -490,7 +424,7 @@
       "effects": [
         {
           "index": 0,
-          "effect": "fadeOut",
+          "effect": "exit_fade",
           "family": "out",
           "trigger": "click",
           "durationMs": 450,
@@ -504,7 +438,7 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
+          "accelerate": 0.5,
           "accelerateMachineVerifiable": true,
           "decelerate": 0,
           "decelerateMachineVerifiable": true,

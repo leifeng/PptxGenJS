@@ -186,8 +186,8 @@ This is the same technique the existing template artifact assertions already use
 | 03-04 | 任务 3（animation-templates + scripts/paths.cjs） | L-G + L-A |
 | 03-05 | 任务 1（combo-group + direction 两个退役面套件） | L-G（行为门：两个套件在主验收门 node tests/run-all.cjs 里必须退出 0 且计入 17 files / 0 failed） |
 | 03-05 | 任务 2（fill-polarity / exit / extended / regression 四个套件） | L-G（行为门：四个套件在主验收门 node tests/run-all.cjs 里必须退出 0 且计入 17 files / 0 failed） |
-| 03-06 | 任务 1（两个 Phase 5 套件显式 SKIP） | L-G |
-| 03-06 | 任务 2（COM 夹具对齐 + 主验收门 17 files / 0 failed） | L-G + L-A + L-B + L-C + L-D + L-E + L-F |
+| 03-06 | 任务 1（两个 Phase 5 套件显式 SKIP） | L-G（行为门：两个套件在主验收门 node tests/run-all.cjs 里必须退出 0 且计入 17 files / 0 failed） |
+| 03-06 | 任务 2（COM 夹具对齐 + 主验收门 17 files / 0 failed） | L-G（主验收门）+ L-A（生成器幂等门）+ L-B（语料保真门）+ L-C（模板不变量门）+ L-D（注册表契约门）+ L-E（类型门）+ L-F（发布面门） |
 
 ---
 

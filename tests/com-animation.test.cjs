@@ -20,7 +20,11 @@
  *   node tests/com-animation.test.cjs          # fixture 小样（npm test 会跑到）
  *   node tests/com-animation.test.cjs --full   # 加跑整份 demo（122 页 / 134 效果）
  *
- * 本机没有 Office 时打印 SKIPPED 并退出 0；设置 PPTX_TEST_COM_REQUIRED=1 则改为失败。
+ * Phase 3（03-06）：不设 PPTX_TEST_COM_RUN=1 时本套件是确定性 SKIP —— 即使本机装了
+ * Office，也打印 SKIPPED 并退出 0，不起 PowerPoint 进程、不读回 .pptx、不比对期望清单。
+ * 只有显式设 PPTX_TEST_COM_RUN=1 才进入真实 COM 路径。真实 COM 实测由 Phase 5 负责。
+ *
+ * 进入 COM 路径后：本机没有 Office 时打印 SKIPPED 并退出 0；设置 PPTX_TEST_COM_REQUIRED=1 则改为失败。
  */
 
 'use strict';
@@ -396,7 +400,7 @@ async function runNegativeCase(tempDir) {
   const slide = pptx.addSlide();
   slide._slideObjects.push({ _type: 'ghost', options: { id: 'ghost1' } });
   slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
-  slide.addAnimation('ghost1', { effect: 'fadeIn', duration: 500 });
+  slide.addAnimation('ghost1', { effect: 'entrance_fade', duration: 500 });
   const badPath = path.join(tempDir, 'com-fixture-bad.pptx');
   await pptx.writeFile({ fileName: badPath });
 
@@ -464,6 +468,15 @@ function runFullCase(tempDir) {
  */
 async function main() {
   const full = process.argv.slice(2).indexOf('--full') !== -1;
+
+  // Phase 3 确定性 SKIP（03-06）：短路点必须在 probeCom() 之前 —— 放到 probeCom() 之后，
+  // 本机装有 Office 时就会真的起 PowerPoint 进程、读回 .pptx 并比对期望清单，主验收门
+  // 因此依赖本机 Office 环境。不设 PPTX_TEST_COM_RUN 时这里不起任何 COM 进程。
+  if (process.env.PPTX_TEST_COM_RUN !== '1') {
+    console.log('SKIPPED: 未设置 PPTX_TEST_COM_RUN=1 —— Phase 3 不跑真实 PowerPoint COM 实测（由 Phase 5 负责）。');
+    console.log('  静态回归：node tests/run-all.cjs；真实 COM：设 PPTX_TEST_COM_RUN=1 后重跑。');
+    process.exit(0);
+  }
 
   checkTrue('scripts/com-verify.ps1 存在', fs.existsSync(PS1_PATH), PS1_PATH);
   if (!fs.existsSync(PS1_PATH)) process.exit(1);
