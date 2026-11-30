@@ -791,4 +791,10 @@ function main() {
   process.stdout.write('OK' + (checkOnly ? ' (check only, nothing written)' : ' -> ' + OUTPUT) + '\n');
 }
 
-main();
+// 入口守卫：只有被直接执行时才跑完整的三方比较。被 require() 时（工具复用
+// 里面的比较函数）不写盘、不退出宿主进程。
+if (require.main === module) {
+  main();
+}
+
+module.exports = { main };

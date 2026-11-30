@@ -368,6 +368,13 @@ function group3() {
   const exitSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'animations', 'exit.ts'), 'utf8');
   const removeCount = exitSource.split('fill="remove"').length - 1;
   check('退场族模板里不再出现 fill="remove"（D-89）', removeCount, 0);
+
+  // 脚本入口守卫：被 require() 时不得跑完整比较（不写盘、不 exit 宿主进程）。
+  // 没有守卫时，这一行 require 会直接把比较器跑起来：非 --check 模式会写
+  // KEY-MAPPING.md，失败时 process.exit(1) 还会杀死整个测试进程。
+  const compareCorpus = require(path.join(REPO_ROOT, 'scripts', 'compare-wps-corpus.cjs'));
+  check('compare-wps-corpus.cjs 被 require 时只导出 main', Object.keys(compareCorpus).join(','), 'main');
+  checkTrue('compare-wps-corpus.cjs 导出的 main 是函数', typeof compareCorpus.main === 'function');
 }
 
 // ── 组 4：05-06-01 demo 基线闸门 ────────────────────────────────────────
