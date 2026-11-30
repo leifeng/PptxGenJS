@@ -1048,7 +1048,8 @@ function configSource(config: AnimationConfig): 'effect' | 'presetKey' {
 /**
  * 校验一条效果的配置（D3-16 / D3-18 / D3-15）。
  *
- * 五项一次校验完，顺序固定：**duration → delay → type → easing → params**。
+ * 先拒绝已退役的 `direction`（D3-38：方向折进实例键名），再按固定顺序校验五项：
+ * **duration → delay → type → easing → params**。
  * 任何一项不合法都抛 `ERROR: genXmlAnimation() error: <原因>`（D3-04 的错误契约）。
  *
  * 两条入口的分工：
@@ -1069,6 +1070,17 @@ export function validateAnimationConfig(
   api: string = 'genXmlAnimation'
 ): void {
   const label = config.effect || config.presetKey || '（未命名效果）';
+
+  // 0. direction：面已退役（D3-38）—— 方向折进实例键名，任何一条入口都在
+  //    渲染前拒绝，绝不静默忽略、绝不让它落到 XML 上。
+  if (!isMissing(config.direction)) {
+    throw engineError(
+      `方向已折进动画键名（D3-38）：效果 "${escapeForMessage(label)}" 不再接受 ` +
+        `direction="${escapeForMessage(config.direction)}"。要换方向请直接换带方向的键名` +
+        `（例：entrance_fly_bottom / exit_zoom_out_right）。`,
+      api
+    );
+  }
 
   // 1. duration：必填，且是 ≥ 1 的整数毫秒（D3-16）。
   if (isMissing(config.duration)) {
