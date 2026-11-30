@@ -9,7 +9,9 @@
     "easing 取自模板正文 <p:cTn> 的 accel / decel（100000 = 100%，归一成 0–1 小数、升序去重）；没有则 null。",
     "emph:6:0（放大缩小族）由 12 条实例共用同一个三元组，差异在 animScale 的取值与旋转/尺寸参数上。",
     "D-35：语料缺 grpId 的 8 条模板（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）由生成器补上 grpId=\"__GRPID__\" 占位符；引擎按效果段回填，R2 的 grpId ↔ bldLst 双向覆盖才成立。",
-    "hasGrpId 记的是语料内层 p:cTn 的事实（不是注入器自证）：95 条 corpus-native 为 true，8 条注入键（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）为 false；这 8 条由 GRP_ID_INJECTION_KEYS 唯一标识，生成器仍为它们补上 grpId=\"__GRPID__\" 占位符；来源可由「key 是否在该清单」推导，为守 D-08 不新增任何字段。"
+    "hasGrpId 记的是语料内层 p:cTn 的事实（不是注入器自证）：95 条 corpus-native 为 true，8 条注入键（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）为 false；这 8 条由 GRP_ID_INJECTION_KEYS 唯一标识，生成器仍为它们补上 grpId=\"__GRPID__\" 占位符；来源可由「key 是否在该清单」推导，为守 D-08 不新增任何字段。",
+    "D3-26 / OQ-01：defaultDuration 的语义是整条链的总长，chainLength 是链的**跨度**（参与缩放的各段里 max(该段 delay + 该段 dur)）。两个字段并存、互不覆盖 —— 任何地方都不得用 chainLength 覆盖 defaultDuration。D3-26 点名的三个模板取锁定的字面值（entrance_bounce = 1822 / emphasis_teeter = 560 / entrance_appear = 1），其余 100 条模板的 defaultDuration 等于自己的 chainLength（跨度口径下 100/100 成立）。跨度 ≠ 各段 dur 之和：entrance_bounce 跨度 2000 / 求和 4994，emphasis_teeter 跨度 700 / 求和 630（两条链都含并行兄弟段）；单段模板的跨度恰等于求和值。",
+    "D3-26 / OQ-01 修订记录：MANIFEST 的记录形状由十字段扩为十一字段（新增 chainLength）。segments（逐段 dur / delay / 是否参与缩放）与 hiddenDelay 只住在四个模板模块的 AnimationTemplate 记录里，不进本清单 —— 清单是审计快照，不是引擎的运行期输入。"
   ],
   "counts": {
     "total": 103,
@@ -32,6 +34,7 @@
         66
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -46,6 +49,7 @@
         67
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -61,6 +65,7 @@
         65
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -75,6 +80,7 @@
         75
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -89,6 +95,7 @@
         76
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -103,6 +110,7 @@
         74
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -117,6 +125,7 @@
         69
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -131,6 +140,7 @@
         70
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -145,6 +155,7 @@
         68
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -159,6 +170,7 @@
         72
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -173,6 +185,7 @@
         73
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -187,6 +200,7 @@
         71
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -201,6 +215,7 @@
         95
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -215,6 +230,7 @@
         94
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -229,6 +245,7 @@
         99
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -243,6 +260,7 @@
         98
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -257,6 +275,7 @@
         97
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -271,6 +290,7 @@
         96
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -285,6 +305,7 @@
         101
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -299,6 +320,7 @@
         100
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -312,7 +334,8 @@
       "slides": [
         77
       ],
-      "defaultDuration": 70,
+      "defaultDuration": 560,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -327,6 +350,7 @@
         78
       ],
       "defaultDuration": 1000,
+      "chainLength": 1000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -341,6 +365,7 @@
         1
       ],
       "defaultDuration": 1,
+      "chainLength": 0,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -355,6 +380,7 @@
         6
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -369,6 +395,7 @@
         5
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -383,6 +410,7 @@
         10
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -397,6 +425,7 @@
         3
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -411,6 +440,7 @@
         8
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -425,6 +455,7 @@
         4
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -439,6 +470,7 @@
         9
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -453,6 +485,7 @@
         7
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -467,6 +500,7 @@
         28
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -481,6 +515,7 @@
         27
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -495,6 +530,7 @@
         35
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -509,6 +545,7 @@
         36
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -523,6 +560,7 @@
         38
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -537,6 +575,7 @@
         37
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -551,6 +590,7 @@
         39
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -565,6 +605,7 @@
         2
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -579,6 +620,7 @@
         88
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -593,6 +635,7 @@
         86
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -607,6 +650,7 @@
         85
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -621,6 +665,7 @@
         87
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -635,6 +680,7 @@
         30
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -649,6 +695,7 @@
         29
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -663,6 +710,7 @@
         31
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -677,6 +725,7 @@
         34
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -691,6 +740,7 @@
         32
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -705,6 +755,7 @@
         33
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -719,6 +770,7 @@
         84
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -733,6 +785,7 @@
         83
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -747,6 +800,7 @@
         81
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -761,6 +815,7 @@
         82
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -775,6 +830,7 @@
         80
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -789,6 +845,7 @@
         92
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -803,6 +860,7 @@
         90
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -817,6 +875,7 @@
         91
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -831,6 +890,7 @@
         89
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -845,6 +905,7 @@
         40
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -859,6 +920,7 @@
         41
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -873,6 +935,7 @@
         42
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -887,6 +950,7 @@
         43
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -901,6 +965,7 @@
         44
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -915,6 +980,7 @@
         14
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -929,6 +995,7 @@
         13
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -943,6 +1010,7 @@
         11
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -957,6 +1025,7 @@
         12
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -971,6 +1040,7 @@
         15
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -985,6 +1055,7 @@
         18
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -999,6 +1070,7 @@
         19
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1013,6 +1085,7 @@
         17
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1027,6 +1100,7 @@
         20
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1041,6 +1115,7 @@
         16
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1054,7 +1129,8 @@
       "slides": [
         79
       ],
-      "defaultDuration": 580,
+      "defaultDuration": 1822,
+      "chainLength": 2000,
       "easing": [
         0.5
       ],
@@ -1071,6 +1147,7 @@
         102
       ],
       "defaultDuration": 1000,
+      "chainLength": 1000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1085,6 +1162,7 @@
         104
       ],
       "defaultDuration": 2000,
+      "chainLength": 2000,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": false,
@@ -1099,6 +1177,7 @@
         103
       ],
       "defaultDuration": 1000,
+      "chainLength": 1000,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": false,
@@ -1113,6 +1192,7 @@
         93
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": [
         1
       ],
@@ -1129,6 +1209,7 @@
         53
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1143,6 +1224,7 @@
         52
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1157,6 +1239,7 @@
         57
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1171,6 +1254,7 @@
         50
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1185,6 +1269,7 @@
         55
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1199,6 +1284,7 @@
         51
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1213,6 +1299,7 @@
         56
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1227,6 +1314,7 @@
         54
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1241,6 +1329,7 @@
         62
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": false,
@@ -1255,6 +1344,7 @@
         45
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1269,6 +1359,7 @@
         46
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1283,6 +1374,7 @@
         47
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1297,6 +1389,7 @@
         48
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1311,6 +1404,7 @@
         49
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1325,6 +1419,7 @@
         61
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": false,
@@ -1339,6 +1434,7 @@
         60
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": false,
@@ -1353,6 +1449,7 @@
         58
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": false,
@@ -1367,6 +1464,7 @@
         59
       ],
       "defaultDuration": 500,
+      "chainLength": 500,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": false,
@@ -1381,6 +1479,7 @@
         22
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -1395,6 +1494,7 @@
         21
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": false,
       "hasGrpId": true,
@@ -1409,6 +1509,7 @@
         24
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -1423,6 +1524,7 @@
         23
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -1437,6 +1539,7 @@
         26
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -1451,6 +1554,7 @@
         25
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": null,
       "hasFormula": true,
       "hasGrpId": true,
@@ -1465,6 +1569,7 @@
         63
       ],
       "defaultDuration": 700,
+      "chainLength": 700,
       "easing": [
         0.5
       ],

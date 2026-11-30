@@ -56,6 +56,21 @@ export type AnimationDirection =
   | 'bottomLeft'
   | 'bottomRight';
 
+/**
+ * 一条模板里的一个「链段」（由生成器固化，运行期只读）。
+ *
+ * 语料里每一个带有限 `dur` 的行为节点算一段：`<p:set dur="1">` 的显隐节点恒为
+ * 1ms、不参与缩放（`scales: false`），其余段（含 dur=700 的可见 set）参与缩放。
+ */
+export interface AnimationSegment {
+  /** 该段的原始时长（毫秒）。 */
+  dur: number;
+  /** 该段的原始起始延时（毫秒）；语料没写 `<p:cond delay>` 时就是 0。 */
+  delay: number;
+  /** 该段是否参与按 `duration` 缩放整条链。 */
+  scales: boolean;
+}
+
 /** 一条占位符化模板的元数据（由生成器写进四个分类模块）。 */
 export interface AnimationTemplate {
   /** 实例键（`entrance_fade` / `exit_zoom_out_bottom` …），也是注册表的查表键。 */
@@ -72,8 +87,28 @@ export interface AnimationTemplate {
   source: 'sample' | 'derived' | 'handwritten' | 'corpus';
   /** 同键多页时指向第一页的键（语料重建后不再出现）。 */
   sourcePresetKey?: string;
-  /** 语料给出的默认时长（毫秒）。 */
+  /** 语料给出的默认时长（毫秒）—— D3-26：整条链的总长。 */
   defaultDuration: number;
+  /**
+   * 链的时间跨度（毫秒）：参与缩放的各段里 `max(该段 delay + 该段 dur)`。
+   *
+   * 跨度 ≠ 各段时长之和（`entrance_bounce` 跨度 2000 / 求和 4994）；它是引擎按
+   * `duration` 缩放整条链时的除数。与 `defaultDuration` 并存、互不覆盖。
+   */
+  chainLength: number;
+  /**
+   * 参与缩放的各段（按文档顺序，含不参与缩放的显隐段）。
+   *
+   * 这份数据由生成器固化；引擎按它换算每一段的新时长与新起始延时，
+   * **不在运行期解析模板 XML**（D3-27）。
+   */
+  segments: AnimationSegment[];
+  /**
+   * 命中 hidden 语义那一处（把形状置为 hidden 的 `<p:set>`）的字面延时（毫秒）。
+   *
+   * 没命中 hidden 语义时缺省 —— 退场模板恒有值，其余模板恒缺省。
+   */
+  hiddenDelay?: number;
   /** 正文里是否带公式（`<p:anim>` 的 `ppt_x` / `ppt_y` …）。 */
   hasFormula: boolean;
 }

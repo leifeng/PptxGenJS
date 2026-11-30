@@ -385,6 +385,28 @@ const DURATION_ELEMENTS = [
 ];
 
 /**
+ * 段时长占位符的两种形态（D3-27）：标量 `__DUR__` 与带编号的 `__DUR_n__`。
+ *
+ * @type {RegExp}
+ */
+const DURATION_PLACEHOLDER_RE = /^__DUR(?:_\d+)?__$/;
+
+/**
+ * 一个 `<p:set>` 块是不是把 style.visibility 置为 hidden（D3-31 / D3-32 的判定）。
+ *
+ * 规则绑在 hidden 语义上，不绑 presetClass：visible 的显隐 set 不命中。
+ *
+ * @param {string} block 一个 `<p:set>…</p:set>` 块
+ * @returns {boolean} 是否命中 hidden 语义
+ */
+function hidesVisibility(block) {
+  return (
+    block.indexOf('<p:attrName>style.visibility</p:attrName>') !== -1 &&
+    block.indexOf('<p:strVal val="hidden"/>') !== -1
+  );
+}
+
+/**
  * MANIFEST 的顶层键集合（形状契约）。
  *
  * @type {string[]}
@@ -752,18 +774,36 @@ function assertTemplate(frag, meta) {
     fmla = fmlaRe.exec(frag);
   }
 
-  // 附加二：行为节点的时长是 __DUR__，<p:set> 的时长保持字面值。
+  // 附加二：行为节点的时长是段时长占位符。
+  // D3-27 之后占位符有两种形态：单段模板用标量 __DUR__，多段模板用带编号的
+  // __DUR_n__（n 从 0 起）。`<p:set>` 有两种身份：dur=1 的显隐节点不参与缩放、
+  // 时长保持字面值；dur=700 的可见 set 参与缩放、时长是占位符。
   const behaviourRe = /<p:(set|animEffect|animScale|animMotion|animClr|animRot|anim)\b[^>]*>([\s\S]*?)<\/p:\1>/g;
   let behaviourNode = behaviourRe.exec(frag);
   while (behaviourNode !== null) {
     const tag = `p:${behaviourNode[1]}`;
+    const block = behaviourNode[0];
     const durMatch = /<p:cBhvr\b[^>]*>\s*<p:cTn\b[^>]*?\sdur="([^"]*)"/.exec(behaviourNode[2]);
     if (durMatch) {
-      if (DURATION_ELEMENTS.indexOf(tag) !== -1 && durMatch[1] !== '__DUR__') {
-        fail(`<${tag}> keeps a literal duration ("${durMatch[1]}") instead of __DUR__`);
+      const value = durMatch[1];
+      const isPlaceholder = DURATION_PLACEHOLDER_RE.test(value);
+      if (DURATION_ELEMENTS.indexOf(tag) !== -1 && !isPlaceholder) {
+        fail(`<${tag}> keeps a literal duration ("${value}") instead of a duration placeholder`);
       }
-      if (tag === 'p:set' && durMatch[1] === '__DUR__') {
-        fail('<p:set> carries the __DUR__ placeholder (its duration must stay literal)');
+      if (tag === 'p:set') {
+        const hides = hidesVisibility(block);
+        if (isPlaceholder && hides) {
+          fail(
+            '<p:set> hiding style.visibility carries a duration placeholder ' +
+              '(the 1ms visibility node never scales)'
+          );
+        }
+        if (!isPlaceholder && value !== '1') {
+          fail(
+            `<p:set> keeps a literal duration ("${value}") that is neither the 1ms ` +
+              'visibility node nor a duration placeholder'
+          );
+        }
       }
     }
     behaviourNode = behaviourRe.exec(frag);

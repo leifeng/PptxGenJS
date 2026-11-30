@@ -47,7 +47,13 @@ const ERROR_PREFIX = 'ERROR: gen-animation-templates.cjs() error: ';
  */
 const GENERATED_BATCH_WINDOW_MS = 2000;
 
-/** 占位符字面量 —— 与 `xml拆解说明.md` §三 的表格一致。 */
+/**
+ * 占位符字面量 —— 库内共 9 个名字（D3-27 / D3-31 修订 D3-17 的 6 个）。
+ *
+ * 两个段占位符记的是**形态名**（`__DUR_n__` / `__DELAY_n__`）：库内实际出现的
+ * 是带段号的具体名字（`__DUR_0__` / `__DUR_1__` …），由 segmentDurPlaceholder()
+ * 与 segmentDelayPlaceholder() 按段号拼出来。
+ */
 const PLACEHOLDER = {
   id: '__ID__',
   spid: '__SPID__',
@@ -55,6 +61,45 @@ const PLACEHOLDER = {
   nodeType: '__NODETYPE__',
   dur: '__DUR__',
   delay: '__DELAY__',
+  durSegment: '__DUR_n__',
+  delaySegment: '__DELAY_n__',
+  hiddenDelay: '__HIDEDELAY__',
+};
+
+/**
+ * 第 n 段的时长占位符（`__DUR_0__` / `__DUR_1__` …）。
+ *
+ * @param {number} index 段号（0 起）
+ * @returns {string} 占位符名字
+ */
+function segmentDurPlaceholder(index) {
+  return PLACEHOLDER.durSegment.replace('_n_', '_' + index + '_');
+}
+
+/**
+ * 第 n 段的起始延时占位符（`__DELAY_0__` / `__DELAY_1__` …）。
+ *
+ * @param {number} index 段号（0 起）
+ * @returns {string} 占位符名字
+ */
+function segmentDelayPlaceholder(index) {
+  return PLACEHOLDER.delaySegment.replace('_n_', '_' + index + '_');
+}
+
+/**
+ * D3-26 锁定的三个 defaultDuration（毫秒）。
+ *
+ * 这三个模板的 defaultDuration **不取链长**，取 D3-26 点名的字面值：
+ * entrance_bounce = 1822 / emphasis_teeter = 560 / entrance_appear = 1。
+ * 其余 100 条模板的 defaultDuration 等于自己的 chainLength（跨度口径下 100/100 成立）。
+ *
+ * 两个值并存、互不覆盖：chainLength（2000 / 700 / 0）是引擎的缩放除数与审计字段，
+ * defaultDuration（1822 / 560 / 1）是权威的默认时长（D3-16 的错误建议值取它）。
+ */
+const D3_26_DEFAULT_DURATIONS = {
+  entrance_bounce: 1822,
+  emphasis_teeter: 560,
+  entrance_appear: 1,
 };
 
 /**
@@ -73,10 +118,9 @@ const BEHAVIOUR_TAGS = [
   'set',
 ];
 
-/** 不产生动画效果的行为节点（占位符化 `dur` 时排除）。 */
-const DURATION_PLACEHOLDER_TAGS = BEHAVIOUR_TAGS.filter((tag) => tag !== 'set');
-
-/** 会被发射的模板类别 —— 分表依据是 presetClass，不是键名前缀。 */
+/**
+ * 会被发射的模板类别 —— 分表依据是 presetClass，不是键名前缀。
+ */
 const TEMPLATE_CLASSES = [
   { presetClass: 'entr', exportName: 'entranceTemplates', fileName: 'entrance.ts', label: '入场' },
   { presetClass: 'emph', exportName: 'emphasisTemplates', fileName: 'emphasis.ts', label: '强调' },
@@ -304,29 +348,112 @@ function readMeta(slice) {
 }
 
 /**
- * 把容器里所有行为节点的 `dur` 读出来。
+ * 枚举一条模板里的「链段」（按文档顺序）。
+ *
+ * 每一个带有限 dur 的行为节点算一段：
+ *   - `<p:set dur="1">` 的显隐节点单列为**不参与缩放**的段（它恒为 1ms）；
+ *   - 其余段（含 dur=700 的可见 set）参与缩放（OQ-03）。
+ *
+ * 每段记下它的原始 dur、原始字面起始延时，以及这两处取值在原文里的**区间** ——
+ * 占位符化只改属性值（不动属性顺序 / 实体写法 / 自闭合形式），所以区间必须
+ * 精确到属性值本身，不能整块替换。
  *
  * @param {string} slice 容器原始子串
- * @returns {Array<{tag:string,dur:string}>} 行为节点及其时长
+ * @returns {Array<{tag:string,dur:string,delay:string|null,participates:boolean,hidden:boolean,durRange:object|null,delayRange:object|null}>} 链段列表
  */
-function collectBehaviourDurations(slice) {
-  const result = [];
+function collectSegments(slice) {
+  const segments = [];
   const behaviourRe = new RegExp(
     `<p:(${BEHAVIOUR_TAGS.join('|')})\\b[^>]*>([\\s\\S]*?)</p:\\1>`,
     'g'
   );
-  const durRe = /<p:cBhvr\b[^>]*>\s*<p:cTn\b[^>]*?\sdur="([^"]*)"/;
   let match = behaviourRe.exec(slice);
   while (match !== null) {
-    const dur = durRe.exec(match[2]);
-    if (dur) {
-      result.push({ tag: match[1], dur: dur[1] });
-    } else {
-      result.push({ tag: match[1], dur: '' });
+    const tag = match[1];
+    // 开标签的 '>' 之后就是行为节点的正文（正则里 `[^>]*` 已经保证属性值里没有 '>'）。
+    const bodyStart = match.index + match[0].indexOf('>') + 1;
+    const body = match[2];
+
+    // <p:cBhvr> 是行为节点里唯一带时长与起始条件的地方。
+    const cBhvrRe = /<p:cBhvr\b[^>]*>([\s\S]*?)<\/p:cBhvr>/;
+    const cBhvrMatch = cBhvrRe.exec(body);
+    let dur = null;
+    let delay = null;
+    let durRange = null;
+    let delayRange = null;
+    if (cBhvrMatch) {
+      const cBhvrAt = bodyStart + cBhvrMatch.index;
+      // 在**整段** cBhvr 上找 dur / cond：偏移才是相对 `<p:cBhvr>` 的偏移。
+      const cBhvr = cBhvrMatch[0];
+      const durMatch = /(<p:cTn\b[^>]*?\sdur=")([^"]*)(")/.exec(cBhvr);
+      if (durMatch) {
+        dur = durMatch[2];
+        durRange = {
+          start: cBhvrAt + durMatch.index + durMatch[1].length,
+          end: cBhvrAt + durMatch.index + durMatch[1].length + durMatch[2].length,
+        };
+      }
+      // 段起始延时 = 该段 cTn 的 <p:stCondLst> 里那一条 <p:cond delay="…">。
+      // 语料里很多行为节点的 cTn 干脆不写 stCondLst（起始即 0）—— 那种段没有
+      // 可替换的字面延时，delay 记 0。
+      const condMatch = /(<p:cond\b[^>]*?\sdelay=")([^"]*)(")/.exec(cBhvr);
+      if (condMatch) {
+        delay = condMatch[2];
+        delayRange = {
+          start: cBhvrAt + condMatch.index + condMatch[1].length,
+          end: cBhvrAt + condMatch.index + condMatch[1].length + condMatch[2].length,
+        };
+      }
     }
+
+    // hidden 语义只认「<p:set> + style.visibility + hidden」这一条（D3-31 / D3-32）。
+    // 规则绑在 hidden 语义上，不绑 presetClass：visible 的显隐 set 不碰。
+    const hidden =
+      tag === 'set' &&
+      body.indexOf('<p:attrName>style.visibility</p:attrName>') !== -1 &&
+      body.indexOf('<p:strVal val="hidden"/>') !== -1;
+
+    segments.push({
+      tag,
+      dur,
+      delay,
+      participates: !(tag === 'set' && dur === '1'),
+      hidden,
+      durRange,
+      delayRange,
+    });
     match = behaviourRe.exec(slice);
   }
-  return result;
+  return segments;
+}
+
+/**
+ * 按链段算出模板的链长（**跨度口径**）。
+ *
+ * chainLength = 参与缩放的各段里 max(该段原始起始延时 + 该段原始 dur)，
+ * 即整条链占用的时间跨度；没有任何参与缩放的段时为 0。
+ *
+ * 跨度 ≠ 各段 dur 之和：entrance_bounce 跨度 2000 / 求和 4994，
+ * emphasis_teeter 跨度 700 / 求和 630（两条链都含并行兄弟段）。
+ * 单段模板的跨度恰等于求和值 —— 「不等于求和」不是全称不变式。
+ *
+ * @param {Array<object>} segments 链段列表
+ * @returns {number} 毫秒数
+ */
+function computeChainLength(segments) {
+  let longest = 0;
+  for (const segment of segments) {
+    if (!segment.participates) {
+      continue;
+    }
+    const dur = Number(segment.dur);
+    const delay = Number(segment.delay === null ? 0 : segment.delay);
+    if (!Number.isFinite(dur) || !Number.isFinite(delay)) {
+      continue;
+    }
+    longest = Math.max(longest, delay + dur);
+  }
+  return longest;
 }
 
 /**
@@ -351,23 +478,62 @@ function placeholderize(slice) {
   // 内层 cTn@nodeType → __NODETYPE__
   out = out.replace(/nodeType="[^"]*"/g, `nodeType="${PLACEHOLDER.nodeType}"`);
 
-  // 行为节点的时长 → __DUR__（`<p:set>` 的 dur="1" 保持字面值，OQ-08）
-  const durationRe = new RegExp(
-    `(<p:(?:${DURATION_PLACEHOLDER_TAGS.join('|')})\\b[^>]*>\\s*<p:cBhvr\\b[^>]*>\\s*<p:cTn\\b[^>]*?)\\sdur="[^"]*"`,
-    'g'
-  );
-  out = out.replace(durationRe, (full, head) => `${head} dur="${PLACEHOLDER.dur}"`);
+  // 下面这一批改写全部按「原文区间」一次算清，再倒序改写 ——
+  // 改写顺序就不会影响彼此的定位（区间在改写前就定好了）。
+  const segments = collectSegments(out);
+  const participating = segments.filter((segment) => segment.participates);
+  // 单段模板保留今天的标量 __DUR__（引擎的既有替换面不必变形）；
+  // 多段模板用带编号的段占位符（__DUR_0__ / __DUR_1__ …）。
+  const numbered = participating.length > 1;
+  const edits = [];
 
   // 中层与内层的 <p:cond delay="0"/> → __DELAY__
-  // 外层是 delay="indefinite"（不动），行为树内部的 delay="0" 是预设数学的一部分
-  //（不动），所以只替换最先出现的两处 —— 正好是中层与内层。
-  const delayNeedle = '<p:cond delay="0"/>';
-  for (let i = 0; i < 2; i++) {
-    const at = out.indexOf(delayNeedle);
-    if (at === -1) {
-      break;
+  // 外层是 delay="indefinite"（不动），行为树内部的 delay 归各段自己（下面处理），
+  // 所以最先出现的两处 —— 正好是中层与内层。
+  const parDelayRe = /<p:cond\b[^>]*?\sdelay="0"[^>]*\/>/g;
+  let parDelay = parDelayRe.exec(out);
+  let parDelayCount = 0;
+  while (parDelay !== null && parDelayCount < 2) {
+    const valueAt = parDelay.index + parDelay[0].indexOf('"0"') + 1;
+    edits.push({ start: valueAt, end: valueAt + 1, text: PLACEHOLDER.delay });
+    parDelayCount += 1;
+    parDelay = parDelayRe.exec(out);
+  }
+
+  // 逐段占位符：参与缩放的段按 0 起编号。
+  let segmentIndex = 0;
+  for (const segment of participating) {
+    const durToken = numbered ? segmentDurPlaceholder(segmentIndex) : PLACEHOLDER.dur;
+    if (segment.durRange) {
+      edits.push({ start: segment.durRange.start, end: segment.durRange.end, text: durToken });
     }
-    out = out.slice(0, at) + `<p:cond delay="${PLACEHOLDER.delay}"/>` + out.slice(at + delayNeedle.length);
+    // 段起始延时：只有语料里写了字面 <p:cond delay="N"> 的段才有可缩放的延时；
+    // 没写的那一段起始即 0，缩放后仍是 0，正文里不需要占位符。
+    if (segment.delayRange && !segment.hidden) {
+      edits.push({
+        start: segment.delayRange.start,
+        end: segment.delayRange.end,
+        text: segmentDelayPlaceholder(segmentIndex),
+      });
+    }
+    segmentIndex += 1;
+  }
+
+  // hidden 语义（D3-31）：把形状置为 hidden 的那一条 <p:set> 的延时 → __HIDEDELAY__。
+  // 该块内除这个 delay 外的属性（含 additive="base"）逐字保留。
+  for (const segment of segments) {
+    if (segment.hidden && segment.delayRange) {
+      edits.push({
+        start: segment.delayRange.start,
+        end: segment.delayRange.end,
+        text: PLACEHOLDER.hiddenDelay,
+      });
+    }
+  }
+
+  edits.sort((a, b) => b.start - a.start);
+  for (const edit of edits) {
+    out = out.slice(0, edit.start) + edit.text + out.slice(edit.end);
   }
 
   return out;
@@ -412,25 +578,21 @@ function injectGrpIdPlaceholder(xml) {
 }
 
 /**
- * 算出模板的默认时长。
+ * 算出模板的默认时长（D3-26：整条链的总长）。
  *
- * 取语料自身的时长：第一个非 `<p:set>` 行为节点的有限 `dur`；
- * 没有的话退回第一个行为节点的有限 `dur`；再没有就是 0。
+ * 默认取本条链的 chainLength（跨度口径）；D3-26 点名的三个模板取锁定的字面值
+ * （entrance_bounce = 1822 / emphasis_teeter = 560 / entrance_appear = 1）。
+ * 两个值并存、互不覆盖 —— 任何地方都不得用 chainLength 覆盖 defaultDuration。
  *
- * @param {string} slice 容器原始子串
+ * @param {string} key 模板键（实例键）
+ * @param {number} chainLength 本条链的跨度口径链长
  * @returns {number} 毫秒数
  */
-function computeDefaultDuration(slice) {
-  const durations = collectBehaviourDurations(slice);
-  const candidates = durations.filter((entry) => entry.tag !== 'set');
-  const pool = candidates.length ? candidates : durations;
-  for (const entry of pool) {
-    const value = Number(entry.dur);
-    if (Number.isFinite(value)) {
-      return value;
-    }
+function computeDefaultDuration(key, chainLength) {
+  if (Object.prototype.hasOwnProperty.call(D3_26_DEFAULT_DURATIONS, key)) {
+    return D3_26_DEFAULT_DURATIONS[key];
   }
-  return 0;
+  return chainLength;
 }
 
 /**
@@ -526,6 +688,28 @@ function extractTemplates() {
     // 共享 harness说了算：任何一条不变量被违反都拦下这条模板。
     assertTemplate(template, { key: header.key, hasGrpId });
 
+    // 逐段数据（D3-25 / D3-27）：从**原始**切片采集，不从占位符化后的正文采集 ——
+    // 后者已经把原始时长换成了占位符，取不回语料事实。
+    const rawSegments = collectSegments(raw);
+    const chainLength = computeChainLength(rawSegments);
+    const segments = rawSegments.map((segment) => ({
+      dur: Number(segment.dur),
+      delay: Number(segment.delay === null ? 0 : segment.delay),
+      scales: segment.participates,
+    }));
+    // hidden 语义（D3-31）：命中 hidden 语义那一处原本的字面延时；没命中就是缺省。
+    const hiddenSegments = rawSegments.filter((segment) => segment.hidden);
+    if (hiddenSegments.length > 1) {
+      throw new Error(
+        `${ERROR_PREFIX}${header.key} carries ${hiddenSegments.length} hidden-semantics ` +
+          '<p:set> blocks (expected at most 1)'
+      );
+    }
+    const hiddenDelay =
+      hiddenSegments.length === 1 && hiddenSegments[0].delay !== null
+        ? Number(hiddenSegments[0].delay)
+        : undefined;
+
     if (byKey.has(header.key)) {
       const known = byKey.get(header.key);
       if (known.xml !== template) {
@@ -549,7 +733,10 @@ function extractTemplates() {
       slides: [header.page],
       xml: template,
       source: 'corpus',
-      defaultDuration: computeDefaultDuration(raw),
+      defaultDuration: computeDefaultDuration(header.key, chainLength),
+      chainLength,
+      segments,
+      hiddenDelay,
       easing: collectEasing(raw),
       hasFormula: raw.indexOf('fmla="') !== -1,
       hasGrpId,
@@ -681,15 +868,23 @@ function buildModuleText(options) {
   lines.push(' *   __SPID__     每个 `<p:spTgt>` 的 spid');
   lines.push(' *   __GRPID__    内层 `<p:cTn>` 的 grpId');
   lines.push(' *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType');
-  lines.push(' *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /');
-  lines.push(' *                p:animClr / p:animMotion）的时长');
+  lines.push(' *   __DUR__      单段模板（只有一段参与缩放）的段时长');
+  lines.push(' *   __DUR_n__    多段模板第 n 段（0 起）的段时长');
   lines.push(' *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`');
+  lines.push(' *   __DELAY_n__  多段模板第 n 段（0 起）的段起始延时');
+  lines.push(' *   __HIDEDELAY__ 把形状置为 hidden 的那一条 `<p:set>` 的延时');
+  lines.push(' *');
+  lines.push(' * 段占位符的编号按文档顺序从 0 起，只给**参与缩放**的段编号；');
+  lines.push(' * `<p:set dur="1">` 的显隐节点恒为 1ms，不参与缩放，也没有段占位符。');
   lines.push(' *');
   lines.push(' * 模板主键是实例键（`entrance_fade` / `exit_zoom_out_bottom` …），不是 preset 三元组；');
   lines.push(' * 三元组仍然作为 presetId / presetClass / presetSubtype 属性保留在每条模板上。');
   lines.push(' * 分表依据是 `presetClass`，不是键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass 是');
   lines.push(' * `emph`，所以它们在本文件里（文档 §7.2）。');
-  lines.push(' * `defaultDuration` 取语料自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。');
+  lines.push(' * `defaultDuration` 取整条链的总长（D3-26）；`chainLength` 是链的**跨度**');
+  lines.push(' * （参与缩放的各段里 max(该段 delay + 该段 dur)），两者并存、互不覆盖。');
+  lines.push(' * `segments` 记每一段的原始 dur 与原始起始延时 —— 引擎按它缩放整条链，');
+  lines.push(' * 不在运行期解析模板 XML（D3-27）。');
   lines.push(' */');
   lines.push('');
   lines.push("import type { AnimationTemplate } from './registry';");
@@ -706,6 +901,17 @@ function buildModuleText(options) {
     lines.push(`      '${quoteSingle(template.xml)}',`);
     lines.push(`    source: '${template.source}',`);
     lines.push(`    defaultDuration: ${template.defaultDuration},`);
+    lines.push(`    chainLength: ${template.chainLength},`);
+    lines.push('    segments: [');
+    for (const segment of template.segments) {
+      lines.push(
+        `      { dur: ${segment.dur}, delay: ${segment.delay}, scales: ${segment.scales} },`
+      );
+    }
+    lines.push('    ],');
+    if (template.hiddenDelay !== undefined) {
+      lines.push(`    hiddenDelay: ${template.hiddenDelay},`);
+    }
     lines.push(`    hasFormula: ${template.hasFormula},`);
     lines.push('  },');
   }
@@ -743,6 +949,8 @@ function buildManifestText(templates) {
       'emph:6:0（放大缩小族）由 12 条实例共用同一个三元组，差异在 animScale 的取值与旋转/尺寸参数上。',
       'D-35：语料缺 grpId 的 8 条模板（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）由生成器补上 grpId="__GRPID__" 占位符；引擎按效果段回填，R2 的 grpId ↔ bldLst 双向覆盖才成立。',
       'hasGrpId 记的是语料内层 p:cTn 的事实（不是注入器自证）：95 条 corpus-native 为 true，8 条注入键（entrance_bounce / entrance_fadedswivel / entrance_descend / exit_fade / exit_wipe_top / exit_wipe_right / exit_wipe_bottom / exit_wipe_left）为 false；这 8 条由 GRP_ID_INJECTION_KEYS 唯一标识，生成器仍为它们补上 grpId="__GRPID__" 占位符；来源可由「key 是否在该清单」推导，为守 D-08 不新增任何字段。',
+      'D3-26 / OQ-01：defaultDuration 的语义是整条链的总长，chainLength 是链的**跨度**（参与缩放的各段里 max(该段 delay + 该段 dur)）。两个字段并存、互不覆盖 —— 任何地方都不得用 chainLength 覆盖 defaultDuration。D3-26 点名的三个模板取锁定的字面值（entrance_bounce = 1822 / emphasis_teeter = 560 / entrance_appear = 1），其余 100 条模板的 defaultDuration 等于自己的 chainLength（跨度口径下 100/100 成立）。跨度 ≠ 各段 dur 之和：entrance_bounce 跨度 2000 / 求和 4994，emphasis_teeter 跨度 700 / 求和 630（两条链都含并行兄弟段）；单段模板的跨度恰等于求和值。',
+      'D3-26 / OQ-01 修订记录：MANIFEST 的记录形状由十字段扩为十一字段（新增 chainLength）。segments（逐段 dur / delay / 是否参与缩放）与 hiddenDelay 只住在四个模板模块的 AnimationTemplate 记录里，不进本清单 —— 清单是审计快照，不是引擎的运行期输入。',
     ],
     counts: {
       total: templates.length,
@@ -757,6 +965,7 @@ function buildManifestText(templates) {
       presetSubtype: template.presetSubtype,
       slides: template.slides,
       defaultDuration: template.defaultDuration,
+      chainLength: template.chainLength,
       easing: template.easing,
       hasFormula: template.hasFormula,
       hasGrpId: template.hasGrpId,
@@ -1083,6 +1292,8 @@ module.exports = {
   EXPECTED_CORPUS_PAGES,
   EXPECTED_CORPUS_KEYS,
   EXPECTED_CORPUS_BODIES,
+  // D3-26 锁定的三个 defaultDuration（断言侧从同一个导出面读）。
+  D3_26_DEFAULT_DURATIONS,
   generateAll,
   checkAll,
   extractTemplates,
@@ -1092,6 +1303,8 @@ module.exports = {
   readCorpus,
   parseHeader,
   computeDefaultDuration,
+  computeChainLength,
+  collectSegments,
   collectEasing,
 };
 
