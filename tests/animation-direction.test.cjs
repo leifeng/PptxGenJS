@@ -203,5 +203,74 @@ checkTrue(
   flyTop.indexOf('direction=') === -1 && flyBottom.indexOf('direction=') === -1
 );
 
+// ── 7. 类型层：公开镜像必须与「已退役」的事实一致 ────────────────────────
+// 运行时恒抛错，公开类型就不能再把它说成可用（也不能引用不存在的
+// `assertDirection` —— 仓库里根本没有这个函数）。
+console.log('\n--- 类型层：公开镜像与「方向面已退役」一致 ---');
+
+const fs = require('fs');
+const coreInterfacesSource = fs.readFileSync(
+  path.join(__dirname, '..', 'src', 'core-interfaces.ts'),
+  'utf8'
+);
+const publicDtsSource = fs.readFileSync(path.join(__dirname, '..', 'types', 'index.d.ts'), 'utf8');
+
+/**
+ * 从一份 TS 源码里切出一个 interface 的成员（按大括号配对）。
+ *
+ * @param {string} source TS 源码
+ * @param {string} name interface 名
+ * @returns {string} interface 正文（含注释）
+ */
+function extractInterface(source, name) {
+  const at = source.indexOf('interface ' + name + ' {');
+  if (at === -1) return '';
+  const open = source.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === '{') depth += 1;
+    else if (source[i] === '}') {
+      depth -= 1;
+      if (depth === 0) return source.slice(open + 1, i);
+    }
+  }
+  return '';
+}
+
+for (const [label, source] of [
+  ['src/core-interfaces.ts', coreInterfacesSource],
+  ['types/index.d.ts', publicDtsSource],
+]) {
+  const configBlock = extractInterface(source, 'AnimationConfig');
+  checkTrue(
+    `${label}：AnimationConfig.direction 标了 @deprecated`,
+    configBlock.indexOf('@deprecated') !== -1 && configBlock.indexOf('direction?:') !== -1,
+    configBlock.slice(0, 160)
+  );
+  checkTrue(
+    `${label}：AnimationConfig.direction 的注释写明「运行时恒抛错」`,
+    configBlock.indexOf('恒抛错') !== -1 && configBlock.indexOf('E-ANIM-104') !== -1
+  );
+  check(
+    `${label}：不再引用不存在的 assertDirection`,
+    source.indexOf('assertDirection'),
+    -1
+  );
+
+  const resolveResultBlock = extractInterface(source, 'ResolveResult');
+  check(
+    `${label}：ResolveResult 不再声明 direction / degraded / degrade`,
+    ['direction?:', 'degraded?:', 'degrade?:'].filter((key) => resolveResultBlock.indexOf(key) !== -1),
+    []
+  );
+
+  const mappingBlock = extractInterface(source, 'EffectMapping');
+  check(
+    `${label}：EffectMapping 不再声明 direction / degraded / degrade`,
+    ['direction?:', 'degraded?:', 'degrade?:'].filter((key) => mappingBlock.indexOf(key) !== -1),
+    []
+  );
+}
+
 console.log(`\n${failures === 0 ? 'ALL PASS' : 'FAILURES'}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);

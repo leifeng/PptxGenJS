@@ -2159,8 +2159,6 @@ export interface EffectMapping {
    * 三元组只是属性不是入参：查表键与入参键都只能是实例键。
    */
   presetKeys: string[];
-  /** Direction. */
-  direction?: AnimationDirection;
   /**
    * How the direction is encoded (D-10):
    * `key` folds it into the effect name, `params` writes it into the params
@@ -2169,10 +2167,6 @@ export interface EffectMapping {
   directionEncoding?: 'key' | 'params' | 'none';
   /** Match quality. */
   match: 'exact' | 'approx' | 'none';
-  /** Whether the mapping is degraded. */
-  degraded?: boolean;
-  /** Degradation reason (`degraded` true implies a non-empty string, D-11). */
-  degrade?: string;
   /** Mapping note: differences against the effect catalog description. */
   note?: string;
   /** Where the effect name comes from (document section). */
@@ -2203,12 +2197,6 @@ export interface ResolveResult {
   presetKeys: string[];
   /** Template bodies, one per presetKey. */
   templates: string[];
-  /** Resolved direction (absent when the effect has none). */
-  direction?: AnimationDirection;
-  /** Whether the result is degraded (absent otherwise). */
-  degraded?: boolean;
-  /** Degradation reason (`degraded` true implies a non-empty string, D-11). */
-  degrade?: string;
   /** Validated and escaped parameters (direction variables + caller parameters). */
   params?: Record<string, string>;
   /** Warnings. */
@@ -2253,7 +2241,14 @@ export interface AnimationConfig {
    * 参数已折进实例键名（如 `entrance_fade_from_bottom`）。空对象视同未给。
    */
   params?: Record<string, string>;
-  /** 方向（写法 A：顶层优先于 `extensions.effectOptions.direction`）。取值域见 `AnimationDirection`，由注册表的 assertDirection 校验。 */
+  /**
+   * @deprecated 方向面已退役（D3-38）：方向折进了实例键名
+   * （`entrance_fade_from_bottom` / `exit_zoom_out_right`）。
+   * 运行时**恒抛错**（`E-ANIM-104` / `DIRECTION_REJECTED`）——
+   * `validateAnimationConfig()` 与注册表的 `resolveEffect()` 都会在任何
+   * 渲染之前拒绝它，绝不静默忽略、绝不让它落到 XML 上。
+   * 要换方向请直接换带方向的键名。
+   */
   direction?: AnimationDirection;
   /** 播放总次数（含首次；落成 `repeatCount`）。≥1 的整数。 */
   repeatCount?: number;

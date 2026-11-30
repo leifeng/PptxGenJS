@@ -146,10 +146,6 @@ export interface EffectMapping {
   directionEncoding?: 'key' | 'params' | 'none';
   /** 匹配质量；语料 1:1 映射，一律 `exact`。 */
   match: 'exact' | 'approx' | 'none';
-  /** 是否降级（语料重建后不再出现）。 */
-  degraded?: boolean;
-  /** 降级说明。 */
-  degrade?: string;
   /** 备注。 */
   note?: string;
   /** 出处（文档章节）。 */
@@ -180,12 +176,6 @@ export interface ResolveResult {
   presetKeys: string[];
   /** 与 `presetKeys` 一一对应的模板正文。 */
   templates: string[];
-  /** 解析出的方向（语料重建后不再出现）。 */
-  direction?: AnimationDirection;
-  /** 是否降级（语料重建后不再出现）。 */
-  degraded?: boolean;
-  /** 降级说明。 */
-  degrade?: string;
   /** 通过校验并已转义的参数（语料重建后恒为空）。 */
   params?: Record<string, string>;
   /** 提示信息。 */
