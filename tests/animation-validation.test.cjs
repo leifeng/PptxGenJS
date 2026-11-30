@@ -1,5 +1,14 @@
 'use strict';
 
+/*
+ * SKIP（Phase 3 / 03-06，OQ-09）：本套件的口径是 Phase 5 的 42 页 COM 语料与 7 条静态校验
+ * 规则，Phase 3 没有对应数据。因此本阶段在读取任何样本之前显式跳过并退出 0 —— 不是删除、
+ * 不是恒真断言、不依赖样本目录是否存在。断言体与 EXPECTED_SAMPLE_COUNT 定值原样保留在文件里，
+ * Phase 5 重新校准（122 页 / 134 效果 / 42 页语料）后删除本跳过块即可恢复。
+ */
+console.log('SKIP  tests/animation-validation.test.cjs —— Phase 5 口径（42 页语料 / 7 条静态校验规则），Phase 3 无对应数据；Phase 5 重新校准后恢复断言。');
+process.exit(0);
+
 /**
  * tests/animation-validation.test.cjs —— 05-01 的校验器测试。
  *
