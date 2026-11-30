@@ -156,7 +156,7 @@ Each task was committed atomically:
 2. **Task 2: trigger.ts：清理退役口径注释，触发语义与首效果规则保持不变** - `d1d6d98d` (docs)
 3. **Task 3: validate.ts：`<p:bldLst>` 缺省时 R2 判为不适用（D3-33 / D3-34）** - `a32843a6` (feat)
 
-**Plan metadata:** 见下方「Plan metadata commit」
+**Plan metadata:** 见本计划末尾的元数据提交（SUMMARY / STATE / ROADMAP）
 
 _Note: TDD tasks may have multiple commits (test → feat → refactor)_
 
@@ -221,3 +221,16 @@ None - no external service configuration required.
 ---
 *Phase: 03-xml*
 *Completed: 2026-11-30*
+
+## Self-Check: PASSED
+
+- `src/animations/engine.ts` — FOUND
+- `src/animations/trigger.ts` — FOUND
+- `src/animations/validate.ts` — FOUND
+- `.planning/phases/03-xml/03-VALIDATION.md` — FOUND
+- `.planning/phases/03-xml/03-02-SUMMARY.md` — FOUND
+- `637d0ff3`（任务 1）— 在 HEAD 的历史里（ancestor）
+- `d1d6d98d`（任务 2）— 在 HEAD 的历史里（ancestor）
+- `a32843a6`（任务 3）— 在 HEAD 的历史里（ancestor）
+- `3fe19768`（SUMMARY 提交）— 在 HEAD 的历史里（ancestor）
+- `git status --short -- src/animations/` 为空（引擎层没有未提交的改动）
