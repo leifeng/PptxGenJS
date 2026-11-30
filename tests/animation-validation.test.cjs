@@ -1,16 +1,17 @@
 'use strict';
 
-/*
- * SKIP（Phase 3 / 03-06，OQ-09）：本套件的口径是 Phase 5 的 42 页 COM 语料与 7 条静态校验
- * 规则，Phase 3 没有对应数据。因此本阶段在读取任何样本之前显式跳过并退出 0 —— 不是删除、
- * 不是恒真断言、不依赖样本目录是否存在。断言体与 EXPECTED_SAMPLE_COUNT 定值原样保留在文件里，
- * Phase 5 重新校准（122 页 / 134 效果 / 42 页语料）后删除本跳过块即可恢复。
- */
-console.log('SKIP  tests/animation-validation.test.cjs —— Phase 5 口径（42 页语料 / 7 条静态校验规则），Phase 3 无对应数据；Phase 5 重新校准后恢复断言。');
-process.exit(0);
-
 /**
- * tests/animation-validation.test.cjs —— 05-01 的校验器测试。
+ * tests/animation-validation.test.cjs —— 静态校验器（src/animations/validate.ts）的可执行自检。
+ *
+ * 结构（Phase 3 / OQ-09 修订）：
+ *
+ *   - **Phase-3 自检段（永远执行）**：全部在内存里的字符串副本上做，不碰仓内任何文件、
+ *     不依赖任何外部语料 —— 正常页 / 坏 XML 的规则状态、`ok` 与 `skipped` 的组合、
+ *     公开类型镜像的字段级一致、逐条非空洞注入（每条规则各一个必然违规的最小场景）。
+ *     这段是 `npm test` 里对 validate.ts 的**唯一**行为证据。
+ *   - **Phase-5 语料段（环境变量门控）**：42 页真实整页 XML + 42 份行为片段的
+ *     逐份自检，需要 Phase 5 的夹具目录；默认不跑，只在显式设
+ *     `ANIMATION_VALIDATION_CORPUS=1` 时进入，语料目录不在盘上时按 na 记。
  *
  * 覆盖四件事：
  *
@@ -21,6 +22,9 @@ process.exit(0);
  *   4. 坏 XML **不抛错**，落成 R1 的 fail（fail-closed，T-5-01）。
  *
  * 所有注入都在内存里的字符串副本上做，不碰仓库里的任何文件。
+ *
+ * Run with: `node tests/animation-validation.test.cjs`
+ * 语料段：`ANIMATION_VALIDATION_CORPUS=1 node tests/animation-validation.test.cjs`
  */
 
 const path = require('path');
@@ -28,6 +32,13 @@ const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs
 
 const { validateAnimationTiming } = loadTsModule('src/animations/validate.ts');
 const engine = loadTsModule('src/animations/engine.ts');
+
+/**
+ * Phase-5 语料段的开关（与 COM 套件 `PPTX_TEST_COM_RUN` 同一套做法）。
+ *
+ * 不设（或不是 '1'）时，依赖 42 页真实语料的那一段整体跳过 —— 不算断言、不算失败。
+ */
+const CORPUS_GATE = process.env.ANIMATION_VALIDATION_CORPUS === '1';
 
 let failures = 0;
 let checks = 0;
@@ -61,7 +72,7 @@ const SLIDE_OPEN =
 const SLIDE_CLOSE = '</p:sld>';
 
 /**
- * 用引擎渲染出一页真实的动画时序（fadeIn / 500ms / click）。
+ * 用引擎渲染出一页真实的动画时序（entrance_fade / 500ms / click）。
  *
  * 走的是生产路径：preparePageEffects → renderEffectSegments →
  * renderTimingEnvelope（「<p:bldP>」由测试自己拼 —— 引擎里那条
@@ -70,7 +81,7 @@ const SLIDE_CLOSE = '</p:sld>';
 function buildSlideXml() {
   const host = { _slideObjects: [{ _type: 'shape', options: { id: 'shape1' } }] };
   const entries = [
-    { elId: 'shape1', config: { effect: 'fadeIn', duration: 500, trigger: 'click' } }
+    { elId: 'shape1', config: { effect: 'entrance_fade', duration: 500, trigger: 'click' } }
   ];
   const prepared = engine.preparePageEffects(host, entries);
   const segments = engine.renderEffectSegments(prepared, { next: 3 });
@@ -79,7 +90,9 @@ function buildSlideXml() {
       .map((grpId) => '<p:bldP spid="' + effect.spid + '" grpId="' + grpId + '" animBg="1"/>')
       .join('')
   );
-  return SLIDE_OPEN + engine.renderTimingEnvelope(segments, bldPs) + SLIDE_CLOSE;
+  // 第三段是 emitBuildList：打开才有 `<p:bldLst>` / `<p:bldP>`（D3-33 缺省不输出），
+  // R2 只在 `<p:bldLst>` 存在时才有适用数据。
+  return SLIDE_OPEN + engine.renderTimingEnvelope(segments, bldPs, true) + SLIDE_CLOSE;
 }
 
 const BASE_XML = buildSlideXml();
@@ -257,6 +270,68 @@ check('没有上下文时 R6 是 na', ruleOf(noCtx, 'R6').status, 'na');
 check('没有上下文时 R7 是 na', ruleOf(noCtx, 'R7').status, 'na');
 check('没有上下文时其余规则仍然 pass', ruleOf(noCtx, 'R1').status, 'pass');
 
+console.log('— 场景一之四：公开类型镜像的字段级一致 —');
+
+/**
+ * 从一份 TS 源码里取出一个 interface 的成员名（按大括号配对切出整块）。
+ *
+ * @param {string} source TS 源码
+ * @param {string} name interface 名
+ * @returns {Array<string>} 成员名（已去重、已排序）
+ */
+function interfaceFieldNames(source, name) {
+  const text = String(source);
+  const at = text.indexOf('interface ' + name + ' {');
+  if (at === -1) return [];
+  const open = text.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '{') depth += 1;
+    else if (text[i] === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        return text
+          .slice(open + 1, i)
+          .split('\n')
+          .map((line) => line.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/, '').trim())
+          .filter((line) => line.length > 0)
+          .map((line) => {
+            const m = line.match(/^([A-Za-z_$][A-Za-z0-9_$]*)\??\s*:/);
+            return m ? m[1] : null;
+          })
+          .filter(Boolean)
+          .sort();
+      }
+    }
+  }
+  return [];
+}
+
+const coreInterfacesSource = require('fs').readFileSync(
+  path.join(__dirname, '..', 'src', 'core-interfaces.ts'),
+  'utf8'
+);
+const publicDtsSource = require('fs').readFileSync(
+  path.join(__dirname, '..', 'types', 'index.d.ts'),
+  'utf8'
+);
+
+check(
+  'src/core-interfaces.ts 与 types/index.d.ts 的 AnimationValidationRuleResult 字段集合一致',
+  interfaceFieldNames(coreInterfacesSource, 'AnimationValidationRuleResult').join(','),
+  interfaceFieldNames(publicDtsSource, 'AnimationValidationRuleResult').join(',')
+);
+check(
+  'AnimationValidationRuleResult 的公开字段集合就是 rule/title/status/violations',
+  interfaceFieldNames(coreInterfacesSource, 'AnimationValidationRuleResult').join(','),
+  'rule,status,title,violations'
+);
+check(
+  'AnimationValidationReport 的公开字段集合固定',
+  interfaceFieldNames(coreInterfacesSource, 'AnimationValidationReport').join(','),
+  'effects,errors,ok,pageNumber,rules,skipReason,skipped'
+);
+
 // ── 场景二：逐条注入一个违反项 ───────────────────────────────────
 console.log('— 场景二：逐条注入违反项 —');
 
@@ -298,7 +373,7 @@ const r7Ctx = {
   pageNumber: 1,
   effects: [
     { presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 },
-    { presetClass: 'entr', presetID: '11', trigger: 'click', segmentCount: 1 }
+    { presetClass: 'entr', presetID: '12', trigger: 'click', segmentCount: 1 }
   ]
 };
 const r7Report = validateAnimationTiming(BASE_XML, r7Ctx);
@@ -367,13 +442,13 @@ const entr10 = registry.getEffectByPreset('entr', 10);
 checkTrue('getEffectByPreset(entr, 10) 命中模板库', entr10.found === true, JSON.stringify(entr10));
 checkTrue('getEffectByPreset(entr, 10) 模板数 >= 1', entr10.templateCount >= 1, JSON.stringify(entr10));
 check('getEffectByPreset(entr, 10) isPath 为 false', entr10.isPath, false);
-check('getEffectByPreset(entr, 10) 的 presetKey 以 entr: 开头', entr10.presetKeys[0].indexOf('entr:') === 0, true);
+check('getEffectByPreset(entr, 10) 的 presetKey 是 entrance_fade', entr10.presetKeys[0], 'entrance_fade');
 const missing = registry.getEffectByPreset('emph', 999999);
 check('getEffectByPreset(emph, 999999) 没命中', missing.found, false);
 check('getEffectByPreset(emph, 999999) 模板数是 0', missing.templateCount, 0);
 check('getEffectByPreset(emph, 999999) presetKeys 是空的', missing.presetKeys.length, 0);
-check('getEffectByPreset(path, 52) 命中路径模板', registry.getEffectByPreset('path', 52).found, true);
-check('getEffectByPreset(path, 52) isPath 为 true', registry.getEffectByPreset('path', 52).isPath, true);
+check('getEffectByPreset(path, 63) 命中路径模板', registry.getEffectByPreset('path', 63).found, true);
+check('getEffectByPreset(path, 63) isPath 为 true', registry.getEffectByPreset('path', 63).isPath, true);
 check('getEffectByPreset(path, 1) 没命中时 isPath 是 false', registry.getEffectByPreset('path', 1).isPath, false);
 let registryThrew = false;
 try {
@@ -404,7 +479,7 @@ function buildViolatingDeck() {
   const slide = pptx.addSlide();
   slide._slideObjects.push({ _type: 'ghost', options: { id: 'ghost1' } });
   slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
-  slide.addAnimation('ghost1', { effect: 'fadeIn', duration: 500 });
+  slide.addAnimation('ghost1', { effect: 'entrance_fade', duration: 500 });
   return { pptx, slide };
 }
 
@@ -448,7 +523,7 @@ async function runGateSection() {
     const slide = pptx.addSlide();
     slide._slideObjects.push({ _type: 'ghost', options: { id: 'ghost1' } });
     slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
-    slide.addAnimation('ghost1', { effect: 'fadeIn', duration: 500 });
+    slide.addAnimation('ghost1', { effect: 'entrance_fade', duration: 500 });
     let thrown = null;
     let xml = '';
     try {
@@ -539,6 +614,12 @@ function runRealCorpusChecks() {
 
   const REAL_SAMPLES_DIR = path.join(__dirname, 'fixtures', 'real-samples');
   const EXPECTED_SAMPLE_COUNT = 42;
+
+  // 语料目录不在盘上 ⇒ 按 na 记（不算 pass，也不算失败）。
+  if (!nodeFs.existsSync(REAL_SAMPLES_DIR)) {
+    console.log('NA    真实语料自检：夹具目录不存在（' + REAL_SAMPLES_DIR + '），本机无适用数据。');
+    return;
+  }
 
   /** 文件名里第一段数字 —— 与 scripts/copy-real-samples.cjs 完全同一排序规则。 */
   function sampleOrder(name) {
@@ -737,21 +818,26 @@ function runRuleInjectionChecks() {
     pageNumber: 1,
     effects: [
       { presetClass: 'entr', presetID: '10', trigger: 'click', segmentCount: 1 },
-      { presetClass: 'entr', presetID: '11', trigger: 'click', segmentCount: 1 }
+      { presetClass: 'entr', presetID: '12', trigger: 'click', segmentCount: 1 }
     ]
   };
   const injectR7 = validateAnimationTiming(BASE_XML, injectR7Ctx);
   assertInjectedOnly('R7 注入：配置两条效果、页面只渲染一段', injectR7, 'R7');
 
   // 注入用例一条都不许写盘：夹具目录的 84 份仍然是入库时的那 84 份。
+  // 夹具目录不在盘上时按 na 记（本段不判红，也不算通过）。
   const fixtureDir = path.join(__dirname, 'fixtures', 'real-samples');
-  check(
-    '注入用例结束后夹具仍是 42 + 42 份',
-    require('fs')
-      .readdirSync(fixtureDir)
-      .filter((name) => /^(slide|fragment)[0-9]+[.]xml$/.test(name)).length,
-    84
-  );
+  if (!require('fs').existsSync(fixtureDir)) {
+    console.log('NA    注入用例结束后夹具仍是 42 + 42 份：夹具目录不在盘上（本机无适用数据，按 na 记）');
+  } else {
+    check(
+      '注入用例结束后夹具仍是 42 + 42 份',
+      require('fs')
+        .readdirSync(fixtureDir)
+        .filter((name) => /^(slide|fragment)[0-9]+[.]xml$/.test(name)).length,
+      84
+    );
+  }
 }
 
 
@@ -763,7 +849,7 @@ function buildMissingTargetDeck() {
   const pptx = new PptxGenJS();
   const slide = pptx.addSlide();
   slide.addText('正文', { id: 'body1', x: 1, y: 1, w: 2, h: 1 });
-  slide.addAnimation('ghost', { presetKey: 'emph:1:2', duration: 2000 });
+  slide.addAnimation('ghost', { effect: 'entrance_fade', duration: 2000 });
   return { pptx, slide };
 }
 
@@ -813,10 +899,10 @@ async function runErrorContractSection() {
     const pptx = new PptxGenJS();
     const bad = pptx.addSlide();
     bad.addText('坏页正文', { id: 'bad-body', x: 1, y: 1, w: 2, h: 1 });
-    bad.addAnimation('ghost', { presetKey: 'emph:1:2', duration: 2000 });
+    bad.addAnimation('ghost', { effect: 'entrance_fade', duration: 2000 });
     const good = pptx.addSlide();
     good.addText('好页正文', { id: 'good-body', x: 1, y: 1, w: 2, h: 1 });
-    good.addAnimation('good-body', { effect: 'fadeIn', duration: 500 });
+    good.addAnimation('good-body', { effect: 'entrance_fade', duration: 500 });
     let thrown = null;
     let report = null;
     try {
@@ -875,7 +961,7 @@ async function runErrorContractSection() {
     const pptx = new PptxGenJS();
     const slide = pptx.addSlide();
     slide.addText('闸门关闭页', { id: 'gate-off-body', x: 1, y: 1, w: 2, h: 1 });
-    slide.addAnimation('gate-off-body', { effect: 'fadeIn', duration: 500 });
+    slide.addAnimation('gate-off-body', { effect: 'entrance_fade', duration: 500 });
     pptx.options.validateAnimations = false;
     const report = pptx.validateAnimations();
     check('闸门关闭时册级 skipped 是 true', report.skipped, true);
@@ -900,7 +986,7 @@ async function runErrorContractSection() {
     const pptx = new PptxGenJS();
     const slide = pptx.addSlide();
     slide.addText('闸门开启页', { id: 'gate-on-body', x: 1, y: 1, w: 2, h: 1 });
-    slide.addAnimation('gate-on-body', { effect: 'fadeIn', duration: 500 });
+    slide.addAnimation('gate-on-body', { effect: 'entrance_fade', duration: 500 });
     const report = pptx.validateAnimations();
     check('闸门开启时册级 skipped 是 false', report.skipped, false);
     check('闸门开启时 skipReason 是 null', report.skipReason, null);
@@ -937,8 +1023,16 @@ runGateSection()
     console.log('FAIL  场景八抛出异常：' + (error && error.message ? error.message : String(error)));
   })
   .then(() => {
-    // 真实语料自检（05-03 Task 2）放在收尾之前，好让「合计」把它的检查数也算进去。
-    runRealCorpusChecks();
+    // 真实语料自检（05-03 Task 2）需要 Phase 5 的 42 页夹具：默认门控跳过，
+    // 显式设 ANIMATION_VALIDATION_CORPUS=1 才进这一段（与 COM 套件同一套做法）。
+    if (CORPUS_GATE) {
+      runRealCorpusChecks();
+    } else {
+      console.log(
+        'SKIP  场景八：42 页 + 42 片段真实语料自检 —— 需要 Phase 5 夹具；' +
+          '设 ANIMATION_VALIDATION_CORPUS=1 才跑（语料段不计入本套件的断言数）。'
+      );
+    }
     runRuleInjectionChecks();
     console.log('');
     console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');

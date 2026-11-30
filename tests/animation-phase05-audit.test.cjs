@@ -37,19 +37,20 @@
  *   - 122 页 / 134 效果 —— demo 自带的基线（D-36 / D-83）；
  *   - 6 个公开类型与字段 —— 计划 05-02 Task 1 的逐字清单。
  *
+ * 执行分层（Phase 3 / OQ-09 修订）：
+ *   - **Phase-3 段（永远执行）**：组 3（生成器 --check 幂等门）与组 5（公开类型
+ *     字段级双写）。这两组不依赖任何 Phase 5 语料，是 `npm test` 里对生成器与
+ *     公开类型契约的行为证据。
+ *   - **Phase-5 语料段（环境变量门控）**：组 1（42 页真实语料夹具）、组 2 的同源
+ *     产出比对（组 2 的结构契约仍然永远执行）与组 4（demo 122 页 / 134 效果基线）。
+ *     与 COM 套件同一套做法：不设 `ANIMATION_VALIDATION_PHASE05=1` 时整段跳过，
+ *     跳过不算断言、不算失败。
+ *
  * Run with: `node tests/animation-phase05-audit.test.cjs`
+ * Phase-5 语料段：`ANIMATION_VALIDATION_PHASE05=1 node tests/animation-phase05-audit.test.cjs`
  */
 
 'use strict';
-
-/*
- * SKIP（Phase 3 / 03-06，OQ-09）：本套件的口径是 Phase 5 的 42 页 COM 语料、7 条静态校验
- * 规则与 demo 基线（122 页 / 134 效果），Phase 3 没有对应数据。因此本阶段在读取任何样本之前
- * 显式跳过并退出 0 —— 不是删除、不是恒真断言、不依赖样本目录是否存在。断言体与
- * EXPECTED_SAMPLE_COUNT 定值原样保留在文件里，Phase 5 重新校准后删除本跳过块即可恢复。
- */
-console.log('SKIP  tests/animation-phase05-audit.test.cjs —— Phase 5 口径（42 页语料 / 7 条静态校验规则 / demo 122 页 134 效果），Phase 3 无对应数据；Phase 5 重新校准后恢复断言。');
-process.exit(0);
 
 const fs = require('fs');
 const os = require('os');
@@ -57,6 +58,14 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const REPO_ROOT = path.join(__dirname, '..');
+
+/**
+ * Phase-5 语料段的开关（与 COM 套件 `PPTX_TEST_COM_RUN` 同一套做法）。
+ *
+ * 不设（或不是 '1'）时，依赖 Phase 5 语料 / demo 基线的那几组整体跳过 ——
+ * 不算断言、不算失败。
+ */
+const PHASE05_GATE = process.env.ANIMATION_VALIDATION_PHASE05 === '1';
 
 // ── 断言层（沿用仓内其它 *.test.cjs 的写法：累计 failures + 退出码） ──────
 
@@ -256,8 +265,9 @@ function group1() {
 const GENERATOR = require(path.join(__dirname, 'fixtures', 'com', 'generate-fixture.cjs'));
 const EXPECTED_PATH = path.join(REPO_ROOT, 'tests', 'fixtures', 'com', 'expected.json');
 
-async function group2() {
-  console.log('\n--- 组 2：05-04-02 期望清单结构契约 + 同源产出（无需 Office）---');
+/** 组 2 的结构契约（永远执行）：期望清单的字段形状、页码连续性、词汇受限。 */
+async function group2Structure() {
+  console.log('\n--- 组 2：05-04-02 期望清单结构契约（无需 Office、无需语料）---');
 
   const expected = JSON.parse(fs.readFileSync(EXPECTED_PATH, 'utf8'));
 
@@ -302,6 +312,18 @@ async function group2() {
   check('effect.index 与位置一致', badIndex, []);
   check('repeatCountComCandidates 含配置值 repeatCount', badCandidates, []);
   checkTrue('至少一条效果标为机器不可验证（D-79 / D-84 人工兜底存在）', unverifiable > 0, 'count=' + unverifiable);
+}
+
+/**
+ * 组 2 的同源产出比对（Phase 5 语料段）：期望清单必须等于生成器本次产出。
+ *
+ * 期望清单是**仓内的 Phase 5 夹具**，它的字节依赖 Phase 5 重新校准过的模板口径 ——
+ * Phase 3 的模板库已经重建过（103 条实例键），所以这一段放在环境变量门控后面。
+ */
+async function group2SameSource() {
+  console.log('--- 组 2 之二：期望清单与生成器同源产出（Phase 5 语料段）---');
+
+  const expected = JSON.parse(fs.readFileSync(EXPECTED_PATH, 'utf8'));
 
   // 同源比对：本次生成的期望清单必须与仓库里那份一致（期望不是快照）。
   const built = await GENERATOR.buildFixture({ pptxPath: null });
@@ -322,7 +344,8 @@ async function group2() {
 
 // ── 组 3：05-05-01 生成器 CLI --check 入口 ──────────────────────────────
 
-const GENERATED_FILES = ['emphasis.ts', 'entrance.ts', 'exit.ts', 'path.ts'];
+// 生成器产出四份模板模块 + 一份 MANIFEST 清单（5 个文件）。
+const GENERATED_FILES = ['emphasis.ts', 'entrance.ts', 'exit.ts', 'path.ts', 'MANIFEST.json'];
 
 function group3() {
   console.log('\n--- 组 3：05-05-01 生成器 --check 入口（npm run gen:animations:check 的本体）---');
@@ -334,13 +357,13 @@ function group3() {
   });
   check('生成器 --check 退出码', result.status, 0);
   checkTrue(
-    '生成器 --check 报告四份产物逐字节一致',
-    /OK: 4 generated file\(s\) match/.test(String(result.stdout || '')),
+    '生成器 --check 报告五份产物逐字节一致',
+    /OK: 5 generated file\(s\) match/.test(String(result.stdout || '')),
     String(result.stdout || '').split('\n').filter((l) => /OK|ERROR/.test(l)).join(' | ')
   );
 
   const missing = GENERATED_FILES.filter((f) => !fs.existsSync(path.join(REPO_ROOT, 'src', 'animations', f)));
-  check('四份生成产物文件都在盘上', missing, []);
+  check('五份生成产物文件都在盘上', missing, []);
 
   const exitSource = fs.readFileSync(path.join(REPO_ROOT, 'src', 'animations', 'exit.ts'), 'utf8');
   const removeCount = exitSource.split('fill="remove"').length - 1;
@@ -525,11 +548,22 @@ function group5() {
 // ── 入口 ────────────────────────────────────────────────────────────────
 
 async function main() {
-  group1();
-  await group2();
+  // Phase-3 段：永远执行 —— 生成器幂等门 + 公开类型字段级双写 + 期望清单结构契约。
+  group2Structure();
   group3();
-  group4();
   group5();
+
+  // Phase-5 语料段：环境变量门控（与 COM 套件同一套做法）。不设开关时整段跳过。
+  if (PHASE05_GATE) {
+    group1();
+    await group2SameSource();
+    group4();
+  } else {
+    console.log(
+      '\nSKIP  组 1（42 页真实语料夹具）/ 组 2 之二（期望清单同源产出）/ 组 4（demo 122 页 134 效果基线）' +
+        '—— 需要 Phase 5 语料与基线；设 ANIMATION_VALIDATION_PHASE05=1 才跑（跳过的段不计入断言数）。'
+    );
+  }
 
   console.log('\n合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
   console.log(failures === 0 ? 'ALL PHASE-05 AUDIT TESTS PASS' : failures + ' PHASE-05 AUDIT TEST(S) FAILED');
