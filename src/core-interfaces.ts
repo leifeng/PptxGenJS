@@ -2332,7 +2332,11 @@ export interface AnimationValidationEffect {
 
 /** 单页的动画静态校验报告。 */
 export interface AnimationValidationReport {
-  /** 是否全部通过（`skipped` 时恒为 `true`）。 */
+  /** 是否全部通过（没有任何规则判 fail）。
+   *
+   * 与 `skipped` **相互独立**：`skipped` 表示「这一页没有可校验的数据」
+   * （既没有 <p:timing>，也没有配置任何效果），`ok` 只回答「有没有规则判 fail」。
+   */
   ok: boolean;
   /** 页码；读不到时为 `null`。 */
   pageNumber: number | null;

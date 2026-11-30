@@ -2238,27 +2238,29 @@ export function applyAnimationValidation(
       errors: report.errors,
     };
   }
+  // 先处理失败，再处理跳过：一份「既失败又标了 skipped」的报告**不能**被跳过分支
+  // 静默吞掉 —— 失败必须变成用户看得见的警告。
+  if (!report.ok) {
+    for (const rule of report.rules) {
+      if (rule.status !== 'fail') {
+        continue;
+      }
+      for (const violation of rule.violations) {
+        pushAnimationValidationWarning(
+          slide,
+          `动画静态校验失败：第 ${pageNumber} 页 ${rule.rule} ${violation.message}（修复建议：${violation.fixHint}）`
+        );
+      }
+    }
+    return report;
+  }
   if (report.skipped) {
     return report;
   }
-  if (report.ok) {
-    pushAnimationValidationWarning(
-      slide,
-      `动画静态校验通过：第 ${pageNumber} 页 ${report.rules.length} 条规则全绿（效果 ${report.effects.length} 个）`
-    );
-    return report;
-  }
-  for (const rule of report.rules) {
-    if (rule.status !== 'fail') {
-      continue;
-    }
-    for (const violation of rule.violations) {
-      pushAnimationValidationWarning(
-        slide,
-        `动画静态校验失败：第 ${pageNumber} 页 ${rule.rule} ${violation.message}（修复建议：${violation.fixHint}）`
-      );
-    }
-  }
+  pushAnimationValidationWarning(
+    slide,
+    `动画静态校验通过：第 ${pageNumber} 页 ${report.rules.length} 条规则全绿（效果 ${report.effects.length} 个）`
+  );
   return report;
 }
 

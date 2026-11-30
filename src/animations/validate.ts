@@ -1182,9 +1182,13 @@ export function validateAnimationTiming(
   ];
 
   const ok = rules.every((rule) => rule.status !== 'fail');
-  const skipped = !hasTiming;
+  // 「跳过」的语义是**没有可校验的数据**：既没有 <p:timing>，也没有配置效果。
+  // 「配置了效果但页面上没有时序」不是「没数据」，而是明确的失败（R6/R7 会红），
+  // 那时 skipped 必须是 false —— 否则写盘路径会把失败吞掉。
+  const hasEffects = (ctx?.effects?.length ?? 0) > 0;
+  const skipped = !hasTiming && !hasEffects;
   const skipReason = skipped
-    ? '这一页没有 <p:timing> 元素：没有可校验的动画时序，各条规则按「无适用数据」处理。'
+    ? '这一页没有 <p:timing> 元素，也没有配置任何动画效果：没有可校验的动画时序，各条规则按「无适用数据」处理。'
     : null;
 
   return {

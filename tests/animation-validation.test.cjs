@@ -532,6 +532,20 @@ checkTrue(
 );
 check('没有 p:timing 时 ok 仍为 true（没有 fail）', bareReport.ok, true);
 
+// ── 场景三之二：配置了效果、页面上却没有时序 ─────────────────────────
+// 「跳过」的语义是**没有可校验的数据**。配置了效果却没拼出时序，是明确的
+// 失败（R7 对不上），不是「没数据」—— skipped 必须是 false，失败不能被吞掉。
+console.log('— 场景三之二：配置了效果但页面没有 <p:timing> ⇒ 不是「跳过」，是失败 —');
+const effectsButNoTiming = validateAnimationTiming(bareSlide, GOOD_CTX);
+check('配置了效果但没有 p:timing 时 skipped 为 false', effectsButNoTiming.skipped, false);
+check('配置了效果但没有 p:timing 时 skipReason 为 null', effectsButNoTiming.skipReason, null);
+check('配置了效果但没有 p:timing 时 ok 为 false', effectsButNoTiming.ok, false);
+check(
+  '配置了效果但没有 p:timing 时 R7 判 fail（段数对不上）',
+  ruleOf(effectsButNoTiming, 'R7').status,
+  'fail'
+);
+
 // ── 场景四：坏 XML 不抛错 ─────────────────────────────────────────
 console.log('— 场景四：坏 XML 不抛错，落成 R1 的 fail —');
 const truncated = BASE_XML.slice(0, BASE_XML.indexOf('<p:timing>') + 60);
