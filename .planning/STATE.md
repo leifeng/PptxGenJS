@@ -4,18 +4,18 @@ milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
-status: executing
-stopped_at: Completed 03-05-PLAN.md
-last_updated: "2026-11-30T05:48:03.692Z"
+status: verifying
+stopped_at: Completed 03-06-PLAN.md
+last_updated: "2026-11-30T06:04:37.456Z"
 last_activity: 2026-11-27
 last_activity_desc: Phase 03 execution started
-state_head: 6f3050fb2ebc56ea29566b9bd5e0f70d1c0ed3bb
+state_head: 6ffdf4d450dec1e299d04109555902a0c7ab77ff
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 24
-  completed_plans: 23
-  percent: 96
+  completed_plans: 24
+  percent: 100
 ---
 
 # 项目状态
@@ -171,11 +171,11 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
 Plan: 6 of 6
 Total Plans in Phase: 6
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-11-27 — Phase 03 execution started
 Last Activity Description: Phase 03 execution started
 
-Progress: [███████████████░░░░░] 18/24 plans ([█████████░] 96%)
+Progress: [███████████████░░░░░] 18/24 plans ([██████████] 100%)
 
 ## Operator Next Steps
 
@@ -186,8 +186,8 @@ Progress: [███████████████░░░░░] 18/24 p
 
 ## Session
 
-**Last session:** 2026-11-30T05:47:59.171Z
-**Stopped at:** Completed 03-05-PLAN.md
+**Last session:** 2026-11-30T06:04:33.144Z
+**Stopped at:** Completed 03-06-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -220,6 +220,7 @@ Progress: [███████████████░░░░░] 18/24 p
 | Phase 03 P03 | 617 | 3 tasks | 9 files |
 | Phase 03 P04 | 38min | 3 tasks | 9 files |
 | Phase 03-xml P05 | 1h 9m | 2 tasks | 8 files |
+| Phase 03 P06 | 8 min | 2 tasks | 6 files |
 
 ## Decisions
 
@@ -353,3 +354,7 @@ Progress: [███████████████░░░░░] 18/24 p
 - [Phase 03-xml]: 库容与语料数引用生成器导出常量（LIBRARY_COUNTS / EXPECTED_LIBRARY_TOTAL / EXPECTED_CORPUS_PAGES），测试不重抄数字
 - [Phase 03-xml]: 回归套件改为检测器 + 内存注入结构；写入门禁迁到 animation-validation，由 03-06 收口
 - [Phase 03-xml]: validateAnimationConfig 在渲染前拒绝 direction，退役面不得静默忽略（D3-38）
+- [Phase 03]: 两个 Phase 5 套件显式 SKIP 并 exit 0（断言体与 EXPECTED_SAMPLE_COUNT 保留），Phase 5 重新校准后恢复
+- [Phase 03]: COM fixture 缓动只走 accelerate/decelerate 的 0–1 分数面，不用 CSS 字符串也不用 easing 千分比面
+- [Phase 03]: 组合体退役：页 8/12/13 的 segments:2 拆成单段，expected.json 三页 effectCount 2→1、总效果 19→16
+- [Phase 03]: PPTX_TEST_COM_RUN 未设即确定性 SKIP，短路点在 probeCom() 之前，主验收门不依赖本机 Office

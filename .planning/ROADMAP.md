@@ -104,7 +104,7 @@
 - [x] 03-05-PLAN.md - 退役面套件翻面：组合分组、方向、填充极性、退场、扩展与回归六个套件全部改到实例键 / 103 条模板 / 无 bldLst 口径
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 03-06-PLAN.md - Phase 5 套件显式 SKIP 且断言体保留，COM 夹具与期望清单按实例键 + 数值缓动重生，收口主验收门 run-all（17 files / 0 failed）与六道脚本闸门 + tsc
+- [x] 03-06-PLAN.md - Phase 5 套件显式 SKIP 且断言体保留，COM 夹具与期望清单按实例键 + 数值缓动重生，收口主验收门 run-all（17 files / 0 failed）与六道脚本闸门 + tsc
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - An omitted trigger defaults to clickEffect.
@@ -172,7 +172,7 @@
 |-------|-----------|----------------|--------|-----------|
 | 1. 用户自定义 ID 支持 | v1.0 | 1/1 | Complete | 2026-11-04 |
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete | 2026-11-26 |
-| 3. XML 拼接引擎与触发时序 | v1.1 | 5/6 | In Progress | - |
+| 3. XML 拼接引擎与触发时序 | v1.1 | 6/6 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | Complete    | 2026-11-18 |
 | 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
 
