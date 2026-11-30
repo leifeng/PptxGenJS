@@ -265,7 +265,7 @@
           "effect": "exit_fade",
           "family": "out",
           "trigger": "with",
-          "durationMs": 650,
+          "durationMs": 400,
           "durationMachineVerifiable": true,
           "triggerDelayTimeMs": 250,
           "repeatCount": 1,
