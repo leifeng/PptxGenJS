@@ -817,23 +817,27 @@ function evaluateR3(root: XmlNode): AnimationValidationRuleResult {
   }
   const spTgts = collectByName(root, 'p:spTgt');
   const bldPs = collectByName(root, 'p:bldP');
-  if (shapeIds.size === 0) {
-    return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
-  }
   if (spTgts.length === 0 && bldPs.length === 0) {
     return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
   }
+  // 行为片段（没有页内形状集合可比）⇒ 没有适用数据，判 na（D-32：片段不该被误判失败）；
+  // **整页**有 `<p:spTgt>` 却没有一个 `<p:cNvPr>` ⇒ 引用存在、目标集合为空 ⇒ fail。
+  const isFullPage = collectByName(root, 'p:spTree').length > 0;
+  if (shapeIds.size === 0 && !isFullPage) {
+    return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
+  }
+  const available = Array.from(shapeIds).sort().join('、');
   const violations: AnimationValidationViolation[] = [];
   for (const node of spTgts) {
     const spid = attrOf(node, 'spid');
     if (spid === null || !shapeIds.has(spid.trim())) {
       violations.push({
         message:
-          `${locator(spTgts, node, 'p:spTgt') 
-          } 的 spid="${ 
-          escapeForMessage(spid === null ? '' : spid) 
-          }" 在本页的 <p:cNvPr id="…"> 里找不到（本页可用的 id：${ 
-          Array.from(shapeIds).sort().join('、') 
+          `${locator(spTgts, node, 'p:spTgt')
+          } 的 spid="${
+          escapeForMessage(spid === null ? '' : spid)
+          }" 在本页的 <p:cNvPr id="…"> 里找不到（${
+          available.length > 0 ? '本页可用的 id：' + available : '本页一个 <p:cNvPr id="…"> 都没有'
           }）。`,
         fixHint: definition.fixHint,
       });
@@ -844,9 +848,9 @@ function evaluateR3(root: XmlNode): AnimationValidationRuleResult {
     if (spid === null || !shapeIds.has(spid.trim())) {
       violations.push({
         message:
-          `${locator(bldPs, node, 'p:bldP') 
-          } 的 spid="${ 
-          escapeForMessage(spid === null ? '' : spid) 
+          `${locator(bldPs, node, 'p:bldP')
+          } 的 spid="${
+          escapeForMessage(spid === null ? '' : spid)
           }" 在本页的 <p:cNvPr id="…"> 里找不到。`,
         fixHint: definition.fixHint,
       });
@@ -860,9 +864,27 @@ function evaluateR3(root: XmlNode): AnimationValidationRuleResult {
   };
 }
 
-/** R4：nodeType 取值合法；带 presetID 的节点只能是三种效果类型。 */
+/**
+ * R4：nodeType 取值合法；带 presetID 的节点只能是三种效果类型。
+ *
+ * 「效果节点漏写 nodeType」是 R4 的核心义务：**不能**因为整页一个 nodeType
+ * 都没有就被 `na` 吞掉 —— 那正是 R4 存在的理由。所以先查效果节点的缺失，
+ * 再用 `hasNodeType` 决定值域检查要不要执行。
+ */
 function evaluateR4(scopeCTns: XmlNode[], effectNodes: XmlNode[]): AnimationValidationRuleResult {
   const definition = VALIDATION_RULES[3];
+  const violations: AnimationValidationViolation[] = [];
+
+  // 效果节点的 nodeType 是 R4 的核心义务：带 presetID 却没写 nodeType 必须 fail。
+  for (const node of effectNodes) {
+    if (attrOf(node, 'nodeType') === null) {
+      violations.push({
+        message: `${locator(effectNodes, node, 'p:cTn')  } 带 presetID 却没有 nodeType（效果节点必须写明自己的类型）。`,
+        fixHint: definition.fixHint,
+      });
+    }
+  }
+
   let hasNodeType = false;
   for (const node of scopeCTns) {
     if (attrOf(node, 'nodeType') !== null) {
@@ -870,10 +892,10 @@ function evaluateR4(scopeCTns: XmlNode[], effectNodes: XmlNode[]): AnimationVali
       break;
     }
   }
-  if (!hasNodeType) {
+  // 整页一个 nodeType 都没有**且**没有「效果节点缺 nodeType」⇒ 没有适用数据。
+  if (!hasNodeType && violations.length === 0) {
     return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
   }
-  const violations: AnimationValidationViolation[] = [];
   for (const node of scopeCTns) {
     const nodeType = attrOf(node, 'nodeType');
     if (nodeType === null) {
@@ -882,11 +904,11 @@ function evaluateR4(scopeCTns: XmlNode[], effectNodes: XmlNode[]): AnimationVali
     if (!ALLOWED_NODE_TYPES.includes(nodeType)) {
       violations.push({
         message:
-          `${locator(scopeCTns, node, 'p:cTn') 
-          } 的 nodeType="${ 
-          escapeForMessage(nodeType) 
-          }" 不在合法取值里（合法取值：${ 
-          ALLOWED_NODE_TYPES.join('、') 
+          `${locator(scopeCTns, node, 'p:cTn')
+          } 的 nodeType="${
+          escapeForMessage(nodeType)
+          }" 不在合法取值里（合法取值：${
+          ALLOWED_NODE_TYPES.join('、')
           }）。`,
         fixHint: definition.fixHint,
       });
@@ -895,20 +917,16 @@ function evaluateR4(scopeCTns: XmlNode[], effectNodes: XmlNode[]): AnimationVali
   for (const node of effectNodes) {
     const nodeType = attrOf(node, 'nodeType');
     if (nodeType === null) {
-      violations.push({
-        message: `${locator(effectNodes, node, 'p:cTn')  } 带 presetID 却没有 nodeType（效果节点必须写明自己的类型）。`,
-        fixHint: definition.fixHint,
-      });
       continue;
     }
     if (!EFFECT_NODE_TYPES.includes(nodeType)) {
       violations.push({
         message:
-          `${locator(effectNodes, node, 'p:cTn') 
-          } 带 presetID，nodeType="${ 
-          escapeForMessage(nodeType) 
-          }" 不是效果类型（带 presetID 的节点只能是 ${ 
-          EFFECT_NODE_TYPES.join('、') 
+          `${locator(effectNodes, node, 'p:cTn')
+          } 带 presetID，nodeType="${
+          escapeForMessage(nodeType)
+          }" 不是效果类型（带 presetID 的节点只能是 ${
+          EFFECT_NODE_TYPES.join('、')
           }）。`,
         fixHint: definition.fixHint,
       });

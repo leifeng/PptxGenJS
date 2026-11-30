@@ -213,6 +213,17 @@ function setBehaviorNodeType(xml, nodeType) {
   return xml.slice(0, match.index) + tag + xml.slice(match.index + match[0].length);
 }
 
+/** 把带 presetID 的那个 cTn 的 nodeType 属性整个去掉（模拟「效果节点漏写 nodeType」）。 */
+function dropBehaviorNodeType(xml) {
+  const re = /<p:cTn\b[^>]*\bpresetID="[^"]*"[^>]*>/g;
+  const match = re.exec(xml);
+  if (match === null) {
+    return xml;
+  }
+  const tag = match[0].replace(/\s*\bnodeType="[^"]*"/, '');
+  return xml.slice(0, match.index) + tag + xml.slice(match.index + match[0].length);
+}
+
 /** 让第一个 spTgt 指向一个页面上不存在的元素。 */
 function pointSpTgtToNothing(xml) {
   return xml.replace(/<p:spTgt\b[^>]*\bspid="[^"]*"[^>]*>/, '<p:spTgt spid="9999"/>');
@@ -449,6 +460,35 @@ assertOnlyFails('R3 · spid 指向不存在的元素', r3Report, 'R3');
 
 const r4Report = validateAnimationTiming(setBehaviorNodeType(BASE_XML, 'bogusNodeType'), GOOD_CTX);
 assertOnlyFails('R4 · nodeType 取值非法', r4Report, 'R4');
+
+// ── 场景二之三：效果节点漏写 nodeType（R4 的核心义务） ─────────────────
+// 「整页一个 nodeType 都没有」不能把「效果节点缺 nodeType」吞成 na ——
+// 那正是 R4 存在的理由。
+console.log('— 场景二之三：效果节点漏写 nodeType 必须 fail —');
+const noNodeTypeXml = dropBehaviorNodeType(BASE_XML);
+const noNodeTypeReport = validateAnimationTiming(noNodeTypeXml, GOOD_CTX);
+check('R4 · 效果节点缺 nodeType ⇒ R4 判 fail', ruleOf(noNodeTypeReport, 'R4').status, 'fail');
+checkTrue(
+  'R4 · 违反项点名「带 presetID 却没有 nodeType」',
+  ruleOf(noNodeTypeReport, 'R4').violations.some(
+    (item) => item.message.indexOf('带 presetID 却没有 nodeType') !== -1
+  ),
+  JSON.stringify(ruleOf(noNodeTypeReport, 'R4').violations.map((item) => item.message))
+);
+check('R4 · 效果节点缺 nodeType ⇒ 报告整体 ok 为 false', noNodeTypeReport.ok, false);
+
+// 整页一个 nodeType 都没有、又没有效果节点 ⇒ 没有适用数据，仍是 na。
+const noNodeTypeAtAllReport = validateAnimationTiming(SLIDE_OPEN + SLIDE_CLOSE, GOOD_CTX);
+check(
+  'R4 · 整页没有 nodeType 也没有效果节点时是 na',
+  ruleOf(noNodeTypeAtAllReport, 'R4').status,
+  'na'
+);
+
+// R3：整页有 <p:spTgt> 却没有一个 <p:cNvPr> ⇒ 引用存在、目标集合为空 ⇒ fail。
+const noShapePageXml = BASE_XML.replace(/<p:cNvPr\b[^>]*\/>/g, '');
+const noShapePageReport = validateAnimationTiming(noShapePageXml, GOOD_CTX);
+check('R3 · 整页有 spTgt 却没有 cNvPr ⇒ R3 判 fail', ruleOf(noShapePageReport, 'R3').status, 'fail');
 
 const r5Report = validateAnimationTiming(setBehaviorNodeType(BASE_XML, 'afterEffect'), GOOD_CTX);
 assertOnlyFails('R5 · 第一个效果是 afterEffect', r5Report, 'R5');
