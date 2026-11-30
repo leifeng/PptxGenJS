@@ -5,59 +5,59 @@ titles: json
 findings:
   - id: CR-01
     severity: critical
-    disposition: open
+    disposition: fixed
     title: "退场隐藏时刻把 `config.delay` 加了两次——相对延时被当成绝对时刻写进 `<p:cond>`"
   - id: WR-01
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "R2 名为“grpId 页内唯一”，实现却从不检查重复"
   - id: WR-02
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "R4 在整页没有任何 `nodeType` 时直接判 `na`，恰好放过了“效果节点缺 nodeType”"
   - id: WR-03
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "无 `<p:timing>` 但 `ctx.effects` 非空时同时返回 `skipped=true` 与 `ok=false`，写盘路径会把失败吞掉"
   - id: WR-04
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "公共类型 `AnimationValidationRuleResult` 缺少运行时会返回的 `note` 字段"
   - id: WR-05
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "公共 `AnimationConfig.direction` 仍被声明为可用，但运行时对任何 direction 都抛错；文档还引用了不存在的 `assertDirection`"
   - id: WR-06
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`path_right` 效果级 cTn 自带的 `accel`/`decel` 永远不会被显式 `easing: {accel:0, decel:0}` 清掉；`behaviorCtnStarts` 的注释前提与模板事实不符"
   - id: WR-07
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`easing` 被写到 `<p:set>` 的可见性切换上（4 条 stretch 模板的 set 不是 `dur=\"1\"`）"
   - id: WR-08
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "校验器与 Phase 5 审计测试在断言前 `process.exit(0)`，`npm test` 的绿灯不覆盖本阶段新增的 `validate.ts`"
   - id: WR-09
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "退场隐藏时刻的测试把错误公式固化成期望（2999）"
   - id: WR-10
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`compare-wps-corpus.cjs` 在模块加载时无条件执行 `main()`，被 require 时会写文件并可能 `process.exit(1)`"
   - id: WR-11
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`gen-animation-templates.cjs --check` 的“未写盘”判断依赖 2 秒 mtime 批次窗口，可能误报正确的工作区"
   - id: WR-12
     severity: warning
-    disposition: open
+    disposition: fixed
     title: "`duration` / `delay` / `repeatCount` 没有 32 位上界，能产出非法 `p:ST_TLTime` 字面量"
   - id: WR-13
     severity: warning
-    disposition: open
+    disposition: skipped
     title: "幽灵需求——为已关闭的参数面维护的幅度告警与 `params` 透传管线永远不会生效"
   - id: IN-01
     severity: info
@@ -87,29 +87,29 @@ findings:
     severity: info
     disposition: open
     title: "`templateMetaFor`'s \"unknown key\" branch is already defended by the registry"
-open: 21
+open: 7
 total: 21
-recorded: 2026-11-30T07:14:03.616Z
+recorded: 2026-11-30T09:09:53.053Z
 ---
 
 # Phase 03: Code Review Disposition
 
 | Finding | Severity | Disposition | Source |
 |---------|----------|-------------|--------|
-| CR-01 | critical | open | - |
-| WR-01 | warning | open | - |
-| WR-02 | warning | open | - |
-| WR-03 | warning | open | - |
-| WR-04 | warning | open | - |
-| WR-05 | warning | open | - |
-| WR-06 | warning | open | - |
-| WR-07 | warning | open | - |
-| WR-08 | warning | open | - |
-| WR-09 | warning | open | - |
-| WR-10 | warning | open | - |
-| WR-11 | warning | open | - |
-| WR-12 | warning | open | - |
-| WR-13 | warning | open | - |
+| CR-01 | critical | fixed | 03-REVIEW-FIX.md |
+| WR-01 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-02 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-03 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-04 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-05 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-06 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-07 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-08 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-09 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-10 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-11 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-12 | warning | fixed | 03-REVIEW-FIX.md |
+| WR-13 | warning | skipped | 03-REVIEW-FIX.md |
 | IN-01 | info | open | - |
 | IN-02 | info | open | - |
 | IN-03 | info | open | - |
