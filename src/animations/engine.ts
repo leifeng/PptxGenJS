@@ -11,12 +11,11 @@
  *     不取第一个、不静默跳过。
  *   - D3-04：引擎自产的错误统一 `ERROR: genXmlAnimation() error: …`；
  *     注册表抛出的错误**原样上抛**，不 catch、不改写前缀。
- *   - D3-05：返回整段完整 `<p:timing>`（tmRoot / mainSeq 骨架 + `<p:tnLst>` +
- *     `<p:bldLst>`），不是片段。
+ *   - D3-05：返回整段完整 `<p:timing>`（tmRoot / mainSeq 骨架 + `<p:tnLst>`），
+ *     不是片段。
  *   - D3-06：id 计数器在每次调用内部完成 —— tmRoot=1、mainSeq=2 固定，
  *     效果相关的 `cTn@id` 从 3 起顺序分配；grpId 从 0 起按**效果段**顺序递增；
  *     计数器不跨调用续接。
- *   - D3-07：`<p:bldLst>` 每**效果段**一条 `<p:bldP spid grpId animBg="1"/>`。
  *   - D3-08：一次调用把整组配置收全 —— 数组按配置顺序拼一棵 `<p:timing>`，
  *     不提供 append 式的增量构建器（拼两棵 `<p:timing>` 是非法的）。
  *   - D3-09：嵌套效果（`meantime` / `auto`）**只保留含 `presetID=` 的最内层
@@ -30,61 +29,61 @@
  *   - D3-14：`delay` 只落最内层行为 par 的 `<p:cond delay="…">`，中层 par 的 cond 固定 0。
  *   - D3-16：`duration` 必填，缺失即报错并给出该模板的 `defaultDuration` 作建议值。
  *   - D3-17：模板的三层 par 骨架原样保留，引擎只做 **token 级**替换 ——
- *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DUR__` /
- *     `__DELAY__` / `__ENDDELAY__`；**不重建任何 `<p:cTn>`**，否则会丢掉模板自带的
- *     accel / decel / nodePh 等属性。
- *   - `__ENDDELAY__` = 动画链**真正结束**前一毫秒 =
- *     `模板内最晚一段的起点 + duration - 1`。真实 PowerPoint 的退场模板把
- *     终态隐藏 `<p:set>` 放在这一刻（9/9 退场样本都是「隐藏时刻 == 链终点 - 1」，
- *     单段样本 dur=500 → delay 499），而不是开头 —— 放在开头会让形状在动画
- *     开始前就消失，肉眼看就是「没效果」；放得太早（多段递进效果只按单段
- *     duration 算）会让形状在动画播到一半时就没了，后半段播在不可见的形状上。
- *   - D3-19 / D3-23：combo 效果（一个效果名对应多张模板，如 `backInDown`
- *     → `entr:2:7` + `entr:54:0`）的各段是**同一个点击组**里的兄弟行为 par
- *     —— 第一段 `nodeType="clickEffect"`，其余段 `nodeType="withEffect"`
- *     （= 同时播放）。每段**各自一个 grpId、各自一条 `<p:bldP>`**：真实
- *     PowerPoint 写出的 clickEffect=grpId 0 / withEffect=grpId 1、
- *     `<p:bldLst>` 里是两条 `<p:bldP spid="2" grpId="0|1"/>`；几段共用一个
- *     grpId 会被 PowerPoint 折叠成**一个**效果（动画窗格只出现一条），
- *     组合体的第二段就永远不播。
+ *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DELAY__` /
+ *     `__DELAY_n__` / `__DUR__` / `__DUR_n__` / `__HIDEDELAY__`（共 **9** 个）；
+ *     **不重建任何 `<p:cTn>`**，否则会丢掉模板自带的 accel / decel / nodePh 等属性。
+ *   - D3-25 / D3-28：`duration` 是**整条链的总跨度**（SPAN 口径：等于
+ *     `max(该段 delay + 该段 dur)`；在含并行兄弟段的模板上 ≠ 各段时长之和，
+ *     单段模板则相等）。引擎按模板记录里的 `segments` 比例缩放**每一段**
+ *     （连同它的原始起始延时）：逐段四舍五入 → 0ms 抬到 1ms → 差额由决定链
+ *     终点的那一段吸收 ⇒ 渲染后整条链的跨度精确等于用户给的 `duration`。
+ *   - D3-27：缩放用的逐段数据来自**模板记录**（`segments` / `chainLength`），
+ *     引擎**不在运行期解析模板 XML**。
+ *   - D3-29 / D3-30 / D3-31：退场模板把形状置 `hidden` 的那一条 `<p:set>`，
+ *     其延时由引擎按「效果起点 delay + 渲染后链长 - 1ms」**重算**，不再沿用
+ *     语料字面值（499 / 699）；隐藏点靠模板里的 `__HIDEDELAY__` 占位符认出，
+ *     不靠 XML 结构猜测。
+ *   - D3-33 / D3-34：**默认不输出 `<p:bldLst>` / `<p:bldP>`**（真实 PowerPoint
+ *     形状级动画 104/104 页没有 `bldLst`）。`grpId` 仍按效果段分配并写入内层
+ *     `<p:cTn>`，页内唯一；需要 `bldLst` 时由**内部**布尔开关开启（Phase 4
+ *     才对外暴露），开启后与该页 `grpId` 集合双向覆盖。
+ *   - D3-35：`grpId` 按**效果段**递增（从 0 起，页内唯一），不按点击组、
+ *     不按目标形状归并。
+ *   - D3-36：`fill` 保留覆写能力（config 显式给 fill 时按 config 定点覆写），
+ *     **未给时保留模板自带的 `hold`**，不再按家族推导。
  *
- * 三步分工（03-02）：
+ * 库的口径（104 页 WPS 语料重建后的实测值）：
+ *
+ *   - **103** 条模板 / **103** 个实例键；语料里**没有**「一个效果名对应多张模板」
+ *     的效果（一条实例键恒定命中一张模板）⇒ 渲染层不再有多段兄弟分支，
+ *     与它独占的整链结束标记通道全部删除。
+ *   - 链长实测：entrance_bounce = 2000 / emphasis_teeter = 700 /
+ *     entrance_appear = 0（零链模板，只有一段 1ms 的显隐 set）。
+ *   - 隐藏时刻由生成器占位符化（`__HIDEDELAY__`）给出，引擎只负责重算。
+ *
+ * 三步分工：
  *
  *   1. `prepareEffects` —— 只解析、只校验，**不产出任何 XML**；
  *   2. `renderEffectSegments` —— 只回填 token，按「效果顺序 → 段顺序 →
  *      模板内 `__ID__` 出现顺序」出片段；
- *   3. `renderTimingEnvelope` —— 只拼外壳（tmRoot / mainSeq / `<p:bldLst>`）。
+ *   3. `renderTimingEnvelope` —— 只拼外壳（tmRoot / mainSeq / 可选的 `<p:bldLst>`）。
  *
- * 三条不变式（GEN-04 / GEN-05，03-02 T2）：
+ * 三条不变式（GEN-04 / GEN-05）：
  *
  *   1. **id 唯一** —— 同一次调用内所有 `<p:cTn>@id` 两两不同。tmRoot=1、
  *      mainSeq=2 固定占掉，效果相关的 id 从 3 起，按「效果顺序 → 段顺序 →
  *      模板内 `__ID__` 出现顺序」连续分配；一个模板消耗几个号，就看它身上
  *      有几个 `__ID__`。计数器活在调用内部，**不跨调用续接**。
  *   2. **grpId 唯一且递增** —— grpId 从 0 起按**效果段**顺序分配（不是按效果
- *      分配）：一个效果对应多张模板时，每段各拿一个（真实 PowerPoint 的
- *      clickEffect=0 / withEffect=1 就是这么写的）。几段共用一个 grpId 会被
- *      PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
- *   3. **bldP 一一对应** —— 每个**效果段**在 `<p:bldLst>` 里**恰好**一条
- *      `<p:bldP spid grpId animBg="1"/>`，属性顺序固定 spid → grpId → animBg。
- *      模板自己没写 `__GRPID__` 占位符（如 emph:1:2）时，引擎**不注入**
- *      grpId 属性，但 `<p:bldLst>` 里仍有它那一条。
+ *      分配），页内唯一（D3-35）。
+ *   3. **bldLst 默认不输出** —— 默认形态的输出里没有 `<p:bldLst>` 与 `<p:bldP>`；
+ *      内部开关打开时每个**效果段**在 `<p:bldLst>` 里**恰好**一条
+ *      `<p:bldP spid grpId animBg="1"/>`，与该页 `grpId` 集合双向覆盖（D3-34）。
  *
  * 「先校验、后产出」：任何一个配置解析不过，整次调用抛错，
  * 绝不返回半棵 `<p:timing>`（GEN-01）。
  *
- * combo 展开（D3-19 / D3-23）：一个效果名可能对应多个 `presetKey`
- * （如 `backInDown` → `entr:2:7` + `entr:54:0`）。它们是**同一个点击组**
- * 里的兄弟行为 par（顺序与 `presetKeys` 一致），第一段是触发源
- * （`nodeType="clickEffect"`），其余段 `nodeType="withEffect"` = 与前一段
- * 同时播放；几段共用同一个 grpId、id 各自连续取，但 `<p:bldLst>` 里只对应
- * **一条** `<p:bldP>` —— bldP 按效果计数，不按 par 段计数。
- *
- * ⚠️ 不要把 combo 的各段拆成多个顶层 `<p:par>`：那样每段都会变成一个
- * 各自 `cond delay="indefinite"` 的点击组（第二段要再点一次才播；退场
- * combo 还会因为第一段结束时已把形状隐藏而彻底看不见）。
- *
- * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、presetKey 走
+ * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、实例键走
  * `getTemplateByPresetKey`；本文件不另建查询入口，也不加索引或缓存 ——
  * 那会让「谁说了算」变成两处。
  */
@@ -94,15 +93,12 @@ import { emphasisTemplates } from './emphasis';
 import { exitTemplates } from './exit';
 import { pathTemplates } from './path';
 import {
-  DIRECTION_PRESET_MAP,
-  deriveDirectionFromParams,
   escapeTemplateValue,
   getRegistryEntry,
-  getTemplateByPresetKey,
   resolveEffect,
   validateParamsForPresetKey,
 } from './registry';
-import type { AnimationTemplate } from './registry';
+import type { AnimationSegment, AnimationTemplate } from './registry';
 import {
   NODE_TYPE_BY_TRIGGER,
   planTriggerTree,
@@ -111,7 +107,7 @@ import {
 } from './trigger';
 import type { AnimationTrigger, TriggerNode } from './trigger';
 import { PRESET_CLASS, SLIDE_OBJECT_TYPES } from '../core-enums';
-import type { AnimationConfig, AnimationDirection, AnimationEntry, ISlideObject } from '../core-interfaces';
+import type { AnimationConfig, AnimationEntry, ISlideObject } from '../core-interfaces';
 
 /** 引擎读目标所需的最小宿主形状（不依赖 Slide 类，避免循环引用）。 */
 export interface AnimationHost {
@@ -268,9 +264,21 @@ const TIMING_BODY_CLOSE =
   '</p:childTnLst></p:cTn>' +
   '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>' +
   '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>' +
-  '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>';
+  '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>';
 
-const TIMING_TAIL = '</p:bldLst></p:timing>';
+const TIMING_TAIL = '</p:timing>';
+
+/**
+ * `<p:bldLst>` 的开闭标签（D3-33 / D3-34）。
+ *
+ * **默认不输出** —— 真实 PowerPoint 的形状级动画 104/104 页没有 `bldLst`，
+ * Phase 5 实测的 42 页语料同样 0 条。段落构建表由**内部**布尔开关控制
+ * （`buildPageAnimationTiming` 的最后一个参数，默认 `false`），Phase 4
+ * 才对外暴露。
+ */
+const BLD_LST_OPEN = '<p:bldLst>';
+
+const BLD_LST_CLOSE = '</p:bldLst>';
 
 /**
  * 引擎自产的错误（契约 `ERROR: <api>() error: <原因>`，D3-04）。
@@ -298,50 +306,34 @@ function isMissing(value: unknown): boolean {
   return typeof value === 'undefined' || value === null;
 }
 
-/** 家族 → 默认 fill 的映射（见 deriveFillForEffect 的证据说明）。 */
-const FILL_BY_FAMILY: Record<AnimationFamily, 'hold' | 'remove'> = {
-  in: 'hold',
-  out: 'hold',
-  attention: 'hold',
-  path: 'hold',
-};
-
 /**
- * 推导效果的 `fill`（D3-13）。
+ * 推导效果的 `fill`（D3-36）。
  *
  * `fill` 决定行为节点结束后画面留不留：`hold` = 保留行为终态（入场停在显形后、
  * 退场停在隐藏、强调停在强调结束后的状态），`remove` = 行为结束即丢弃终态
  * （形状回到动画前状态）。OOXML `ST_TLTimeFillState` 的默认值就是 `hold`。
  *
- * **四个家族一律推导为 `hold`**，与三处独立证据一致：
- *   - 真实 PowerPoint 样本（`动画示例.xml`）：入场 52/52 = `hold`，强调 23 = `hold`
- *     （另有 2 条 `remove`、5 条无 `fill` 属性，均为样本级特例，不在注册表可达集内）；
- *   - 模板库 × 真实样本逐条交叉制表：119 条可对照的模板 100% 一致，0 条冲突；
- *   - 注册表 `EffectMapping.defaultFill`：117 条效果全部是 `hold`。
+ * **D3-36 的口径**：**不再按家族推导** —— 调用方显式给了 `config.fill` 就用它
+ * （定点覆写，见 `rewriteInnerFill`）；没给就**原样保留模板自带的 `fill`**，
+ * 引擎一个字都不改。语料 479 处 `fill` 全是 `hold`，模板本体自带的就是对的。
  *
- * **极性来源（D3-13 曾判反）**：仓外规范 `animation-format.md` §2.6 的
- * `in/attention ⇒ remove` 是 CSS animation-fill-mode 的语义（结束后清掉动画类与内联
- * 样式），曾被 D3-13 原样搬到 OOXML 的 `<p:cTn fill>` 上；两者在入场/强调上恰好相反 ——
- * 按 CSS 规则写出来的 OOXML 会让 PowerPoint 在行为结束丢弃终态，入场形状不留下终态，
- * 表现为动画窗格有条目但点击不播放（debug 会话 node-demo-animation-noop）。
- *
- * 调用方显式写了 `config.fill` 就用它（D3-13：显式优先），没写才按家族推导。
+ * 旧的「按家族推导」分支（`FILL_BY_FAMILY`）已删除：四个家族一律推 `hold`
+ * 与「保留模板自带的 hold」在库内等价，但后者才是「模板是唯一真相源」的形态。
  *
  * @param {AnimationFamily} family 效果家族（in / out / attention / path）
  * @param {'hold'|'remove'} [explicit] 调用方显式指定的 fill
- * @returns {'hold'|'remove'} 最终采用的 fill
+ * @returns {'hold'|'remove'|undefined} 最终采用的 fill；没显式给时是 undefined
+ *   （= 保留模板自带的）
  */
 export function deriveFillForEffect(
   family: AnimationFamily,
   explicit?: 'hold' | 'remove'
-): 'hold' | 'remove' {
+): 'hold' | 'remove' | undefined {
+  // 显式值优先（D3-36：保留覆写能力）；没给就保留模板自带的 fill。
   if (explicit === 'hold' || explicit === 'remove') {
     return explicit;
   }
-  // 家族 → fill 映射：四个家族都取 hold（证据见上方注释）。
-  // 写成一张表而不是三元表达式，是为了让「哪个家族该用什么极性」一眼可见；
-  // 将来若某个家族实测出别的极性，只改这张表即可。
-  return FILL_BY_FAMILY[family];
+  return undefined;
 }
 
 /**
@@ -354,12 +346,23 @@ export function deriveFillForEffect(
  * 模板没写 `fill=` 时**不注入**一个：返回与输入逐字符相同的字符串。
  * 找不到带 `presetID=` 的 `<p:cTn>` 时抛错 —— 宁可炸，也不要静默改错地方。
  *
+ * `fill` 传 `undefined` 时**整个函数原样返回**（D3-36：调用方没显式给 fill
+ * 就保留模板自带的值，引擎一个字都不改）。
+ *
  * @param {string} xmlSegment 一段效果片段
- * @param {'hold'|'remove'} fill 目标 fill
+ * @param {'hold'|'remove'|undefined} fill 目标 fill；undefined = 不改
  * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string} 覆写后的片段
  */
-export function rewriteInnerFill(xmlSegment: string, fill: 'hold' | 'remove', api: string = 'genXmlAnimation'): string {
+export function rewriteInnerFill(
+  xmlSegment: string,
+  fill: 'hold' | 'remove' | undefined,
+  api: string = 'genXmlAnimation'
+): string {
+  if (fill === undefined) {
+    // D3-36：没显式给 fill ⇒ 保留模板自带的，一个字符都不动。
+    return xmlSegment;
+  }
   const presetAt = xmlSegment.indexOf('presetID=');
   const tagStart = presetAt === -1 ? -1 : xmlSegment.lastIndexOf('<p:cTn', presetAt);
   const tagEnd = tagStart === -1 ? -1 : xmlSegment.indexOf('>', tagStart);
@@ -469,12 +472,12 @@ function effectCtnStart(xmlSegment: string): number {
  *
  * 为什么必须落 `<p:cBhvr>` 层：`accel` / `decel` 是**时长百分比**，而带 `presetID`
  * 的行为 par 层 cTn 没有 `dur`；`<p:cBhvr>` 层才有 `dur="__DUR__"`。真实样本里
- * `accel` / `decel` / `autoRev` 100% 出现在这一层，行为 par 层 0 次（168 张模板同结论）。
+ * `accel` / `decel` / `autoRev` 100% 出现在这一层，行为 par 层 0 次（103 条模板同结论）。
  *
  * **跳过 `dur="1"` 的瞬时行为**：那是 `<p:set>`（切可见性）的写入，没有曲线可言；
  * 一张模板里往往既有 `<p:set>` 又有真正的 `animEffect`，不跳过就会把 accel
- * 撒到可见性写入上。这也正好让「整段没有计时行为」（如 `entr:1:0` 只有 `<p:set>`）
- * 走到回退分支。
+ * 撒到可见性写入上。这也正好让「整段没有计时行为」（如 `entrance_appear` 只有
+ * `<p:set>`）走到回退分支。
  *
  * @param {string} xmlSegment 一段效果片段
  * @returns {number[]} 起始下标数组（升序）
@@ -718,10 +721,17 @@ function templateMetaFor(presetKey: string, api: string = 'genXmlAnimation'): An
 
 /** 一个效果解析后的中间形态。 */
 interface ResolvedEffect {
-  /** 模板正文（一个效果可能对应多张模板 —— combo 效果）。 */
+  /** 模板正文（与 `presetKeys` 一一对应）。 */
   templates: string[];
   /** 模板键（与 `templates` 一一对应）。 */
   presetKeys: string[];
+  /**
+   * 模板**记录**（与 `presetKeys` 一一对应）。
+   *
+   * 缩放要用的 `segments` / `chainLength` / `hiddenDelay` 都在这里 ——
+   * 引擎**不在运行期解析模板 XML**（D3-27）。正文与记录必须来自同一个键。
+   */
+  templateRecords: AnimationTemplate[];
   /** 注册表给出的降级 / 警告信息。 */
   warnings: string[];
   /** 校验并转义后的参数。 */
@@ -738,19 +748,17 @@ interface ResolvedEffect {
 export interface PreparedEffect {
   /** 该效果在配置数组里的序号（0 起）。 */
   index: number;
-  /** 模板键（与 `templates` 一一对应；combo 效果有多个）。 */
+  /** 模板键（与 `templates` 一一对应；一个实例键恒定命中一条模板）。 */
   presetKeys: string[];
-  /** 模板正文（与 `presetKeys` 一一对应；combo 效果有多个）。 */
+  /** 模板正文（与 `presetKeys` 一一对应；一个实例键恒定命中一条模板）。 */
   templates: string[];
   /** 该效果第一段的 grpId（= `segmentGrpIds[0]`）。 */
   grpId: number;
   /**
    * 每个效果段各自的 grpId（与 `templates` 一一对应）。
    *
-   * 真实 PowerPoint 写出的 combo 是 clickEffect=grpId 0 / withEffect=grpId 1 ——
-   * **每段一个 grpId**，`<p:bldLst>` 里也一条 `<p:bldP>` 对一段。几段共用一个
-   * grpId 会被 PowerPoint 折叠成**一个**效果（动画窗格只出现一条），组合体的
-   * 第二段就永远不播。
+   * D3-35：`grpId` 按**效果段**递增（从 0 起），页内唯一 —— 不按点击组归并、
+   * 不按目标形状归并。同一段里的内层 `<p:cTn>` 拿到的就是这个值。
    */
   segmentGrpIds: number[];
   /**
@@ -779,8 +787,8 @@ export interface PreparedEffect {
   params: Record<string, string>;
   /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
   easing?: string;
-  /** 最终采用的 fill（D3-13：显式优先，否则按家族推导）。 */
-  fill: 'hold' | 'remove';
+  /** 最终采用的 fill（D3-36：只有显式指定时才有值，否则保留模板自带的）。 */
+  fill?: 'hold' | 'remove';
 }
 
 /**
@@ -806,50 +814,11 @@ function behaviorOfEffect(effect: PreparedEffect): ExtendedBehaviorSpec {
 }
 
 /**
- * 取配置里的方向（D-10，04-03 PRM-02 写法 A）。
- *
- * **顶层 `config.direction` 优先**，其次 `config.extensions.effectOptions.direction`
- * （上游 JSON 契约把方向放在 effectOptions 里）；两者都没有 ⇒ `undefined`。
- *
- * 引擎**不做取值合法性判断**：取值合法性、`directionEncoding === 'none'` 的拒绝、
- * `DIRECTION_KEY_FORBIDDEN`（`fxWipeIn` / `fxWipeOut` 不接受方向 key，文档 §5.2 / §8 第⑧项）
- * 全部由注册表的 `assertDirection` / `resolveEffect` 负责，错误原样上抛（D3-04 / D3-08）。
- *
- * @param {AnimationConfig} config 一条配置
- * @returns {string|undefined} 方向取值；没给方向返回 undefined
- */
-function resolveDirectionKey(config: AnimationConfig): string | undefined {
-  const top = config.direction;
-  if (typeof top === 'string') {
-    return top.length > 0 ? top : undefined;
-  }
-  if (top !== undefined && top !== null) {
-    // 非字符串的方向值也照样交给注册表报错（不静默忽略）。
-    return top as unknown as string;
-  }
-
-  const extensions = config.extensions;
-  if (extensions && typeof extensions === 'object') {
-    const effectOptions = (extensions as Record<string, unknown>).effectOptions;
-    if (effectOptions && typeof effectOptions === 'object') {
-      const nested = (effectOptions as Record<string, unknown>).direction;
-      if (typeof nested === 'string') {
-        return nested.length > 0 ? nested : undefined;
-      }
-      if (nested !== undefined && nested !== null) {
-        return nested as unknown as string;
-      }
-    }
-  }
-  return undefined;
-}
-
-/**
  * 取一个扩展参数（D-13 / 04-04「口径决定 5」）：**顶层字段优先**，其次 `config.extensions[key]`。
  *
  * `extensions` 不是普通对象（`null` / 数组 / 字符串）时当作没给。除了本函数被点名
- * 读取的键（`repeatCount` / `autoReverse` / `accelerate` / `decelerate`，以及方向用的
- * `effectOptions.direction`），`extensions` 里的其它键**一律不读** —— D-17 的
+ * 读取的键（`repeatCount` / `autoReverse` / `accelerate` / `decelerate`），
+ * `extensions` 里的其它键**一律不读** —— D-17 的
  * 「未识别字段静默忽略」就是这样实现的：不抛错、不告警、也不影响渲染结果。
  *
  * @param {AnimationConfig} config 一条配置
@@ -980,96 +949,10 @@ export function resolveExtendedBehavior(config: AnimationConfig, api: string = '
 }
 
 /**
- * 方向落在**模板正文**里的效果（唯一例外：动作路径，D-11 ②）。
- *
- * 这些效果没有「方向变体模板」：方向直接写进模板正文的 `path` 属性，
- * 因此这里既不换模板、也不报「没有方向变体」的 warning。
- */
-const DIRECTION_IN_BODY_EFFECTS = ['fxMotionPathLine'];
-
-/** 写法 B 需要改写的解析结果（注册表的 `ResolveResult` 与引擎的 `ResolvedEffect` 的公共部分）。 */
-interface DirectionPresetTarget {
-  presetKeys: string[];
-  templates: string[];
-  warnings: string[];
-  params?: Record<string, string>;
-}
-
-/**
- * 写法 B（04-03 PRM-02）：fx 家族的方向参数 ⇒ 换 presetKey。
- *
- * 注册表只负责「方向参数 ⇒ 方向」，落地到 OOXML 是引擎的事：
- * 方向能从参数里反推出来时，按 `DIRECTION_PRESET_MAP` 换成对应的预设模板；
- * 换不到模板时**按默认预设渲染并给出 warning**（不抛错、不静默丢弃）。
- *
- * 反推不出方向（参数缺失 / 取值不在已知形状里）⇒ 什么都不做：
- * 既不换模板，也不告警（04-03 PLAN「方向反推规则」）。
- *
- * @param {string} effect 效果名
- * @param {DirectionPresetTarget} resolved 解析结果（就地改写 presetKeys / templates / warnings）
- */
-function applyDirectionPreset(effect: string, resolved: DirectionPresetTarget): void {
-  const params = resolved.params || {};
-  const direction = deriveDirectionFromParams(effect, params);
-  if (!direction) {
-    return;
-  }
-
-  const defaultKey = resolved.presetKeys[0];
-  const map = DIRECTION_PRESET_MAP[effect];
-  if (!map) {
-    // 这个 fx 家族在 OOXML 预设里没有方向变体。
-    if (DIRECTION_IN_BODY_EFFECTS.indexOf(effect) !== -1) {
-      // 方向落在模板正文里（动作路径），由模板正文改写处理，不告警。
-      return;
-    }
-    const revealPos = (params['--ppt-reveal-pos'] || '').trim();
-    if (revealPos) {
-      resolved.warnings.push(
-        `参数 "--ppt-reveal-pos" 表达的揭示位置在 OOXML 预设里不可表达（该预设只区分轴向），已按 ${defaultKey} 渲染。`
-      );
-    } else {
-      resolved.warnings.push(
-        `方向 "${direction}" 在 OOXML 预设里没有方向变体（${effect}），已按默认预设 ${defaultKey} 渲染。`
-      );
-    }
-    return;
-  }
-
-  const target = map[direction];
-  if (!target) {
-    const available = Object.keys(map).join('、');
-    resolved.warnings.push(
-      `方向 "${direction}" 在 OOXML 预设里没有对应模板（${effect} 可用方向：${available}），已按默认预设 ${defaultKey} 渲染。`
-    );
-    return;
-  }
-  if (target === defaultKey) {
-    return;
-  }
-
-  let template: string;
-  try {
-    template = getTemplateByPresetKey(target);
-  } catch (error) {
-    // 模板库里没有这个预设：按默认预设渲染并告警，不抛错。
-    resolved.warnings.push(
-      `方向 "${direction}" 对应的预设 "${target}" 不在模板库里（${effect}），已按默认预设 ${defaultKey} 渲染。`
-    );
-    return;
-  }
-  resolved.presetKeys[0] = target;
-  resolved.templates[0] = template;
-}
-
-/**
  * 幅度参数（D-12）：只做取值校验，尚未落到 OOXML。
  *
  * 这些参数表达「幅度 / 尺寸」，OOXML 的预设模板里没有对应的属性可写，
  * 因此只能校验取值并告警，**不得静默丢弃**（D-12）。
- *
- * 注意：`--ppt-motion-x` / `--ppt-motion-y` 不在此列 —— 它们是**方向载体**，
- * 方向真的落到了 `<p:animMotion>` 的 `path` 属性里（见 `rewriteMotionPath`）。
  */
 const AMPLITUDE_PARAM_KEYS = [
   '--ppt-slat',
@@ -1084,98 +967,6 @@ const AMPLITUDE_PARAM_KEYS = [
   '--ppt-motion-distance',
   '--ppt-motion-distance-y',
 ];
-
-/**
- * 把运动轴的取值换算成路径里的位移量。
- *
- * `var(--ppt-motion-distance*)` 是正号、`calc(var(--ppt-motion-distance*) * -1)` 是负号，
- * `0` / `0px` 表示该轴不动；取值形状不认识时返回 undefined（该轴按 0 处理）。
- *
- * @param {string} [raw] 轴参数的取值
- * @returns {number|undefined} 位移量
- */
-function motionAxisValue(raw: string | undefined): number | undefined {
-  const value = (raw || '').trim();
-  if (!value) {
-    return undefined;
-  }
-  if (value === '0' || value === '0px') {
-    return 0;
-  }
-  if (value.indexOf('calc(var(--ppt-') === 0) {
-    return -0.25;
-  }
-  if (value.indexOf('var(--ppt-') === 0) {
-    return 0.25;
-  }
-  return undefined;
-}
-
-/** 配置里有没有运动方向参数。 */
-function hasMotionParams(params: Record<string, string> | undefined): boolean {
-  if (!params) {
-    return false;
-  }
-  return (
-    Object.prototype.hasOwnProperty.call(params, '--ppt-motion-x') ||
-    Object.prototype.hasOwnProperty.call(params, '--ppt-motion-y')
-  );
-}
-
-/**
- * 改写 `<p:animMotion>` 的 `path` 属性（D-11 ②：唯一允许的模板正文改写）。
- *
- * 动作路径模板自带一条曲线；方向参数（`--ppt-motion-x` / `--ppt-motion-y`）
- * 表达的是「往哪个方向走多远」，因此把曲线换成一条直线 `M 0 0 L dx dy`：
- * 正方向 0.25、负方向 -0.25（模板默认幅度的 25%），没给的轴按 0 处理。
- *
- * 除了 `path` 属性，模板正文里的 `origin` / `pathEditMode` / `ptsTypes` 一律原样保留。
- *
- * REVIEW WR-04：一条轴的取值形状解析不出来时，**不能**把这条轴静默归零 ——
- * D-11/D-12 要求「不得静默丢弃」。此时该轴按 0 处理，但必须留下 warning。
- *
- * @param {string} xmlSegment 模板正文
- * @param {Record<string,string>} [params] 已通过校验的参数
- * @param {string[]} [warnings] 告警数组（就地追加，REVIEW WR-04）
- * @returns {{xml: string, changed: boolean}} 改写结果（没改时 xml 原样返回）
- */
-export function rewriteMotionPath(
-  xmlSegment: string,
-  params: Record<string, string> | undefined,
-  warnings?: string[]
-): { xml: string; changed: boolean } {
-  if (!xmlSegment || typeof xmlSegment !== 'string' || !hasMotionParams(params)) {
-    return { xml: xmlSegment, changed: false };
-  }
-  const source = params as Record<string, string>;
-  const dxRaw = source['--ppt-motion-x'];
-  const dyRaw = source['--ppt-motion-y'];
-  const dx = motionAxisValue(dxRaw);
-  const dy = motionAxisValue(dyRaw);
-  if (dx === undefined && dy === undefined) {
-    return { xml: xmlSegment, changed: false };
-  }
-  // 一条轴可解析、另一条不可解析 ⇒ 可解析的照常生效，不可解析的按 0 处理并告警。
-  const lost: string[] = [];
-  if (dxRaw !== undefined && dx === undefined) lost.push('"--ppt-motion-x"');
-  if (dyRaw !== undefined && dy === undefined) lost.push('"--ppt-motion-y"');
-  if (lost.length > 0 && warnings) {
-    const note =
-      `参数 ${lost.join(' / ')} 的取值形状无法换算成方向` +
-      '（只认 0、0px、var(--ppt-*)、calc(var(--ppt-*) * -1)），该轴已按 0 处理。';
-    if (warnings.indexOf(note) === -1) warnings.push(note);
-  }
-  const path = `M 0 0 L ${dx === undefined ? 0 : dx} ${dy === undefined ? 0 : dy}`;
-  const rewritten = xmlSegment.replace(
-    /(<p:animMotion\b[^>]*?\bpath=")[^"]*(")/,
-    `$1${path}$2`
-  );
-  if (rewritten === xmlSegment) {
-    return { xml: xmlSegment, changed: false };
-  }
-  return { xml: rewritten, changed: true };
-}
-
 /**
  * 幅度参数只做取值校验 ⇒ 逐条告警（D-12，不得静默丢弃）。
  *
@@ -1221,50 +1012,25 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
 
   if (hasPresetKey) {
     const key = presetKey as string;
-    const template = getTemplateByPresetKey(key);
-    templateMetaFor(key, api);
-    // presetKey 入口没有效果名可查方向落地表 ⇒ 方向静默忽略（D-17）。
-    return { templates: [template], presetKeys: [key], warnings: [], params: {} };
+    // 模板正文与模板**记录**必须来自同一个键：记录查不到就报错并点名该键。
+    const record = templateMetaFor(key, api);
+    return { templates: [record.xml], presetKeys: [key], templateRecords: [record], warnings: [], params: {} };
   }
 
-  const direction = resolveDirectionKey(config);
+  // 方向面已退役（D3-38）：方向折进实例键名，注册表自己拒绝 `direction` 与
+  // 方向参数，错误原样上抛（D3-04 / T-03-08）。
   const resolved = resolveEffect(effect as string, {
     type: config.type,
     params: config.params,
-    direction: direction as AnimationDirection | undefined,
   });
-  // 写法 B：方向参数 ⇒ 换 presetKey（换不到就按默认预设渲染 + warning）。
-  applyDirectionPreset(effect as string, resolved);
-  // 动作路径：方向落在模板正文的 path 属性里（D-11 ②）。
-  if (effect === 'fxMotionPathLine') {
-    const rewritten = rewriteMotionPath(resolved.templates[0], resolved.params, resolved.warnings);
-    if (rewritten.changed) {
-      resolved.templates[0] = rewritten.xml;
-    } else if (hasMotionParams(resolved.params)) {
-      // 没改写有两种成因，文案不能混（REVIEW IN-02）：
-      //   ① 取值形状全都换算不出来 —— 参数本身的问题；
-      //   ② 模板里压根没有 <p:animMotion path> —— 模板的问题。
-      const hasNode = /<p:animMotion\b[^>]*\bpath="/.test(resolved.templates[0]);
-      if (hasNode) {
-        const lost = ['--ppt-motion-x', '--ppt-motion-y'].filter(
-          (key) => Object.prototype.hasOwnProperty.call(resolved.params || {}, key)
-        );
-        const note =
-          `参数 ${lost.map((key) => `"${key}"`).join(' / ')} 的取值形状无法换算成方向` +
-          '（只认 0、0px、var(--ppt-*)、calc(var(--ppt-*) * -1)），已按模板原样渲染。';
-        if (resolved.warnings.indexOf(note) === -1) resolved.warnings.push(note);
-      } else {
-        resolved.warnings.push(
-          '参数 "--ppt-motion-x" / "--ppt-motion-y" 无法落到 <p:animMotion> 的 path 属性（模板里找不到该节点），已按模板原样渲染。'
-        );
-      }
-    }
-  }
   // 幅度参数：只做取值校验（D-12）⇒ 告警。
   appendAmplitudeWarnings(resolved.params || {}, resolved.warnings);
+  // 模板记录：逐条按实例键查出来（正文与记录同源，D3-27）。
+  const records = resolved.presetKeys.map((key) => templateMetaFor(key, api));
   return {
-    templates: resolved.templates,
-    presetKeys: resolved.presetKeys,
+    templates: records.map((record) => record.xml),
+    presetKeys: resolved.presetKeys.slice(),
+    templateRecords: records,
     warnings: resolved.warnings || [],
     params: resolved.params || {},
   };
@@ -1443,6 +1209,38 @@ function resolveTrigger(config: AnimationConfig, api: string = 'genXmlAnimation'
   return trigger as AnimationTrigger;
 }
 
+/**
+ * 一段缩放后的时长与起始延时（毫秒）。
+ *
+ * 只描述**参与缩放**的段（`segments` 里 `scales === true` 的那些），
+ * 顺序与模板记录里的顺序一致 —— 占位符 `__DUR_n__` / `__DELAY_n__` 的 n 就是
+ * 这个下标。
+ */
+interface ScaledSegment {
+  /** 缩放后的段时长（毫秒，≥ 1）。 */
+  dur: number;
+  /** 缩放后的段起始延时（毫秒，≥ 0）。 */
+  delay: number;
+}
+
+/**
+ * 一条模板按用户给的 `duration` 缩放之后的整条链（D3-25 / D3-28）。
+ *
+ * 这是**纯计算**的产物：输入只有模板记录里的 `segments` / `chainLength` 与
+ * 用户给的时长，输出只有逐段的新时长 / 新起始延时与渲染后的链跨度 ——
+ * **不读模板 XML**（D3-27）。
+ */
+interface ChainScale {
+  /** 参与缩放的各段（顺序 = 模板记录里的顺序）。 */
+  segments: ScaledSegment[];
+  /** 渲染后的链跨度（毫秒）：`max(各段 delay + dur)`。 */
+  chainLength: number;
+  /** 决定链终点的那一段在 `segments` 里的下标（并列取文档顺序靠后的一段）。 */
+  chainEndIndex: number;
+  /** 该模板的最小可满足时长 D_min（毫秒）。 */
+  minDuration: number;
+}
+
 /** 回填一个模板时用到的取值。 */
 interface TemplateValues {
   /** 目标 spid。 */
@@ -1455,16 +1253,8 @@ interface TemplateValues {
   duration: number;
   /** 延迟（毫秒）。 */
   delay: number;
-  /**
-   * 终态隐藏的**绝对**延时（毫秒）。缺省时由 `renderTemplate` /
-   * `renderInnerLayer` 按「本段模板最晚起点 + duration」算。
-   *
-   * 组合体必须传**整组**的链终点：退场组合体的两段同时播放，若各按自己的
-   * 链终点算，第一段会在它自己的链终点（如 499ms）就把形状隐藏，
-   * 第二段（如弹跳到 2334ms）之后全播在看不见的形状上 —— 症状是
-   * 「backOut 只剩飞出、没有弹跳」。
-   */
-  endDelay?: number;
+  /** 该模板按 `duration` 缩放后的整条链（D3-25 / D3-28）。 */
+  scale: ChainScale;
 }
 
 /**
@@ -1480,33 +1270,268 @@ function valuesFor(effect: PreparedEffect): TemplateValues {
     nodeType: NODE_TYPE_BY_TRIGGER[effect.trigger],
     duration: effect.duration,
     delay: effect.delay,
+    scale: scaleOfEffect(effect),
   };
 }
 
 /**
- * 模板里**最晚一段**动画的起点（毫秒）。
+ * 取一条效果参与缩放的各段（`scales === true`）。
  *
- * 模板的各段动画把「这一段从第几毫秒开始」写成**字面数字**（例如
- * bounce 模板的 664 / 1324 / 1656 / 1834），而每一段的**时长**都被
- * 占位符化成 `__DUR__`（= 配置的 `duration`）。所以渲染之后整条动画链
- * 的结束时刻 = 最大字面延时 + duration。
+ * `<p:set dur="1">` 的显隐节点恒为 1ms、**不参与缩放**（D3-27）；它也正是
+ * 退场模板里那条「把形状置 hidden」的 `<p:set>`。
  *
- * 只认**数字**：占位符（`__DELAY__` / `__ENDDELAY__`）与 `indefinite`
- * 都不是数字，直接被忽略 —— 外层 / 中层的延时对链终点没有影响。
- *
- * @param {string} xml 模板正文
- * @returns {number} 最晚一段的起点（毫秒）；没有字面延时就是 0
+ * @param {AnimationTemplate} template 模板记录
+ * @returns {AnimationSegment[]} 参与缩放的各段（顺序 = 记录里的顺序）
  */
-function maxLiteralDelay(xml: string): number {
-  const re = /<p:cond\s+delay="(\d+)"/g;
-  let max = 0;
-  let match = re.exec(xml);
-  while (match !== null) {
-    const value = Number(match[1]);
-    if (Number.isFinite(value) && value > max) max = value;
-    match = re.exec(xml);
+function scalingSegmentsOf(template: AnimationTemplate): AnimationSegment[] {
+  const segments = template && template.segments ? template.segments : [];
+  return segments.filter((segment) => segment && segment.scales);
+}
+
+/**
+ * 逐段取「结束时刻」= 该段的起始延时 + 该段的时长。
+ *
+ * @param {ScaledSegment[]} segments 逐段结果
+ * @param {number} index 段下标
+ * @returns {number} 结束时刻（毫秒）
+ */
+function segmentEnd(segments: ScaledSegment[], index: number): number {
+  return segments[index].delay + segments[index].dur;
+}
+
+/**
+ * 找出**决定链终点的那一段**：`newDelay + newDur` 最大者，并列时取文档顺序
+ * **靠后**的那一段（后写覆盖先写）。
+ *
+ * 语料里存在多段同刻收束的情形（`entrance_bounce` 的尾部若干段落在同一个
+ * 刻度上），判据不写死就会出现两种都「看起来成立」的实现。
+ *
+ * @param {ScaledSegment[]} segments 逐段结果
+ * @returns {number} 段下标；segments 为空时返回 -1
+ */
+function chainEndIndexOf(segments: ScaledSegment[]): number {
+  let best = -1;
+  for (let index = 0; index < segments.length; index++) {
+    if (best === -1 || segmentEnd(segments, index) >= segmentEnd(segments, best)) {
+      best = index;
+    }
   }
-  return max;
+  return best;
+}
+
+/**
+ * 一个时长是否**可满足**：按比例取整后，决定链终点的那一段的时长 ≥ 1ms。
+ *
+ * 这是 D_min 的判定口径 —— 链终点段装不下 1ms 时，差额既无处可加也无从可扣，
+ * 「渲染后链跨度精确等于用户 duration」在数学上无解。
+ *
+ * @param {AnimationSegment[]} scaling 参与缩放的各段
+ * @param {number} chainLength 链长（跨度口径，毫秒）
+ * @param {number} userDuration 用户给的时长（毫秒）
+ * @returns {boolean} 是否可满足
+ */
+function isSatisfiableDuration(
+  scaling: AnimationSegment[],
+  chainLength: number,
+  userDuration: number
+): boolean {
+  const ratio = userDuration / chainLength;
+  const raw: ScaledSegment[] = scaling.map((segment) => ({
+    dur: Math.round((segment.dur || 0) * ratio),
+    delay: Math.round((segment.delay || 0) * ratio),
+  }));
+  const end = chainEndIndexOf(raw);
+  return end === -1 ? false : raw[end].dur >= 1;
+}
+
+/**
+ * 该模板的**最小可满足时长** D_min（毫秒）。
+ *
+ * 定义：使「决定链终点的那一段」按比例取整后的时长 ≥ 1ms 的最小用户时长。
+ *
+ * 解析估计：`rawDur ≥ 1 ⟺ dur × u ÷ chainLength ≥ 0.5 ⟺ u ≥ 0.5 × chainLength ÷ dur`，
+ * 于是 `u₀ = ceil(0.5 × chainLength ÷ dur_chainEnd)`。估计值再按真实的判定
+ * 收敛（先往下试、再往上试），保证 D_min 就是**实测**的下界。
+ *
+ * 实测（104 页语料逐条扫描）：103 条模板里只有 2 条的 D_min 大于 1 ——
+ * `emphasis_teeter` = 3（链长 700）、`entrance_bounce` = 7（链长 2000）；
+ * 其余 101 条 = 1。
+ *
+ * @param {AnimationSegment[]} scaling 参与缩放的各段
+ * @param {number} chainLength 链长（跨度口径，毫秒）
+ * @returns {number} 最小可满足时长（毫秒）
+ */
+function computeMinDuration(scaling: AnimationSegment[], chainLength: number): number {
+  let chainEndDur = 0;
+  let bestEnd = -1;
+  for (const segment of scaling) {
+    const end = (segment.delay || 0) + (segment.dur || 0);
+    if (end >= bestEnd) {
+      bestEnd = end;
+      chainEndDur = segment.dur || 0;
+    }
+  }
+  let guess = chainEndDur > 0 ? Math.ceil((0.5 * chainLength) / chainEndDur) : 1;
+  if (!(guess >= 1)) {
+    guess = 1;
+  }
+  // 往下试：估计值可能偏大（取整边界）。
+  while (guess > 1 && isSatisfiableDuration(scaling, chainLength, guess - 1)) {
+    guess -= 1;
+  }
+  // 往上试：估计值可能偏小（链终点段换了人）。
+  let guard = chainLength + 1;
+  while (!isSatisfiableDuration(scaling, chainLength, guess) && guard > 0) {
+    guess += 1;
+    guard -= 1;
+  }
+  return guess;
+}
+
+/**
+ * 按用户给的 `duration` 缩放整条链（D3-25 / D3-28）。
+ *
+ * 四步优先级（写死，不许换顺序）：
+ *
+ *   ① **按比例取整** —— 每段 `newDur = round(原始 dur × 比例)`、
+ *      `newDelay = round(原始起始延时 × 比例)`，比例 = 用户 duration ÷ chainLength；
+ *      chainLength 是**跨度口径**（= `max(该段 delay + 该段 dur)`）——
+ *      在含并行兄弟段的模板上它小于各段时长之和，单段模板则相等；
+ *   ② **0ms 抬到 1ms** —— 任何一段都不因取整变成 0ms（`newDelay` 可以是 0）；
+ *   ③ **差额吸收** —— 渲染后链跨度 = `max(各段 newDelay + newDur)`，它与用户
+ *      duration 的差额（正或负）由**决定链终点的那一段**承担：正差额加到它的
+ *      newDur 上，负差额从它的 newDur 里扣（下限 1ms），扣到 1ms 仍不够时，
+ *      再由**结束时刻最大**的段依次承担；
+ *   ④ **精确等于** —— 最终渲染后链跨度精确等于用户给的 duration。
+ *
+ * **断言落在链跨度上，不落在各段时长之和上**：含并行兄弟段的模板上两者不等
+ * （`entrance_bounce` 跨度 2000 / 时长之和 4994），单段模板才相等。
+ *
+ * 零链分支（`chainLength === 0`，当前只有 `entrance_appear`）：没有可缩放的
+ * 段落，只接受**原生 1ms**；缺省 duration 由校验层先拒掉（`duration 必填`）。
+ *
+ * @param {AnimationTemplate} template 模板记录（含 segments / chainLength）
+ * @param {number} userDuration 用户给的 duration（毫秒）
+ * @param {string} label 效果键（错误文案点名用）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
+ * @returns {ChainScale} 缩放结果
+ */
+function scaleChain(
+  template: AnimationTemplate,
+  userDuration: number,
+  label: string,
+  api: string = 'genXmlAnimation'
+): ChainScale {
+  const scaling = scalingSegmentsOf(template);
+  const chainLength = template && typeof template.chainLength === 'number' ? template.chainLength : 0;
+
+  // 零链分支（D3-25 / PRM-01）：没有可缩放的段落。
+  if (!scaling.length || chainLength <= 0) {
+    if (userDuration !== 1) {
+      throw engineError(
+        `${label} 没有可缩放的段落（只有一段 1ms 的显隐 set），只接受原生 1ms 时长。`,
+        api
+      );
+    }
+    // 原生 1ms：整条链的跨度就是那一段 1ms 的显隐节点。
+    let nativeSpan = 0;
+    const allSegments = template && template.segments ? template.segments : [];
+    for (const segment of allSegments) {
+      const end = (segment.delay || 0) + (segment.dur || 0);
+      if (end > nativeSpan) {
+        nativeSpan = end;
+      }
+    }
+    return { segments: [], chainLength: nativeSpan, chainEndIndex: -1, minDuration: 1 };
+  }
+
+  const minDuration = computeMinDuration(scaling, chainLength);
+
+  // D_min 判定在任何除法结果落到输出之前（链终点段装不下 1ms ⇒ 无解）。
+  if (!isSatisfiableDuration(scaling, chainLength, userDuration)) {
+    throw engineError(
+      `${label} 的 duration 小于最小可满足时长 ${minDuration}ms（链长 ${chainLength}ms），` +
+        `请给出 ≥ ${minDuration}ms 的 duration。`,
+      api
+    );
+  }
+
+  // ① 按比例取整
+  const ratio = userDuration / chainLength;
+  const raw: ScaledSegment[] = scaling.map((segment) => ({
+    dur: Math.round((segment.dur || 0) * ratio),
+    delay: Math.round((segment.delay || 0) * ratio),
+  }));
+
+  // ② 结果为 0 的 dur 抬到 1ms
+  const scaled: ScaledSegment[] = raw.map((segment) => ({
+    dur: segment.dur === 0 ? 1 : segment.dur,
+    delay: segment.delay < 0 ? 0 : segment.delay,
+  }));
+
+  // ③ 差额吸收
+  let chainEndIndex = chainEndIndexOf(scaled);
+  let span = chainEndIndex === -1 ? 0 : segmentEnd(scaled, chainEndIndex);
+  const diff = userDuration - span;
+  if (diff > 0) {
+    // 正差额：加到决定链终点的那一段上。
+    scaled[chainEndIndex].dur += diff;
+    chainEndIndex = chainEndIndexOf(scaled);
+    span = segmentEnd(scaled, chainEndIndex);
+  } else if (diff < 0) {
+    // 负差额：从结束时刻最大、且还能缩短（dur > 1ms）的段依次扣 1ms。
+    // 先扣的必然是决定链终点的那一段（它的结束时刻最大）。
+    while (span > userDuration) {
+      let target = -1;
+      for (let index = 0; index < scaled.length; index++) {
+        if (scaled[index].dur <= 1) {
+          continue;
+        }
+        if (target === -1 || segmentEnd(scaled, index) >= segmentEnd(scaled, target)) {
+          target = index;
+        }
+      }
+      if (target === -1) {
+        // 所有段都到 1ms 下限：链跨度已经压不下去了。
+        break;
+      }
+      scaled[target].dur -= 1;
+      chainEndIndex = chainEndIndexOf(scaled);
+      span = segmentEnd(scaled, chainEndIndex);
+    }
+  }
+
+  // ④ 渲染后链跨度精确等于用户给的 duration。
+  if (span !== userDuration) {
+    throw engineError(
+      `${label} 的 duration ${userDuration}ms 无法整除成精确的链跨度（实得 ${span}ms）。`,
+      api
+    );
+  }
+
+  return { segments: scaled, chainLength: span, chainEndIndex, minDuration };
+}
+
+/**
+ * 一条效果的缩放结果（**不进 `PreparedEffect`**）。
+ *
+ * `PreparedEffect` 的序列化形态被 04-01 的黄金指纹钉死（多一个字段就破约），
+ * 所以缩放结果挂在 WeakMap 上：效果对象被回收时条目自动消失。
+ */
+const scaleByEffect = new WeakMap<PreparedEffect, ChainScale>();
+
+/**
+ * 取一条效果的缩放结果。没登记过 ⇒ 抛错（内部状态坏了，绝不静默编一个）。
+ *
+ * @param {PreparedEffect} effect 准备好的效果
+ * @returns {ChainScale} 缩放结果
+ */
+function scaleOfEffect(effect: PreparedEffect): ChainScale {
+  const scale = scaleByEffect.get(effect);
+  if (!scale) {
+    throw engineError('内部错误：这条效果没有登记缩放结果。');
+  }
+  return scale;
 }
 
 /**
@@ -1527,21 +1552,6 @@ function renderTemplate(
 ): string {
   let xml = template;
 
-  // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒 = 最晚一段的起点
-  // + 每段的时长。真实 PowerPoint 的退场模板把终态隐藏 `<p:set>` 放在
-  // 这一刻（9/9 退场样本都是「隐藏时刻 == 链终点 - 1」，单段样本
-  // dur=500 → delay 499），而不是开头 —— 放在开头会让形状在动画开始前
-  // 就消失，肉眼看就是「没效果」；只按单段 duration 算则会让形状在
-  // 动画播到一半时就没了，后半段播在不可见的形状上。先于 `__DELAY__`
-  // 替换更稳。
-  const chainEnd =
-    values.endDelay !== undefined
-      ? values.endDelay
-      : maxLiteralDelay(template) + values.duration;
-  xml = xml.replace(/__ENDDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, chainEnd - 1)))
-  );
-
   // `__DELAY__` 按位置替换：以 `presetID=` 出现位置为界，
   // 之前的（中层 par）固定 0，之后的（最内层行为 par）才是配置值（D3-14）。
   const presetPos = xml.indexOf('presetID=');
@@ -1560,13 +1570,69 @@ function renderTemplate(
   xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
   // `__GRPID__` 只在模板自己写了占位符时才替换：模板没有这个占位符
   // 就**不注入** grpId 属性 —— 引擎不改写模板结构。
-  // 库内 168 条模板现在都带这个占位符（emph:1:2 / emph:7:2 由生成器按
-  // D-35 补齐），所以每个行为节点都有 grpId，与 <p:bldP> 双向对应（R2）。
+  // 库内 103 条模板都带这个占位符（其中 8 条由生成器按 D-35 补齐），
+  // 所以每个行为节点都有 grpId，页内唯一（D3-35）。
   xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
   xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
-  xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));
+
+  // 逐段占位符（D3-25 / D3-27 / D3-28）：`__DUR_n__` / `__DELAY_n__` 的 n 是
+  // **参与缩放的段**的下标，值取自缩放结果 —— 引擎不解析模板 XML。
+  xml = replaceSegmentPlaceholders(xml, values.scale);
+
+  // 标量 `__DUR__`：只有一段参与缩放时用它，值 = 那一段缩放后的时长。
+  xml = xml.replace(/__DUR__/g, () =>
+    escapeTemplateValue(String(singleScaledDuration(values.scale)))
+  );
+
+  // `__HIDEDELAY__`（D3-29 / D3-30 / D3-31）：隐藏时刻 = 效果自身起点
+  // （config 的 delay）+ 渲染后链长 - 1ms。语料里的 499 / 699 是「500ms /
+  // 700ms 链」的产物，不再沿用。
+  xml = xml.replace(/__HIDEDELAY__/g, () =>
+    escapeTemplateValue(String(Math.max(0, values.delay + values.scale.chainLength - 1)))
+  );
 
   return xml;
+}
+
+/**
+ * 把逐段占位符换成缩放后的值（`__DUR_n__` / `__DELAY_n__`）。
+ *
+ * @param {string} xml 模板正文（token 已回填其它占位符）
+ * @param {ChainScale} scale 缩放结果
+ * @returns {string} 换过逐段占位符的正文
+ */
+function replaceSegmentPlaceholders(xml: string, scale: ChainScale): string {
+  let out = xml.replace(/__DUR_(\d+)__/g, (match: string, indexText: string) => {
+    const segment = scale.segments[Number(indexText)];
+    if (!segment) {
+      return match;
+    }
+    return escapeTemplateValue(String(segment.dur));
+  });
+  out = out.replace(/__DELAY_(\d+)__/g, (match: string, indexText: string) => {
+    const segment = scale.segments[Number(indexText)];
+    if (!segment) {
+      return match;
+    }
+    return escapeTemplateValue(String(segment.delay));
+  });
+  return out;
+}
+
+/**
+ * 标量 `__DUR__` 的取值：唯一那一段参与缩放的段的时长。
+ *
+ * 零链模板（`entrance_appear`）没有参与缩放的段，模板正文里也没有 `__DUR__` ——
+ * 这时返回 0（占位符不会出现，值不会被用到）。
+ *
+ * @param {ChainScale} scale 缩放结果
+ * @returns {number} 毫秒
+ */
+function singleScaledDuration(scale: ChainScale): number {
+  if (scale.segments.length === 1) {
+    return scale.segments[0].dur;
+  }
+  return 0;
 }
 
 /**
@@ -1594,19 +1660,8 @@ function renderInnerLayer(
 ): string {
   const layers = splitParLayers(template, presetKey, api);
 
-  // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒（与 `renderTemplate`
-  // 同义）。链终点要按**渲染后**的口径算：模板里最晚一段的起点
-  // （字面延时）+ 每段的时长（= duration）。
-  const chainEnd =
-    values.endDelay !== undefined
-      ? values.endDelay
-      : maxLiteralDelay(layers.inner) + values.duration;
-  let xml = layers.inner.replace(/__ENDDELAY__/g, () =>
-    escapeTemplateValue(String(Math.max(0, chainEnd - 1)))
-  );
-
   // 最内层行为 par 自己的 cond delay 就是配置值（D3-14）。
-  xml = xml.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
+  let xml = layers.inner.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
 
   // `__ID__` 按出现先后顺序取号（D3-06）：嵌套效果只消耗**内层**那几个 id，
   // 它被丢掉的外层 / 中层不留号。
@@ -1619,7 +1674,15 @@ function renderInnerLayer(
   xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
   xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
   xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
-  xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));
+
+  // 逐段占位符 + 标量 `__DUR__` + 隐藏时刻占位符（与 `renderTemplate` 同口径）。
+  xml = replaceSegmentPlaceholders(xml, values.scale);
+  xml = xml.replace(/__DUR__/g, () =>
+    escapeTemplateValue(String(singleScaledDuration(values.scale)))
+  );
+  xml = xml.replace(/__HIDEDELAY__/g, () =>
+    escapeTemplateValue(String(Math.max(0, values.delay + values.scale.chainLength - 1)))
+  );
 
   return xml;
 }
@@ -1764,9 +1827,7 @@ export function preparePageEffects(
   }
 
   const prepared: PreparedEffect[] = [];
-  // grpId 从 0 起按**效果段**顺序递增：一个效果对应多张模板时，每段各拿一个
-  // （真实 PowerPoint：clickEffect=0 / withEffect=1）。共用一个 grpId 会被
-  // PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
+  // grpId 从 0 起按**效果段**顺序递增（D3-35），页内唯一。
   let grpCounter = 0;
 
   for (let index = 0; index < items.length; index++) {
@@ -1779,7 +1840,7 @@ export function preparePageEffects(
 
     // 注册表抛出的错误原样上抛，引擎不 catch、不改写前缀（D3-04 / T-03-08）。
     const resolved = resolveEffectConfig(config, api);
-    const meta = templateMetaFor(resolved.presetKeys[0], api);
+    const meta = resolved.templateRecords[0];
     // 效果解析成功之后、token 替换之前，先把这条配置校验一遍
     // （duration / delay / type / easing / params）。配置是数组时，
     // 任何一条不合法都让整次调用抛错。
@@ -1794,16 +1855,18 @@ export function preparePageEffects(
     );
     const duration = resolveDuration(config);
     const delay = resolveDelay(config);
-    // fill 按 D3-13 推导：显式 config.fill 优先，否则按家族推导 —— 四个家族都推
-    // `hold`（真实样本 / 模板库 / 注册表三处证据一致，见 deriveFillForEffect 注释）。
+    // fill（D3-36）：显式 config.fill 优先；没给就保留模板自带的 hold。
     const family = familyOfEffect(config, resolved.presetKeys[0], api);
     const fill = deriveFillForEffect(family, config.fill);
     // 扩展参数（04-04 PRM-03 / PRM-04）：顶层优先，其次 extensions.*（D-13），
     // 并与 duration / easing 同序 —— 非法的值在这里抛错，一个片段都还没产出。
     const behavior = resolveExtendedBehavior(config, api);
+    // 整链缩放（D3-25 / D3-28）：在**解析阶段**就算好 —— 不可满足的时长
+    // （低于 D_min）与零链模板的非原生时长都在这里抛错，一个片段都还没产出。
+    const label = (config.effect || config.presetKey || '（未命名效果）') as string;
+    const scale = scaleChain(meta, duration, label, api);
 
-    // 每个效果段一个 grpId（D3-06 / D3-23；真实 PowerPoint 的 clickEffect 与
-    // withEffect 各拿一个，`<p:bldLst>` 里也各有一条 `<p:bldP>`）。
+    // 每个效果段一个 grpId（D3-35）：从 0 起按段递增，页内唯一。
     const segmentGrpIds = resolved.templates.map(() => grpCounter++);
 
     prepared.push({
@@ -1827,6 +1890,8 @@ export function preparePageEffects(
     });
     // 扩展参数不进对象（见 `behaviorByEffect` 的注释）：登记在旁边，渲染时再取。
     behaviorByEffect.set(prepared[prepared.length - 1], behavior);
+    // 缩放结果同理不进对象（04-01 的黄金指纹钉死了序列化形态）。
+    scaleByEffect.set(prepared[prepared.length - 1], scale);
   }
 
   return prepared;
@@ -1868,15 +1933,12 @@ export function prepareEffects(
  *    （D3-09），插进组拥有者那一段的中层 `<p:childTnLst>`，
  *    与组拥有者的内层行为 par 平级、排在其后。
  *
- * D3-19 / D3-23（组合体）：一个效果名对应多张模板时（例如 backInDown =
- * 飞入 + 放大），**两段必须同时播放** —— 它们是**同一个点击组**里的
- * 兄弟行为 par（第二段 `nodeType="withEffect"`），不是两个各自
- * `delay="indefinite"` 的顶层点击组。后者会让第二段要再点一次才播，
- * 退场组合体还会因为第一段结束时已把形状隐藏而彻底看不见。
- * 组合体的各段与嵌套效果一样，共用组拥有者的 grpId 与那一条 `<p:bldP>`。
+ * D3-19 / D3-23 **已退役**：语料里没有「一个效果名对应多张模板」的效果 ——
+ * 一个实例键恒定命中一条模板，所以这里既没有兄弟段分支，也没有它独占的
+ * 整链结束标记通道。
  *
- * 取号顺序也跟着文档顺序走：组拥有者先取号（组合体段紧随其后），
- * 嵌套片段再取号，下一个组最后取号 —— 因此 `cTn@id` 在文档顺序上单调递增。
+ * 取号顺序也跟着文档顺序走：组拥有者先取号，嵌套片段再取号，下一个组最后取号
+ * —— 因此 `cTn@id` 在文档顺序上单调递增。
  *
  * @param {PreparedEffect[]} prepared 第一步的产物
  * @param {IdCounter} [counter] id 计数器（缺省新建一个，调用内有效）
@@ -1900,125 +1962,64 @@ export function renderEffectSegments(
       .map((child) => prepared[child.index])
       .filter((child): child is PreparedEffect => child !== undefined);
 
-    // 组拥有者自己的模板：
-    //
-    // - 单模板效果：第一张模板撑起整个三层骨架（外层 `cond delay="indefinite"`
-    //   = 这一组等一次点击）。
-    // - 组合体（D3-19 / D3-23 / 03-03-PLAN 口径 5）：第一张模板撑起骨架，
-    //   第二张起的模板作为**同一个点击组里**的 `withEffect` 兄弟行为 par
-    //   （只留最内层行为 par，插进中层 `<p:childTnLst>`，与内层行为 par 平级）。
-    //
-    //   组合体的两段必须**同时**播放 —— 注册表自己的注记就是这么写的
-    //   （「两张模板同时播放是 Phase 3 组装的职责」/「放大模板与钟摆模板
-    //   同时播放」）。若把每张模板都当成独立的顶层段，它们会变成两个各自
-    //   `delay="indefinite"` 的点击组：第二段要再点一次才播；退场组合体
-    //   还会因为第一段结束时已经把形状隐藏而彻底看不见（症状：动画窗格
-    //   有条目、点了没反应或只动一半）。
-    const ownerValues = valuesFor(owner);
-    const ownerSegments: string[] = [];
-    const comboSegments: string[] = [];
-
-    // 组合体各段**同时**播放 ⇒ 终态隐藏必须落在**整组**的链终点，不能各按
-    // 自己那段算：退场组合体（backOut* = 位移 + 弹跳）的第一段链终点只有
-    // 500ms、第二段到 2334ms —— 各算各的会让第一段在 499ms 就把形状隐藏，
-    // 第二段之后全播在看不见的形状上（症状：「backOut 只剩飞出、没有弹跳」）。
-    // 整组链终点 = 各段（最晚起点 + duration）的最大值。
-    const comboChainEnd = owner.templates.reduce((maxEnd, template, i) => {
-      const segmentEnd = maxLiteralDelay(template) + owner.duration;
-      return segmentEnd > maxEnd ? segmentEnd : maxEnd;
-    }, 0);
-    const ownerValuesWithEnd: TemplateValues =
-      owner.templates.length > 1 ? { ...ownerValues, endDelay: comboChainEnd } : ownerValues;
-
-    for (let i = 0; i < owner.templates.length; i++) {
-      const template = owner.templates[i];
-      if (i === 0) {
-        // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
-        ownerSegments.push(
-          rewriteInnerFill(renderTemplate(template, ownerValuesWithEnd, counter), owner.fill, api)
-        );
-      } else {
-        // 组合体的后续段与嵌套效果同口径：只保留最内层行为 par（D3-09），
-        // nodeType 固定 `withEffect`（= 与前一段同时播放）。
-        // grpId **每段一个**（D3-23）：真实 PowerPoint 的 withEffect 是
-        // grpId 1（clickEffect 是 0），`<p:bldLst>` 里也各有一条 `<p:bldP>`。
-        // 共用一个 grpId 会被 PowerPoint 折叠成一个效果（COM 实测：只解析出 1 条）。
-        comboSegments.push(
-          rewriteInnerFill(
-            renderInnerLayer(
-              template,
-              owner.presetKeys[i],
-              {
-                ...ownerValuesWithEnd,
-                nodeType: 'withEffect',
-                grpId: owner.segmentGrpIds[i],
-              },
-              counter,
-              api
-            ),
-            owner.fill,
-            api
-          )
-        );
-      }
-    }
+    // 组拥有者自己的模板：一个实例键恒定命中一条模板（D3-19 / D3-23 已退役）。
+    // 这一张模板撑起整个三层骨架（外层 `cond delay="indefinite"`
+    // = 这一组等一次点击）。
+    const ownerSegment = rewriteInnerFill(
+      renderTemplate(owner.templates[0], valuesFor(owner), counter),
+      owner.fill,
+      api
+    );
 
     // 扩展参数（04-04 PRM-03）：必须在 token 回填**之后**落属性 —— `__DUR__`
     // 得先变成真数字，「这一段有没有带 dur 的行为节点」这个判断才成立。
     // 落层与取值见 `applyBehaviorAttributes`。
-    const behavior = behaviorOfEffect(owner);
-    for (let i = 0; i < ownerSegments.length; i++) {
-      ownerSegments[i] = applyBehaviorAttributes(ownerSegments[i], behavior, api, owner.warnings);
-    }
-    for (let i = 0; i < comboSegments.length; i++) {
-      comboSegments[i] = applyBehaviorAttributes(comboSegments[i], behavior, api, owner.warnings);
-    }
+    let ownerRendered = applyBehaviorAttributes(
+      ownerSegment,
+      behaviorOfEffect(owner),
+      api,
+      owner.warnings
+    );
 
     // 组拥有者这一个点击组里要插入的「同层兄弟行为 par」：
-    //   ① 组合体的后续段（withEffect，与第一段同时播放）；
-    //   ② 嵌套效果的最内层行为 par（D3-09 / D3-11）。
-    // 两者都是**同一个点击组**里的兄弟 —— 顺序：组合体段在前（它是组拥有者
-    // 自身的一部分），嵌套段在后（它们依附于组拥有者）。
-    const innerSiblings: string[] = comboSegments.slice();
+    // 嵌套效果的最内层行为 par（D3-09 / D3-11）—— 它们与组拥有者自己的
+    // 内层行为 par 平级、同属一个点击组，排在它后面。
+    const innerSiblings: string[] = [];
 
-    if (children.length > 0 && ownerSegments.length > 0) {
-      // 嵌套效果只渲染最内层行为 par（D3-09）：它自己的外层
-      // （`cond delay="indefinite"`）与中层（`cond delay="0"`）都丢弃，
-      // id 也不给它们留（D3-06）—— 只有内层那几个 id 被消耗掉。
-      for (const child of children) {
-        for (let i = 0; i < child.templates.length; i++) {
-          // 嵌套效果各自覆写自己那一段的 fill（D3-13），并各用各段的 grpId
-          // （D3-23：每段一个 grpId + 一条 bldP）。
-          innerSiblings.push(
-            applyBehaviorAttributes(
-              rewriteInnerFill(
-                renderInnerLayer(child.templates[i], child.presetKeys[i], {
-                  ...valuesFor(child),
-                  grpId: child.segmentGrpIds[i],
-                }, counter, api),
-                child.fill,
-                api
-              ),
-              behaviorOfEffect(child),
-              api,
-              child.warnings
-            )
-          );
-        }
-      }
+    for (const child of children) {
+      // 嵌套效果各自覆写自己那一段的 fill（D3-13），并各用各段的 grpId
+      // （D3-35：页内唯一，按效果段递增）。
+      innerSiblings.push(
+        applyBehaviorAttributes(
+          rewriteInnerFill(
+            renderInnerLayer(
+              child.templates[0],
+              child.presetKeys[0],
+              valuesFor(child),
+              counter,
+              api
+            ),
+            child.fill,
+            api
+          ),
+          behaviorOfEffect(child),
+          api,
+          child.warnings
+        )
+      );
     }
 
-    if (innerSiblings.length > 0 && ownerSegments.length > 0) {
+    if (innerSiblings.length > 0) {
       // 插进组拥有者那一段的**中层** `<p:childTnLst>`（D3-11）：与内层行为 par 平级。
-      ownerSegments[0] = insertNestedSegments(
-        ownerSegments[0],
+      ownerRendered = insertNestedSegments(
+        ownerRendered,
         owner.presetKeys[0],
         innerSiblings,
         api
       );
     }
 
-    segments.push(...ownerSegments);
+    segments.push(ownerRendered);
   }
 
   return segments;
@@ -2027,24 +2028,39 @@ export function renderEffectSegments(
 /**
  * 第三步：把片段拼进 `<p:timing>` 外壳。
  *
- * D3-05：返回**整段** timing（tmRoot / mainSeq / `<p:tnLst>` / `<p:bldLst>`），
- * 不是片段。
+ * D3-05：返回**整段** timing（tmRoot / mainSeq / `<p:tnLst>`），不是片段。
+ *
+ * D3-33 / D3-34：**默认不输出** `<p:bldLst>` / `<p:bldP>` —— 段落构建表由
+ * 内部布尔开关控制（`buildPageAnimationTiming` 的最后一个参数，默认 `false`），
+ * Phase 4 才对外暴露。开关为真时，`<p:bldLst>` 里每个**效果段**恰好一条
+ * `<p:bldP spid grpId animBg="1"/>`，与该页 `grpId` 集合双向覆盖。
  *
  * @param {string[]} segments 效果片段（第二步的产物）
- * @param {string[]} bldPs `<p:bldP>` 条目（每效果一条）
+ * @param {string[]} bldPs `<p:bldP>` 条目（每效果段一条；开关关着时不用）
+ * @param {boolean} [emitBuildList] 是否输出 `<p:bldLst>`（默认 `false`）
  * @returns {string} 整段 `<p:timing>` XML
  */
-export function renderTimingEnvelope(segments: string[], bldPs: string[]): string {
-  return TIMING_HEAD + segments.join('') + TIMING_BODY_CLOSE + bldPs.join('') + TIMING_TAIL;
+export function renderTimingEnvelope(
+  segments: string[],
+  bldPs: string[],
+  emitBuildList: boolean = false
+): string {
+  const body = TIMING_HEAD + segments.join('') + TIMING_BODY_CLOSE;
+  if (!emitBuildList) {
+    return body + TIMING_TAIL;
+  }
+  return body + BLD_LST_OPEN + bldPs.join('') + BLD_LST_CLOSE + TIMING_TAIL;
 }
 
 /**
- * 拼一条或多条 `<p:bldP>`（D3-07）。
+ * 拼一条或多条 `<p:bldP>`（D3-34）。
  *
- * **按效果段计数**：一个效果对应多张模板（combo）时，每段各一条
- * `<p:bldP spid grpId animBg="1"/>` —— 真实 PowerPoint 的 clickEffect 与
- * withEffect 各有一个 grpId、各有一条 `<p:bldP>`（D3-23）。
- * 共用一条 `<p:bldP>` 会让 PowerPoint 把组合体折叠成一个效果（COM 实测）。
+ * **按效果段计数**：每个效果段一条 `<p:bldP spid grpId animBg="1"/>` ——
+ * 该段自己的 `grpId` 写进 `grpId` 属性，于是 `<p:bldLst>` 里的条目与页内
+ * `grpId` 集合**双向覆盖**（每个 `grpId` 恰一条、每条的 `grpId` 都在集合内）。
+ *
+ * 默认形态下这些条目**不会**出现在输出里（D3-33：`<p:bldLst>` 缺省）——
+ * 本函数只在内部开关打开时被调用。
  *
  * @param {PreparedEffect} effect 一个准备好的效果
  * @returns {string} 该效果的 `<p:bldP …/>` 片段（每段一条，顺序 = 段顺序）
@@ -2073,12 +2089,15 @@ function renderBuildParagraph(effect: PreparedEffect): string {
  * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
  * @param {AnimationEntry[]} entries 整页条目（按调用顺序）
  * @param {string} [api] 调用方的 API 名（错误前缀，默认 `addAnimation`）
+ * @param {boolean} [emitBuildList] 是否输出 `<p:bldLst>` / `<p:bldP>`
+ *   （D3-33 / D3-34：**内部**开关，默认 `false`；Phase 4 才对外暴露）
  * @returns {AnimationBuildResult} 整段 `<p:timing>` XML + 警告 + 透传参数
  */
 export function buildPageAnimationTiming(
   host: AnimationHost,
   entries: AnimationEntry[],
-  api: string = 'addAnimation'
+  api: string = 'addAnimation',
+  emitBuildList: boolean = false
 ): AnimationBuildResult {
   // 第一步：解析 + 校验（失败即抛错，不产出任何 XML）。
   const prepared = preparePageEffects(host, entries, api);
@@ -2086,9 +2105,10 @@ export function buildPageAnimationTiming(
   // 第二步：回填 token（计数器活在这一次调用内部，跨条目连续，不跨调用续接）。
   const segments = renderEffectSegments(prepared, { next: 3 }, api);
 
-  // 第三步：拼外壳（每效果一条 `<p:bldP>`）。
-  const bldPs = prepared.map(renderBuildParagraph);
-  const xml = renderTimingEnvelope(segments, bldPs);
+  // 第三步：拼外壳。`<p:bldLst>` 默认**不输出**（D3-33）：开关打开时每个效果段
+  // 恰好一条 `<p:bldP>`，与该页 grpId 集合双向覆盖（D3-34）。
+  const bldPs = emitBuildList ? prepared.map(renderBuildParagraph) : [];
+  const xml = renderTimingEnvelope(segments, bldPs, emitBuildList);
 
   const warnings: string[] = [];
   const params: Record<string, string> = {};
