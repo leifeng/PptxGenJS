@@ -19,7 +19,8 @@
  * ── 七条规则（对应 05-CONTEXT.md 的 D-19..D-25）────────────────────
  *
  *   R1  cTn-id-unique            同一页里 `<p:cTn>` 的 id 不能重复（D-19）
- *   R2  grpId<->bldLst           grpId 与 `<p:bldLst>` 双向覆盖（D-20）
+ *   R2  grpId<->bldLst           grpId 页内唯一；`<p:bldLst>` 缺省不校验，
+ *                                输出时与 `<p:bldP>` 双向覆盖（D-20 / D3-34）
  *   R3  spid-exists              spid 必须指向页内真实存在的元素（D-21）
  *   R4  nodeType-valid           nodeType 取值合法（D-22）
  *   R5  first-effect-not-afterEffect  首个效果不能是 afterEffect（D-23）
@@ -32,7 +33,8 @@
  * `<p:bldP>` 子元素」是**两件完全不同的事**：
  *
  *   - 前者是**没有适用数据** —— 这一页本来就不是按段落渐显做的
- *     （42 页真实导出里 `<p:bldLst>` 一个都没有）；
+ *     （42 页真实导出里 `<p:bldLst>` 一个都没有）；D3-33 之后引擎默认也
+ *     **不输出** `<p:bldLst>`，缺省即不校验；
  *   - 后者是**有数据但数据自相矛盾** —— 声明了段落构建表却没填内容。
  *
  * D-27 规定规则只有 pass / fail 两档、没有 warn，所以「不适用」只能落在
@@ -58,7 +60,7 @@ export interface AnimationValidationContextEffect {
   presetID: string;
   /** 触发方式（库内口径：click / meantime / auto）。 */
   trigger: 'click' | 'meantime' | 'auto';
-  /** 这条配置渲染出来占几个行为段（组合体 = 2，其余 = 1）。 */
+  /** 这条配置渲染出来占几个行为段（一个实例键恒定占 1 段）。 */
   segmentCount: number;
 }
 
@@ -91,6 +93,14 @@ export interface AnimationValidationRuleResult {
   status: AnimationValidationStatus;
   /** 违反清单（没有违反就是空数组）。 */
   violations: AnimationValidationViolation[];
+  /**
+   * 「不适用」的理由文本（只在 `status === 'na'` 时给）。
+   *
+   * D-27 的规则只有 pass / fail 两档、没有 warn —— 「没有适用数据」只能落在
+   * na 上。这个字段说清**为什么**不适用（例如 R2：`<p:bldLst>` 缺省即不输出，
+   * 缺省即不校验），免得报告里一条 na 看起来像被跳过的检查。
+   */
+  note?: string;
 }
 
 /** 触发方式（库内口径，不是 COM 口径）。 */
@@ -161,8 +171,10 @@ const VALIDATION_RULES: ValidationRuleDefinition[] = [
   {
     rule: 'R2',
     slug: 'grpId<->bldLst',
-    title: 'R2 · grpId<->bldLst：grpId 与 <p:bldLst> 双向覆盖',
-    fixHint: '每个带 grpId 的行为节点都要有一条同 grpId 的 <p:bldP>，每条 <p:bldP> 也要有一个同 grpId 的行为节点。',
+    title:
+      'R2 · grpId<->bldLst：grpId 页内唯一；<p:bldLst> 缺省不校验，输出时与 <p:bldP> 双向覆盖',
+    fixHint:
+      'grpId 必须页内唯一；需要段落构建表时，每个 grpId 恰有一条同 grpId 的 <p:bldP>，每条 <p:bldP> 也有一个同 grpId 的行为节点。',
   },
   {
     rule: 'R3',
@@ -192,7 +204,7 @@ const VALIDATION_RULES: ValidationRuleDefinition[] = [
     rule: 'R7',
     slug: 'effect-count-matches',
     title: 'R7 · effect-count-matches：配置效果数与渲染行为段数一致',
-    fixHint: '让配置里的效果条数与页面上带 presetID 的行为节点数对上（组合体一个效果占两段）。',
+    fixHint: '让配置里的效果条数与页面上带 presetID 的行为节点数对上（一个实例键恒定渲染成 1 个行为段）。',
   },
 ];
 
@@ -630,12 +642,14 @@ function evaluateR1(scopeCTns: XmlNode[]): AnimationValidationRuleResult {
 }
 
 /**
- * R2：grpId 与 `<p:bldLst>` 双向覆盖。
+ * R2：grpId 页内唯一；`<p:bldLst>` 缺省不校验，输出时与 `<p:bldP>` 双向覆盖。
  *
  * 三种口径必须分清：
- *   - 没有 `<p:bldLst>` 元素 ⇒ **na**（没有适用数据）；
+ *   - 没有 `<p:bldLst>` 元素 ⇒ **na**（没有适用数据；D3-33：段落构建表
+ *     默认**不输出**，缺省即不校验，绝不判违规）；
  *   - 有 `<p:bldLst>` 但没有 `<p:bldP>` 子元素 ⇒ **fail**；
- *   - 否则做双向覆盖比较。
+ *   - 否则做双向覆盖比较（每个 grpId 恰一条 bldP、每条 bldP 的 grpId 都在
+ *     页内 grpId 集合里）。
  *
  * 比较只发生在「两边都带 grpId」的节点之间 —— 行为节点没带 grpId 时
  * 不参与比较（D-27 没有 warn 档，不能记成违反）。
@@ -644,7 +658,14 @@ function evaluateR2(root: XmlNode, effectNodes: XmlNode[]): AnimationValidationR
   const definition = VALIDATION_RULES[1];
   const bldLists = collectByName(root, 'p:bldLst');
   if (bldLists.length === 0) {
-    return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
+    return {
+      rule: definition.rule,
+      title: definition.title,
+      status: 'na',
+      violations: [],
+      note:
+        '这一页没有 <p:bldLst> 元素：段落构建表缺省即不输出（D3-33），没有可校验的数据 —— 缺省即不校验，判为不适用而不是违规。',
+    };
   }
   const bldList = bldLists[0];
   const bldPs = bldList.children.filter((child) => child.name === 'p:bldP');
@@ -907,7 +928,7 @@ function evaluateR6(ctx: AnimationValidationContext | undefined): AnimationValid
 /**
  * R7：配置里的效果段数必须等于页面上渲染出来的行为段数。
  *
- * 期望值 = 配置里各条 `segmentCount` 之和（缺省算 1，组合体算 2）；
+ * 期望值 = 配置里各条 `segmentCount` 之和（缺省算 1）；
  * 实测值 = 页面上带 presetID 的行为节点个数（D-26：与 COM MainSequence
  * 的口径一致，实测 134 = 134）。
  */
