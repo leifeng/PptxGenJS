@@ -31,6 +31,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 
 const { REPO_ROOT, ANIMATIONS_DIR, WPS_CORPUS_DIR, listCorpusFiles } = require('./paths.cjs');
 const { assertTemplate, assertAllTemplates } = require('./assert-animation-templates.cjs');
@@ -39,11 +40,16 @@ const { assertTemplate, assertAllTemplates } = require('./assert-animation-templ
 const ERROR_PREFIX = 'ERROR: gen-animation-templates.cjs() error: ';
 
 /**
- * 生成物「同一次生成运行」的批次窗口（毫秒）。
+ * 生成物「同一次生成运行」的批次窗口（毫秒）—— **只用于告警，不再拦闸门**。
  *
- * 5 个生成文件必须来自同一次生成运行 —— 它们的 mtime 落在同一个窗口里。
+ * 5 个生成文件最好来自同一次生成运行 —— 它们的 mtime 落在同一个窗口里。
  * 窗口取 2 秒：一次 git checkout 或一次生成运行写完这 5 个文件远快于此，
  * 而任何「把某一个生成文件的 mtime 改到过去」的手工动作都会立刻越界。
+ *
+ * 但 mtime 是**启发式**：一个内容完全正确的工作区（分几次 checkout 得到的生成物、
+ * 被复制过的语料目录）也会越界，把它当硬闸门就是把「批次不一致」误报成
+ * 「--check 写了盘」（REVIEW WR-11）。所以它现在只产出警告；
+ * 「--check 是否写盘」由内容哈希（SHA-256）独立判定。
  */
 const GENERATED_BATCH_WINDOW_MS = 2000;
 
@@ -1077,16 +1083,29 @@ function generatedRelativePaths() {
 }
 
 /**
- * 写盘自证的快照：记录一组文件的 mtime 与字节数。
+ * 单个文件的内容哈希（SHA-256，十六进制）。
+ *
+ * 写盘自证的**唯一硬证据**：mtime + size 会被「同尺寸、时间戳粒度不足」的写入
+ * 漏掉，内容哈希不会（REVIEW WR-11）。
+ *
+ * @param {string} file 绝对路径
+ * @returns {string} 十六进制摘要
+ */
+function sha256File(file) {
+  return crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+}
+
+/**
+ * 写盘自证的快照：记录一组文件的内容哈希（SHA-256）与 mtime / 字节数。
  *
  * @param {string[]} files 绝对路径列表
- * @returns {Map<string,{mtimeMs:number,size:number}>} 路径 → 快照
+ * @returns {Map<string,{mtimeMs:number,size:number,sha256:string}>} 路径 → 快照
  */
 function snapshotFiles(files) {
   const snapshot = new Map();
   for (const file of files) {
     const stat = fs.statSync(file);
-    snapshot.set(file, { mtimeMs: stat.mtimeMs, size: stat.size });
+    snapshot.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, sha256: sha256File(file) });
   }
   return snapshot;
 }
@@ -1094,53 +1113,68 @@ function snapshotFiles(files) {
 /**
  * 写盘自证：--check 全程不得写盘。
  *
- * 三道检查：
- *   1. 运行内快照比对 —— 三步编排前后，5 个生成文件与 104 个语料文件的 mtime
- *      与字节数必须逐项一致，任何写盘都会被抓到；
- *   2. 生成物批次一致 —— 5 个生成文件必须来自同一次生成运行（mtime 落在同一个
- *      批次窗口内），否则说明有人在闸门之外动过它们；
- *   3. 生成物新鲜度 —— 生成物不得比它的来源语料旧（语料是唯一权威）。
+ * 一道硬检查 + 两道启发式告警：
+ *   1. 运行内**内容比对**（SHA-256）—— 5 个生成文件与 104 个语料文件的内容
+ *      必须逐字节一致，任何写盘都会被抓到；这是「未写盘」的唯一硬证据；
+ *   2. 生成物批次一致（启发式，**只告警**）—— 5 个生成文件的 mtime 落在同一个
+ *      批次窗口内更可信，但 mtime 越界不等于闸门写了盘（分批 checkout 得到的
+ *      正确工作区也会越界），所以不再拦闸门；
+ *   3. 生成物新鲜度（启发式，**只告警**）—— 生成物不得比它的来源语料旧太多；
+ *      同理，语料目录被复制过会让 mtime 比内容「新」，这不是写盘证据。
  *
- * @param {Map<string,{mtimeMs:number,size:number}>} before 编排前的快照
+ * 第 2/3 道的文案刻意不写「--check modified …」—— 那个文案只属于第 1 道，
+ * 混用会把「批次不一致/生成物陈旧」误报成「闸门运行期间写了盘」。
+ *
+ * @param {Map<string,{mtimeMs:number,size:number,sha256:string}>} before 编排前的快照
  * @param {string[]} generatedFiles 5 个生成文件的绝对路径
  * @param {string[]} corpusFiles 104 个语料文件的绝对路径
- * @throws {Error} 任一检查失败时抛出（统一前缀）
+ * @returns {string[]} 告警文案（可能为空）
+ * @throws {Error} 内容比对失败时抛出（统一前缀）
  */
 function assertNothingWritten(before, generatedFiles, corpusFiles) {
   const watched = [...generatedFiles, ...corpusFiles];
   const after = snapshotFiles(watched);
+  const warnings = [];
 
-  // 1. 运行内快照比对。
+  // 1. 运行内内容比对（SHA-256）：这才是「未写盘」的证据。
   for (const file of watched) {
     const previous = before.get(file);
     const current = after.get(file);
-    if (current.mtimeMs !== previous.mtimeMs || current.size !== previous.size) {
+    if (current.sha256 !== previous.sha256) {
       throw new Error(
         `${ERROR_PREFIX}--check modified ${path.relative(REPO_ROOT, file)}（--check 必须只读）`
       );
     }
   }
 
-  // 2. 生成物批次一致：5 个生成文件必须来自同一次生成运行。
+  // 2. 生成物批次一致：5 个生成文件最好来自同一次生成运行（只告警）。
   const generatedMtimes = generatedFiles.map((file) => after.get(file).mtimeMs);
   const oldestGenerated = Math.min(...generatedMtimes);
   const newestGenerated = Math.max(...generatedMtimes);
   if (newestGenerated - oldestGenerated > GENERATED_BATCH_WINDOW_MS) {
     const staleFile = generatedFiles[generatedMtimes.indexOf(oldestGenerated)];
-    throw new Error(
-      `${ERROR_PREFIX}--check modified ${path.relative(REPO_ROOT, staleFile)}（--check 必须只读）`
+    warnings.push(
+      `WARN: 生成物批次不一致 —— ${path.relative(REPO_ROOT, staleFile)} 的 mtime 比同批生成物早 ` +
+        `${newestGenerated - oldestGenerated}ms（阈值 ${GENERATED_BATCH_WINDOW_MS}ms）。` +
+        `这通常只说明生成物来自不同批次的文件操作，**不是** --check 写盘；` +
+        `--check 的结论以内容比对为准。`
     );
   }
 
-  // 3. 生成物新鲜度：生成物不得比它的来源语料旧。
+  // 3. 生成物新鲜度：生成物不得比它的来源语料旧太多（只告警）。
   const newestCorpus = Math.max(...corpusFiles.map((file) => after.get(file).mtimeMs));
   for (const file of generatedFiles) {
-    if (newestCorpus - after.get(file).mtimeMs > GENERATED_BATCH_WINDOW_MS) {
-      throw new Error(
-        `${ERROR_PREFIX}--check modified ${path.relative(REPO_ROOT, file)}（--check 必须只读）`
+    const age = newestCorpus - after.get(file).mtimeMs;
+    if (age > GENERATED_BATCH_WINDOW_MS) {
+      warnings.push(
+        `WARN: 生成物比语料旧 ${age}ms —— ${path.relative(REPO_ROOT, file)}` +
+          `（阈值 ${GENERATED_BATCH_WINDOW_MS}ms，语料是唯一真相源）。` +
+          `这可能只是语料目录被复制过（mtime 比内容新），**不是** --check 写盘。`
       );
     }
   }
+
+  return warnings;
 }
 
 /**
@@ -1233,11 +1267,16 @@ function runCheck() {
   const okPublish = `OK: publish surface is exactly [${publishFiles.join(', ')}]`;
 
   // 写盘自证：四步跑完，5 个生成文件与 104 个语料文件一个字节都没动过。
-  assertNothingWritten(before, generatedFiles, corpusFiles);
-  const okNoWrite = 'OK: --check wrote nothing (mtime/size unchanged)';
+  const writeWarnings = assertNothingWritten(before, generatedFiles, corpusFiles);
+  const okNoWrite = 'OK: --check wrote nothing (SHA-256 content hashes unchanged)';
 
   // 五行 OK 一次性打印，顺序固定。
   console.log([okGenerated, okTemplates, okNoWrite, okRegistry, okPublish].join('\n'));
+
+  // 启发式告警走 stderr：不影响 --check 的退出码，也不打乱上面五行的连续输出。
+  for (const warning of writeWarnings) {
+    console.error(warning);
+  }
 }
 
 /**
