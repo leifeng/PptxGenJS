@@ -2,9 +2,9 @@
 schema_version: 1
 open_count: 2
 waived_count: 0
-fixed_count: 12
-total_count: 14
-last_updated: 2026-11-19T13:14:31.436Z
+fixed_count: 17
+total_count: 19
+last_updated: 2026-11-30T03:13:08.056Z
 ---
 
 # Broken Windows Ledger
@@ -29,6 +29,11 @@ last_updated: 2026-11-19T13:14:31.436Z
 | 12 | 05 | deviation | src/animations/MANIFEST.json |  | Rule 3 plan-literal note: the plan listed this file in files_modified but it has no in-repo generator entry point (Phase 2 one-shot export, generator lives outside the repo); verified unaffected by D-89 - the manifest stores metadata only (no template bodies) and counts are still 168 = 88/37/42/1, so it was left untouched. | fixed |  | 2026-11-19T12:38:45.000Z | 2026-11-19T12:38:45.000Z |
 | 13 | 05 | deviation | .planning/phases/05-powerpoint/05-06-PLAN.md |  | Rule 3 blocking: the plan's Task-3 closeout assertion (node -e with nested double quotes and backtick placeholders) cannot survive the bash command line, so the identical assertion set was written to a temporary .cjs file, executed, and deleted; result: closeout docs OK (exit 0). | fixed |  | 2026-11-19T13:13:45.710Z | 2026-11-19T13:14:30.386Z |
 | 14 | 05 | deviation | .planning/phases/04-api/04-VERIFICATION.md |  | Rule 1 bug: the append anchor for the Phase 5 measured-revision section used an ASCII full stop while the file uses the full-width one, so the first edit did not match; re-applied with the full-width anchor and the section was appended. | fixed |  | 2026-11-19T13:13:46.908Z | 2026-11-19T13:14:31.436Z |
+| 15 | 03 | deviation | scripts/gen-animation-templates.cjs |  | Rule 3 blocking: the orchestrator's project_root_pin guard template expanded {PINNED_ROOT} into the real path, so the fail-closed arm matched itself and always aborted; rebuilt the guard with its documented semantics (empty/unexpanded literal only fails closed) and kept running it before every edit and commit. | fixed |  | 2026-11-30T03:11:57.435Z | 2026-11-30T03:12:57.203Z |
+| 16 | 03 | deviation | scripts/gen-animation-templates.cjs |  | Rule 1 bug: the chain-segment collector computed the dur/cond offsets against the inner cBhvr capture group but anchored them at the '<p:cBhvr' open tag, which truncated the template body ('<p:par> opens 3 times but closes 0 times'); the regexes now run on the full cBhvr match so the offsets are relative to '<p:cBhvr'. | fixed |  | 2026-11-30T03:12:45.911Z | 2026-11-30T03:12:59.904Z |
+| 17 | 03 | deviation | scripts/assert-animation-templates.cjs |  | Rule 1 bug: the guard invariant demanded the literal __DUR__ on every duration element, which the new per-segment placeholder forms (__DUR_0__ / __DUR_1__) made unsatisfiable; the invariant is now placeholder-aware (scalar or numbered, plus the two <p:set> rules). | fixed |  | 2026-11-30T03:12:46.952Z | 2026-11-30T03:13:02.140Z |
+| 18 | 03 | deviation | .planning/phases/03-xml/deferred-items.md |  | Rule 3 blocking: the commit-count ledger .git/gsd-plan-head-before-03-01 was a Nov-17 leftover from the archived round of the same plan id, so rev-list measured 224 commits instead of this plan's; the ledger was reset to the real start base (5bc6bd8e) and the same hazard for 03-02..03-06 is logged in deferred-items.md. | fixed |  | 2026-11-30T03:12:48.162Z | 2026-11-30T03:13:05.863Z |
+| 19 | 03 | deviation | scripts/assert-animation-templates.cjs |  | Rule 2 missing-critical: the plan's 'segment delay placeholder indices correspond one-to-one with the segment duration indices' cannot hold for the 161 of 190 scaling segments that carry no literal <p:cond delay> (they start at 0), and injecting <p:stCondLst> would change self-closing tag form; resolved as '__DELAY_n__ only where a literal delay exists, its index set is a subset of the duration index set', asserted by the guard. | fixed |  | 2026-11-30T03:12:49.171Z | 2026-11-30T03:13:08.056Z |
 
 ````json
 [
@@ -212,6 +217,71 @@ last_updated: 2026-11-19T13:14:31.436Z
     "reason": "",
     "recorded_at": "2026-11-19T13:13:46.908Z",
     "resolved_at": "2026-11-19T13:14:31.436Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 15,
+    "kind": "deviation",
+    "phase": "03",
+    "file": "scripts/gen-animation-templates.cjs",
+    "line": null,
+    "description": "Rule 3 blocking: the orchestrator's project_root_pin guard template expanded {PINNED_ROOT} into the real path, so the fail-closed arm matched itself and always aborted; rebuilt the guard with its documented semantics (empty/unexpanded literal only fails closed) and kept running it before every edit and commit.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-30T03:11:57.435Z",
+    "resolved_at": "2026-11-30T03:12:57.203Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 16,
+    "kind": "deviation",
+    "phase": "03",
+    "file": "scripts/gen-animation-templates.cjs",
+    "line": null,
+    "description": "Rule 1 bug: the chain-segment collector computed the dur/cond offsets against the inner cBhvr capture group but anchored them at the '<p:cBhvr' open tag, which truncated the template body ('<p:par> opens 3 times but closes 0 times'); the regexes now run on the full cBhvr match so the offsets are relative to '<p:cBhvr'.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-30T03:12:45.911Z",
+    "resolved_at": "2026-11-30T03:12:59.904Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 17,
+    "kind": "deviation",
+    "phase": "03",
+    "file": "scripts/assert-animation-templates.cjs",
+    "line": null,
+    "description": "Rule 1 bug: the guard invariant demanded the literal __DUR__ on every duration element, which the new per-segment placeholder forms (__DUR_0__ / __DUR_1__) made unsatisfiable; the invariant is now placeholder-aware (scalar or numbered, plus the two <p:set> rules).",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-30T03:12:46.952Z",
+    "resolved_at": "2026-11-30T03:13:02.140Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 18,
+    "kind": "deviation",
+    "phase": "03",
+    "file": ".planning/phases/03-xml/deferred-items.md",
+    "line": null,
+    "description": "Rule 3 blocking: the commit-count ledger .git/gsd-plan-head-before-03-01 was a Nov-17 leftover from the archived round of the same plan id, so rev-list measured 224 commits instead of this plan's; the ledger was reset to the real start base (5bc6bd8e) and the same hazard for 03-02..03-06 is logged in deferred-items.md.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-30T03:12:48.162Z",
+    "resolved_at": "2026-11-30T03:13:05.863Z",
+    "milestone": "v1.1"
+  },
+  {
+    "id": 19,
+    "kind": "deviation",
+    "phase": "03",
+    "file": "scripts/assert-animation-templates.cjs",
+    "line": null,
+    "description": "Rule 2 missing-critical: the plan's 'segment delay placeholder indices correspond one-to-one with the segment duration indices' cannot hold for the 161 of 190 scaling segments that carry no literal <p:cond delay> (they start at 0), and injecting <p:stCondLst> would change self-closing tag form; resolved as '__DELAY_n__ only where a literal delay exists, its index set is a subset of the duration index set', asserted by the guard.",
+    "status": "fixed",
+    "reason": "",
+    "recorded_at": "2026-11-30T03:12:49.171Z",
+    "resolved_at": "2026-11-30T03:13:08.056Z",
     "milestone": "v1.1"
   }
 ]

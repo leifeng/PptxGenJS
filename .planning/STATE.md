@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
-current_phase: 3
+current_phase: 03
 current_phase_name: XML 拼接引擎与触发时序
 status: executing
-stopped_at: Phase 3 planning complete — 6 plans ready
-last_updated: "2026-11-27T03:15:20.333Z"
+stopped_at: Completed 03-01-PLAN.md
+last_updated: "2026-11-30T03:11:31.337Z"
 last_activity: 2026-11-27
-last_activity_desc: Phase 3 planning complete — 6 plans ready
-state_head: fb17c83944904f88c95e048331b2940bd8d4a96f
+last_activity_desc: Phase 03 execution started
+state_head: d701c6986f22ea77f247b02bffb033e6c21142d0
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 24
-  completed_plans: 18
-  percent: 75
+  completed_plans: 19
+  percent: 79
 ---
 
 # 项目状态
@@ -108,7 +108,7 @@ See: .planning/PROJECT.md (updated 2026-11-26)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** v1.1 里程碑 —— Phase 3 已于 2026-11-27 按 104 页 WPS 语料重建口径重规划为 6 个计划（Wave 1..6），待 `/gsd-execute-phase 3` 执行；Phase 5 阶段 UAT（`/gsd-verify-work 5`）与里程碑归档（`/gsd-complete-milestone v1.1`）排在 Phase 3 之后
+**Current focus:** Phase 03 — XML 拼接引擎与触发时序
 
 ---
 
@@ -168,14 +168,14 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 3 (XML 拼接引擎与触发时序) — READY TO EXECUTE
-Plan: Not started
+Phase: 03 (XML 拼接引擎与触发时序) — EXECUTING
+Plan: 2 of 6
 Total Plans in Phase: 6
 Status: Ready to execute
-Last activity: 2026-11-27 — Phase 3 planning complete
-Last Activity Description: Phase 3 planning complete — 6 plans ready
+Last activity: 2026-11-27 — Phase 03 execution started
+Last Activity Description: Phase 03 execution started
 
-Progress: [███████████████░░░░░] 18/24 plans ([████████░░] 75%)
+Progress: [███████████████░░░░░] 18/24 plans ([████████░░] 79%)
 
 ## Operator Next Steps
 
@@ -186,8 +186,8 @@ Progress: [███████████████░░░░░] 18/24 p
 
 ## Session
 
-**Last session:** 2026-11-26T08:55:43.908Z
-**Stopped at:** Phase 3 planning complete — 6 plans ready
+**Last session:** 2026-11-30T03:11:29.323Z
+**Stopped at:** Completed 03-01-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -215,6 +215,7 @@ Progress: [███████████████░░░░░] 18/24 p
 | Phase 05 P08 | 28 min | 3 tasks | 8 files |
 | Phase 02 P02-05 | 40 min | 2 tasks | 3 files |
 | Phase 02 P06 | 51 min | 2 tasks | 1 file |
+| Phase 03 P01 | 32min | 2 tasks | 10 files |
 
 ## Decisions
 
@@ -329,3 +330,8 @@ Progress: [███████████████░░░░░] 18/24 p
 - [Phase 02]: 02-06: 8 键注入白名单只有一处拼写 —— 常量只住在 scripts/gen-animation-templates.cjs，compare 透过 module.exports 读取并在非 8 键数组时 fail closed，src/ 与 scripts/ 不再有第二份清单。
 - [Phase 02]: 02-06: MANIFEST 的 record.hasGrpId 视为待验证事实而非真相 —— compare 逐切片从语料重新推导（含 grpId=__GRPID__ 即为 true）后与 MANIFEST 比对，且注入/语料两类记录的计数与 D-08 十字段字段集在比较器侧交叉断言，不新增来源字段。
 - [Phase 02]: 02-06: 闸门自检夹具全部从本次真实数据派生且构造不出来即 fail closed —— probeLibraryGateNegatives() 的 4 个反例（单字节改写 / 注入键缺占位符 / 非注入键多出占位符 / 占位符搬到中层 cTn）必须全部被拒；被跳过的自检等于没有自检。
+- [Phase 03]: 链长一律取跨度口径 max(该段 delay + 该段 dur)：OQ-01 的「各段 dur 求和」读法作废（entrance_bounce 2000 vs 4994、emphasis_teeter 700 vs 630）
+- [Phase 03]: defaultDuration 与 chainLength 并存互不覆盖：D3-26 锁定的 1822 / 560 / 1 是权威默认时长，其余 100 条等于自己的 chainLength
+- [Phase 03]: 单段模板保留标量 __DUR__（引擎既有替换面不变形），多段模板用 __DUR_n__；段起始延时写 __DELAY_n__，且只在写了字面 <p:cond delay> 的段上出现
+- [Phase 03]: 隐藏时刻占位符只落在「把形状置为 hidden 的那一条 <p:set>」上（24 条退场模板各一处，入场零处），该块其余属性逐字保留
+- [Phase 03]: 守卫脚本从语料原文独立重算链段与跨度来对账，不复用生成器的采集实现（求和口径的实现必红）
