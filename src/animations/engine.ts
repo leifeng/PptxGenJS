@@ -121,8 +121,8 @@ export interface AnimationBuildResult {
   warnings: string[];
   /** 校验并转义后的模板参数（只透传；方向与幅度按 D-11/D-12 落地或告警）。 */
   params: Record<string, string>;
-  /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
-  easing?: string;
+  /** 缓动的数值 accel / decel（千分比 0–100000；D3-37 起不再接受 CSS 字符串）。 */
+  easing?: { accel?: number; decel?: number };
 }
 
 /**
@@ -169,32 +169,6 @@ export const PRESET_CLASS_TO_TYPE: Record<string, AnimationFamily | undefined> =
   exit: 'out',
   emph: 'attention',
   path: 'path',
-};
-
-/** 合法的 easing 取值（D3-15；Phase 4 起真正进 `<p:timing>`，见 `EASING_CURVES`）。 */
-export const EASING_VALUES: string[] = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'swing'];
-
-/**
- * `easing` → `accel` / `decel` 的映射表（D-16，按 04-04「修正 2」定稿）。
- *
- * 值是 OOXML 的万分比（`a:ST_PositiveFixedPercentage`，0–100000；100000 = 100%）：
- *
- *   - `linear`    ⇒ 两端都是 0 = **两端都不写**（并清掉模板自带的那两端 ⇒ 直线）；
- *   - `easeIn`    ⇒ `accel="50000"`（ECMA：accel = 「从 0 加速到常速」占时长的比例 ⇒ CSS ease-in）；
- *   - `easeOut`   ⇒ `decel="50000"`（decel = 「从常速减速到 0」⇒ CSS ease-out）；
- *   - `easeInOut` ⇒ 两端各 25000（推断：真实样本里没有 25000 的先例，但 ECMA 的定义
- *     就是「各占时长百分比」，两端各半是唯一自洽值）；
- *   - `swing`     ⇒ 两端各 50000 —— 唯一实证是真实样本 headShake 的
- *     `<p:cTn id="543" dur="250" accel="50000" decel="50000" autoRev="1" fill="hold">`。
- *     旧 D-16 记的 `decel=30000` 在 547 个真实 cTn 里**一次都没出现**，且与 easeOut 同形，
- *     04-04 已按实证修正。
- */
-export const EASING_CURVES: Record<string, { accel: number; decel: number }> = {
-  linear: { accel: 0, decel: 0 },
-  easeIn: { accel: 50000, decel: 0 },
-  easeOut: { accel: 0, decel: 50000 },
-  easeInOut: { accel: 25000, decel: 25000 },
-  swing: { accel: 50000, decel: 50000 },
 };
 
 /**
@@ -784,8 +758,8 @@ export interface PreparedEffect {
   warnings: string[];
   /** 校验并转义后的模板参数（只透传；方向与幅度按 D-11/D-12 落地或告警）。 */
   params: Record<string, string>;
-  /** 缓动（Phase 3 只透传，不进 `<p:timing>`，D3-15）。 */
-  easing?: string;
+  /** 缓动的数值 accel / decel（千分比 0–100000；D3-37 起不再接受 CSS 字符串）。 */
+  easing?: { accel?: number; decel?: number };
   /** 最终采用的 fill（D3-36：只有显式指定时才有值，否则保留模板自带的）。 */
   fill?: 'hold' | 'remove';
 }
@@ -840,7 +814,7 @@ export function pickExtension(config: AnimationConfig, key: string): unknown {
 }
 
 /**
- * 校验并换算之后的扩展参数（`accel` / `decel` 已是 OOXML 万分比 0–100000）。
+ * 校验并换算之后的扩展参数（`accel` / `decel` 已是 OOXML 千分比（0–100000））。
  *
  * 字段是否出现就是「要不要写」的开关：`undefined` = 不写该属性（也不动模板自带值）。
  */
@@ -871,7 +845,7 @@ function describeValue(value: unknown): string {
  * @param {AnimationConfig} config 一条配置
  * @param {'accelerate'|'decelerate'} key 属性名（同时决定错误文案里的词）
  * @param {string} api 调用方名字（错误前缀用）
- * @returns {number|undefined} 万分比取值；没给返回 undefined
+ * @returns {number|undefined} 千分比取值（0–100000）；没给返回 undefined
  */
 function resolveCurveValue(config: AnimationConfig, key: 'accelerate' | 'decelerate', api: string): number | undefined {
   const value = pickExtension(config, key);
@@ -898,9 +872,10 @@ function resolveCurveValue(config: AnimationConfig, key: 'accelerate' | 'deceler
  *   - 取值位置：顶层字段优先，其次 `config.extensions[key]`（D-13）；
  *   - `repeatCount`：≥1 的整数，语义是「**含首次**的总播放次数」（单位换算在写入层：
  *     `p:cTn/@repeatCount` 是 `p:ST_TLTime` 千分之一，1000 = 播 1 次）；
- *   - `accelerate` / `decelerate`：布尔或 0–1 数值 ⇒ 万分比；
- *   - `easing`：按 `EASING_CURVES` 映射，**只填没被显式指定的那一端**；
- *     显式的 `accelerate` / `decelerate` 优先（04-04「口径决定 3」）；
+ *   - `accelerate` / `decelerate`：布尔或 0–1 数值 ⇒ 千分比（0–100000）；
+ *   - `easing`：数值型 `{ accel?: number; decel?: number }`（千分比 0–100000，D3-37），
+ *     **只填没被显式指定的那一端**；显式的 `accelerate` / `decelerate` 优先
+ *     （04-04「口径决定 3」）；
  *   - 给了任何曲线（easing / accelerate / decelerate）就 `hasCurve = true`：
  *     API 值接管该节点的 accel/decel，没给的那一端写 0（= 删掉模板自带的属性）；
  *     一个都没给 ⇒ `hasCurve = false`，模板自带的原生曲线原样保留；
@@ -933,15 +908,22 @@ export function resolveExtendedBehavior(config: AnimationConfig, api: string = '
 
   const accelerate = resolveCurveValue(config, 'accelerate', api);
   const decelerate = resolveCurveValue(config, 'decelerate', api);
-  const easing = typeof config.easing === 'string' ? config.easing : undefined;
-  const curve = easing === undefined ? undefined : EASING_CURVES[easing];
+  // D3-37：easing 是数值型 { accel?, decel? }（千分比 0–100000），不再有 CSS 字符串面。
+  const easing = (config as { easing?: { accel?: number; decel?: number } }).easing;
+  const easingAccel = easing && typeof easing === 'object' ? easing.accel : undefined;
+  const easingDecel = easing && typeof easing === 'object' ? easing.decel : undefined;
 
-  if (curve !== undefined || accelerate !== undefined || decelerate !== undefined) {
+  if (
+    easingAccel !== undefined ||
+    easingDecel !== undefined ||
+    accelerate !== undefined ||
+    decelerate !== undefined
+  ) {
     spec.hasCurve = true;
     // 显式值赢；easing 只填没被显式指定的那一端；只有一端显式时另一端写 0
     // （0 在写入层等于「不写该属性」⇒ 顺手把模板自带的那一端清掉）。
-    spec.accelerate = accelerate !== undefined ? accelerate : curve === undefined ? 0 : curve.accel;
-    spec.decelerate = decelerate !== undefined ? decelerate : curve === undefined ? 0 : curve.decel;
+    spec.accelerate = accelerate !== undefined ? accelerate : easingAccel !== undefined ? easingAccel : 0;
+    spec.decelerate = decelerate !== undefined ? decelerate : easingDecel !== undefined ? easingDecel : 0;
   }
 
   return spec;
@@ -1131,15 +1113,38 @@ export function validateAnimationConfig(
     }
   }
 
-  // 4. easing：取值域校验；真正进 `<p:timing>` 是在渲染期按 EASING_CURVES
-  //    映射成 accel / decel（D3-15 → 04-04「修正 2」）。
+  // 4. easing：只接受数值型 { accel?, decel? }（千分比 0–100000，D3-37）。
+  //    不再有 CSS 字符串面；缺省或空对象视同「不给」，不动模板自带的 accel / decel。
   if (!isMissing(config.easing)) {
-    const easing = config.easing as string;
-    if (typeof easing !== 'string' || EASING_VALUES.indexOf(easing) === -1) {
-      throw engineError(
-        `easing 只接受 ${EASING_VALUES.join('、')}，收到 ${escapeForMessage(easing)}。`,
-        api
+    const easing = config.easing as unknown;
+    const easingError = (detail: string): Error =>
+      engineError(`easing 只接受数值型 accel / decel（千分比，0–100000），${detail}`, api);
+    if (typeof easing !== 'object' || easing === null || Array.isArray(easing)) {
+      throw easingError(`收到 ${describeValue(easing)}。`);
+    }
+    const curve = easing as Record<string, unknown>;
+    const badKeys = Object.keys(curve)
+      .filter((key) => key !== 'accel' && key !== 'decel')
+      .sort();
+    if (badKeys.length > 0) {
+      throw easingError(
+        `收到未知键 ${badKeys.map((key) => `"${escapeForMessage(key)}"`).join('、')}。`
       );
+    }
+    for (const key of ['accel', 'decel'] as const) {
+      const value = curve[key];
+      if (value === undefined) {
+        continue;
+      }
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        !Number.isInteger(value) ||
+        value < 0 ||
+        value > 100000
+      ) {
+        throw easingError(`收到 easing.${key}=${describeValue(value)}（须为 0–100000 的整数）。`);
+      }
     }
   }
 
@@ -1888,7 +1893,7 @@ export function preparePageEffects(
       duration,
       warnings: resolved.warnings.slice(),
       params: Object.assign({}, resolved.params),
-      easing: typeof config.easing === 'string' ? config.easing : undefined,
+      easing: (config as { easing?: { accel?: number; decel?: number } }).easing,
       fill,
     });
     // 扩展参数不进对象（见 `behaviorByEffect` 的注释）：登记在旁边，渲染时再取。
@@ -2115,7 +2120,7 @@ export function buildPageAnimationTiming(
 
   const warnings: string[] = [];
   const params: Record<string, string> = {};
-  let easing: string | undefined;
+  let easing: { accel?: number; decel?: number } | undefined;
 
   for (const effect of prepared) {
     for (const warning of effect.warnings) {

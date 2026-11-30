@@ -47,7 +47,6 @@ export {
   validateAnimationConfig,
   TYPE_TO_PRESET_CLASS,
   PRESET_CLASS_TO_TYPE,
-  EASING_VALUES,
 } from './engine';
 export type { AnimationBuildResult, AnimationHost, AnimationFamily } from './engine';
 export type { AnimationTrigger } from './trigger';
