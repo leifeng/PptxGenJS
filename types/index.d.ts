@@ -2897,10 +2897,11 @@ declare namespace PptxGenJS {
   /* ------------------------------------------------------------------------- *
    * Animation library (Phase 2) — public type mirror.
    *
-   * Field-for-field mirror of the internal types in `src/animations/registry.ts`,
-   * which stays the single source of truth. Phase 2 published the internal asset
-   * layer only (D-16); Phase 4 unfroze that guard and added the user-facing
-   * animation entry point (`addAnimation`, declared on `Slide` above).
+   * 公开面是本文件声明的下列类型；字段是 `src/animations/registry.ts` 同名接口的
+   * **子集**（本次已把 chainLength / segments / hiddenDelay 与 source 的 'corpus'
+   * 对齐），registry.ts 仍是唯一真源。Phase 2 published the internal asset layer only
+   * (D-16); Phase 4 unfroze that guard and added the user-facing animation entry point
+   * (`addAnimation`, declared on `Slide` above).
    *
    * The same seven names are mirrored in `src/core-interfaces.ts`; the dual-write
    * assertion in `tests/animation-templates.test.cjs` fails the regression when
@@ -2920,7 +2921,12 @@ declare namespace PptxGenJS {
 
   /** Metadata of one placeholderized template. */
   export interface AnimationTemplate {
-    /** presetKey triple: `presetClass:presetID:presetSubtype`. */
+    /**
+     * 实例键（`entrance_fade` / `exit_zoom_out_bottom` …），也是注册表的查表键。
+     *
+     * 三元组（`presetClass` / `presetId` / `presetSubtype`）只是注册表属性：
+     * 可查询、可在错误信息里展示，**不能作为入参键**（传三元组会抛错并列出可用名）。
+     */
     presetKey: string;
     /** Template family. */
     presetClass: 'entr' | 'emph' | 'exit' | 'path';
@@ -2930,12 +2936,32 @@ declare namespace PptxGenJS {
     presetSubtype: number;
     /** Template body with placeholders (`__ID__` / `__SPID__` / `__DUR__` / ...). */
     xml: string;
-    /** Provenance. */
-    source: 'sample' | 'derived' | 'handwritten';
+    /** 模板来源：语料重建之后只有 corpus 一种。 */
+    source: 'sample' | 'derived' | 'handwritten' | 'corpus';
     /** Source presetKey of a derived template. */
     sourcePresetKey?: string;
-    /** Default duration in milliseconds. */
+    /** 语料给出的默认时长（毫秒）—— 整条链的总长（D3-26）。 */
     defaultDuration: number;
+    /**
+     * 链的时间跨度（毫秒）：参与缩放的各段里 `max(该段 delay + 该段 dur)`。
+     *
+     * 跨度 ≠ 各段时长之和（`entrance_bounce` 跨度 2000 / 求和 4994）；它是引擎按
+     * `duration` 缩放整条链时的除数。与 `defaultDuration` 并存、互不覆盖。
+     */
+    chainLength: number;
+    /**
+     * 参与缩放的各段（按文档顺序，含不参与缩放的显隐段）。
+     *
+     * 这份数据由生成器固化；引擎按它换算每一段的新时长与新起始延时，
+     * **不在运行期解析模板 XML**（D3-27）。
+     */
+    segments: Array<{ dur: number; delay: number; scales: boolean }>;
+    /**
+     * 命中 hidden 语义那一处（把形状置为 hidden 的 `<p:set>`）的字面延时（毫秒）。
+     *
+     * 没命中 hidden 语义时缺省 —— 退场模板恒有值，其余模板恒缺省。
+     */
+    hiddenDelay?: number;
     /** Whether the body carries a formula. */
     hasFormula: boolean;
   }
@@ -2946,7 +2972,11 @@ declare namespace PptxGenJS {
     effect: string;
     /** Effect family. */
     type: 'in' | 'out' | 'attention' | 'path';
-    /** Hit presetKey list. */
+    /**
+     * 命中的实例键数组（语料 1:1 ⇒ 恒为长度 1）。
+     *
+     * 三元组只是属性不是入参：查表键与入参键都只能是实例键。
+     */
     presetKeys: string[];
     /** Direction. */
     direction?: AnimationDirection;
@@ -3007,7 +3037,7 @@ declare namespace PptxGenJS {
   /**
    * Animation configuration (Phase 3) — public input type.
    *
-   * Field-for-field mirror of `src/core-interfaces.ts`. Consumed by the engine
+   * Mirror of `src/core-interfaces.ts`（两份定义逐字一致）. Consumed by the engine
    * through `slide.genXmlAnimation(elId, config)` (D3-01).
    *
    *   - `effect` / `presetKey` are the two entrances to the same behaviour
@@ -3030,11 +3060,17 @@ declare namespace PptxGenJS {
     trigger?: 'click' | 'meantime' | 'auto';
     /** Expected effect family — has to match the resolved family (D3-18). */
     type?: 'in' | 'out' | 'attention' | 'path';
-    /** Easing function (D3-15): validated and passed through in Phase 3, rendered in Phase 4. */
-    easing?: string;
-    /** Fill behaviour; an explicit value wins over the derived one (D3-13). */
+    /**
+     * 缓动（D3-37）：只接受数值型 accel / decel（千分比 0–100000，落在 `<p:cTn>` 的
+     * 同名数值属性上）。不给时不改模板自带的 accel / decel。
+     */
+    easing?: { accel?: number; decel?: number };
+    /** Fill behaviour（D3-36）：默认保留模板自带的 hold，显式给出时按 config。 */
     fill?: 'hold' | 'remove';
-    /** Template parameters — keys and values are both strings. */
+    /**
+     * 模板参数（D3-38）：面已永久关闭 —— 任何键都会在渲染前抛错并点名，
+     * 参数已折进实例键名（如 `entrance_fade_from_bottom`）。空对象视同未给。
+     */
     params?: Record<string, string>;
     /** 方向（写法 A：顶层优先于 `extensions.effectOptions.direction`）。取值域见 `AnimationDirection`，由注册表的 assertDirection 校验。 */
     direction?: AnimationDirection;
