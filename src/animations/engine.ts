@@ -449,7 +449,10 @@ function effectCtnStart(xmlSegment: string): number {
  *
  * 为什么必须落 `<p:cBhvr>` 层：`accel` / `decel` 是**时长百分比**，而带 `presetID`
  * 的行为 par 层 cTn 没有 `dur`；`<p:cBhvr>` 层才有 `dur="__DUR__"`。真实样本里
- * `accel` / `decel` / `autoRev` 100% 出现在这一层，行为 par 层 0 次（103 条模板同结论）。
+ * `accel` / `decel` / `autoRev` 出现在这一层（103 条模板里 102 条如此）；**唯一
+ * 的例外是 `path_right`** —— 它把 `accel="50000" decel="50000"` 直接写在带
+ * `presetID` 的效果级 cTn 上（语料事实），所以效果级那一层也要参与清写
+ * （见 `applyBehaviorAttributes` 的第③步）。
  *
  * **跳过 `dur="1"` 的瞬时行为**：那是 `<p:set>`（切可见性）的写入，没有曲线可言；
  * 一张模板里往往既有 `<p:set>` 又有真正的 `animEffect`，不跳过就会把 accel
@@ -566,6 +569,22 @@ export function applyBehaviorAttributes(
   // 从后往前改：插入只会让**后面**的标签位移，倒序遍历保证前面的下标仍然有效。
   for (let i = targetStarts.length - 1; i >= 0; i--) {
     segment = rewriteCtnAttributes(segment, targetStarts[i], edits);
+  }
+
+  // ③ 效果级 cTn 上模板自带的 accel / decel 也要清掉。
+  //    `path_right` 是 103 条模板里唯一一条把 `accel="50000" decel="50000"`
+  //    直接写在带 presetID 的效果级 cTn 上的：行为层的清零够不着它 ⇒ 显式
+  //    清零后模板值原样留下（曲线被叠加，用户的「不要曲线」没兑现）。
+  //    这里只**清**（不写用户的值）：用户的曲线值落在行为层，效果级只需要
+  //    「模板自带的那条曲线不再生效」。没有这两个属性的模板逐字节不变。
+  if (wantsCurve && useBehaviorLayer && !fellBack) {
+    const effectStart = effectCtnStart(segment);
+    if (effectStart !== -1) {
+      segment = rewriteCtnAttributes(segment, effectStart, [
+        { name: 'accel', value: null },
+        { name: 'decel', value: null },
+      ]);
+    }
   }
 
   return segment;

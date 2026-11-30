@@ -172,6 +172,25 @@ const bounceCleared = build(base({ effect: 'entrance_bounce', duration: 1000, ea
 checkTrue('entrance_bounce 不给 easing：模板自带的 decel="50000" 仍在', bouncePlain.indexOf('decel="50000"') !== -1);
 checkTrue('entrance_bounce 取 0 ⇒ 模板自带的 decel 被清掉', bounceCleared.indexOf('decel="') === -1, bounceCleared.indexOf('decel="'));
 
+// path_right 是 103 条模板里唯一一条把 accel/decel 写在**效果级** cTn 上的：
+// 行为层的清零够不着它，显式清零必须连效果级一起清。
+const pathCleared = build(base({ effect: 'path_right', easing: { accel: 0, decel: 0 } })).xml;
+checkTrue(
+  'path_right 显式清零 ⇒ 整段不再有 accel/decel',
+  pathCleared.indexOf('accel="') === -1 && pathCleared.indexOf('decel="') === -1,
+  pathCleared.indexOf('accel="') !== -1 ? pathCleared.slice(pathCleared.indexOf('accel="') - 80, pathCleared.indexOf('accel="') + 40) : pathCleared.indexOf('decel="') !== -1 ? pathCleared.slice(pathCleared.indexOf('decel="') - 80, pathCleared.indexOf('decel="') + 40) : ''
+);
+checkTrue(
+  'path_right 不给 easing：模板自带的 accel/decel 仍原样保留（逐字节不变）',
+  countOf(pathPlain, 'accel="50000"') === 1 && countOf(pathPlain, 'decel="50000"') === 1
+);
+
+// 给了非零曲线时，模板自带的效果级曲线不能与用户的曲线叠加。
+const pathCurved = build(base({ effect: 'path_right', easing: { accel: 25000 } })).xml;
+check('path_right 显式给 accel=25000 ⇒ 整段只有 1 处 accel', countOf(pathCurved, 'accel="'), 1);
+checkTrue('path_right 显式给 accel=25000 ⇒ 该值就是 25000', pathCurved.indexOf('accel="25000"') !== -1);
+checkTrue('path_right 显式给 accel ⇒ 模板自带的 decel="50000" 被清掉', pathCurved.indexOf('decel="') === -1);
+
 // ── 4. resolveExtendedBehavior 的取值语义（D-15 / 口径决定 3、4、8）──────
 check(
   'repeatCount 是 API 语义（含首次，未乘 1000）',
