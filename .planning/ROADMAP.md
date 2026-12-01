@@ -126,9 +126,14 @@
   4. 配置里出现未识别的 `extensions` 字段（如上游 JSON 的 `originalEffect` / `sound`）时被忽略，生成过程不抛错、且不影响动画本身（上游 `pptist-react` 已删除 `extensions` 字段，库内扩展参数退化为顶层 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`）
   5. 未调用 `addAnimation` 的幻灯片，生成的 XML 与改动前逐字节一致 —— 不引入空 `<p:timing>`、不引入多余空白
 **Plans**: 4/4 plans complete
+**Wave 1**
 - [x] 04-01-PLAN.md
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [x] 04-02-PLAN.md
 - [x] 04-03-PLAN.md
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [x] 04-04-PLAN.md
 
 ### Phase 5: 静态校验、PowerPoint 实测与回归测试
