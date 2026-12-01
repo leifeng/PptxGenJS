@@ -244,6 +244,61 @@ for (const [effect, requestedType, expectedFamily] of [
   );
 }
 
+// ── 5b. 8 条 entrance_spin_* 与全库 103 键的跨家族 type（PRM-02 / D-20）────
+
+// 这 8 条名字在 entrance_* 族，presetClass 却是 emph —— 上游把它们放进入场面板
+// （type='in'），库内族是 attention。逐键断言「不抛错 + 族不变」，比 4 个样例更严。
+const SPIN_CROSS_FAMILY = [
+  'entrance_spin_full_ccw',
+  'entrance_spin_full_cw',
+  'entrance_spin_half_ccw',
+  'entrance_spin_half_cw',
+  'entrance_spin_quarter_ccw',
+  'entrance_spin_quarter_cw',
+  'entrance_spin_two_turns_ccw',
+  'entrance_spin_two_turns_cw',
+];
+
+// 取值式写法：解析抛错时记成具名 FAIL，而不是让整个套件崩掉（证据必须可读）。
+const tryResolve = (effect, type) => {
+  try {
+    return { value: registry.resolveEffect(effect, { type }), error: null };
+  } catch (error) {
+    return { value: null, error };
+  }
+};
+
+for (const name of SPIN_CROSS_FAMILY) {
+  const spin = tryResolve(name, 'in');
+  checkTrue(
+    `[${name}] 喂 type='in' 不抛错（上游面板分类）`,
+    spin.error === null,
+    spin.error ? spin.error.message : ''
+  );
+  check(`[${name}] 喂 type='in' 仍命中一条模板`, spin.value ? spin.value.templates.length : 0, 1);
+  check(`[${name}] 喂 type='in' 后族仍是 attention`, registry.getRegistryEntry(name).type, 'attention');
+}
+
+// 全量：103 条逐键喂一个「一定不符」的跨家族 type。任一条的族被改动、或哪条开始
+// 按 type 抛错，这个清单都会非空 —— 这才是「全库成立」的证据，而不是 4 个样例。
+const FAMILY_TYPES = ['in', 'out', 'attention', 'path'];
+const crossFamilyProblems = [];
+for (const effect of ALL) {
+  const ownFamily = registry.getRegistryEntry(effect).type;
+  const foreignType = FAMILY_TYPES.filter((type) => type !== ownFamily)[0];
+  try {
+    const resolved = registry.resolveEffect(effect, { type: foreignType });
+    if (!resolved.templates || resolved.templates.length !== 1) {
+      crossFamilyProblems.push(`${effect}: templates=${resolved.templates && resolved.templates.length}`);
+    }
+  } catch (error) {
+    crossFamilyProblems.push(`${effect}: threw ${error && error.message}`);
+  }
+  if (registry.getRegistryEntry(effect).type !== ownFamily) {
+    crossFamilyProblems.push(`${effect}: family=${registry.getRegistryEntry(effect).type}`);
+  }
+}
+check(`全部 ${ALL.length} 条喂跨家族 type 后模板仍是 1 条且族不变`, crossFamilyProblems, []);
 // ── 6. 原型名 / 保留属性名 ─────────────────────────────────────────────
 
 for (const name of ['toString', 'valueOf', 'hasOwnProperty']) {

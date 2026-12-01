@@ -136,6 +136,16 @@ check('名字前缀与 presetClass 不一致的条目恰好是 8 个 entrance_sp
 
 for (const name of SPIN_CROSS_FAMILY) {
   check(`[${name}] 的 type 是 attention（presetClass=emph）`, registry.ANIMATION_REGISTRY[name].type, 'attention');
+  // 上游把这 8 条放进**入场**面板（type='in'）：同一循环里紧挨着断言「喂 in 不抛错」，
+  // 让「族仍是 attention」与「type 被容忍」两句话无法被分开改回。
+  const spinAsEntrance = capture(() => registry.resolveEffect(name, { type: 'in' }));
+  checkTrue(
+    `[${name}] 喂 type='in' 不抛错（上游面板分类）`,
+    spinAsEntrance.error === null &&
+      Array.isArray(spinAsEntrance.value && spinAsEntrance.value.presetKeys) &&
+      spinAsEntrance.value.presetKeys.length > 0,
+    spinAsEntrance.error ? spinAsEntrance.error.message : ''
+  );
 }
 
 // ── 2. 每条条目的字段自洽 ────────────────────────────────────────────────
