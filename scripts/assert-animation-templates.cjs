@@ -163,21 +163,21 @@
  *
  * ── R5 只接受 effect 与 type（scripts/assert-registry-contract.cjs）──────────
  * AC-05 → scripts/assert-registry-contract.cjs · checkErrorContract
- *         （守卫顺序 type → direction → params；族不符 / 方向 / 参数三类文案）
+ *         （守卫顺序 direction → params；方向 / 参数两类文案；type 不再参与校验）
  *         ＋ checkD12Boundaries
  *         （任何 params 键一律被拒：错误码 E-ANIM-105，文案点名该键并含「库内 103 条模板无参数面」）
  *         · node scripts/assert-registry-contract.cjs
  * AC-32 → scripts/assert-registry-contract.cjs · checkErrorContract
- *         （type 与家族一致：entr↔in、emph↔attention、exit↔out、path↔path）
+ *         （type 已不校验：族恒由模板 presetClass 换算（entr↔in、emph↔attention、exit↔out、path↔path），跨家族不抛错且族不变）
  *         · node scripts/assert-registry-contract.cjs
  * AC-33 → scripts/assert-registry-contract.cjs · checkD12Boundaries
  *         （direction=null / '' 抛；params={} 不抛；缺省 opts 不抛）
  *         · node scripts/assert-registry-contract.cjs
  * AC-34 → scripts/assert-registry-contract.cjs · checkErrorContract
- *         （非法 type 抛错，文案列出可用 type）
+ *         （非法 type 不再抛错：字段不读不校验，跨家族与非法值都照常渲染）
  *         · node scripts/assert-registry-contract.cjs
  * AC-35 → scripts/assert-registry-contract.cjs · checkErrorContract
- *         （type 压过 direction/params、direction 压过 params 的两次顺序断言）
+ *         （direction 压过 params 的顺序断言；type 退出校验后不再参与顺序）
  *         · node scripts/assert-registry-contract.cjs
  *
  * ── R6 生成器独占 + --check 闸门（生成物闸门）──────────────────────────────
@@ -339,11 +339,11 @@
  *
  *  E-ANIM-101 未知名    → AC-04、AC-26、AC-27、AC-28、AC-30、AC-31
  *  E-ANIM-102 保留名    → AC-04、AC-26、AC-27
- *  E-ANIM-103 族不符    → AC-05、AC-32、AC-35
+ *  E-ANIM-103 族不符    → 定义保留、已无 throw 点（D-19 路线 A）；原断言 AC-05、AC-32、AC-35 已翻面为「不抛错 + 族不变」
  *  E-ANIM-104 direction 一律拒绝 → AC-05、AC-33、AC-35
  *  E-ANIM-105 params 被拒      → AC-05、AC-33、AC-35
  *  E-ANIM-106 未知 presetKey  → AC-04、AC-28、AC-31
- *  E-ANIM-107 非法 type       → AC-05、AC-34、AC-35
+ *  E-ANIM-107 非法 type       → 定义保留、已无 throw 点（D-19 路线 A）；原断言 AC-05、AC-34、AC-35 已翻面为「不抛错」
  *
  *  本对照注释只出现上面这七个错误码：既不含其它 E-ANIM 系列错误码，
  *  也不含本 harness 运行时代码里的「空 <p:attrName/>」错误码（那属于 harness 侧，
