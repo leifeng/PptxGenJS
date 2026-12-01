@@ -17,8 +17,6 @@ import {
   SLIDE_OBJECT_TYPES,
 } from './core-enums';
 import type {
-  AnimationConfig,
-  AnimationDirection,
   AnimationEntry,
   IPresentationProps,
   ISlideObject,
@@ -2094,25 +2092,6 @@ function readAnimationValidationSwitch(slide: PresSlide): boolean {
   }
 }
 
-/** 读一条配置里的方向键（顶层优先，其次 `extensions.effectOptions.direction`）。 */
-function readAnimationDirection(config: AnimationConfig): AnimationDirection | undefined {
-  const top = config.direction;
-  if (typeof top === 'string') {
-    return top.length > 0 ? top : undefined;
-  }
-  const extensions = config.extensions;
-  if (extensions && typeof extensions === 'object') {
-    const effectOptions = extensions.effectOptions as { direction?: AnimationDirection } | undefined;
-    if (effectOptions && typeof effectOptions === 'object') {
-      const nested = effectOptions.direction;
-      if (typeof nested === 'string' && nested.length > 0) {
-        return nested;
-      }
-    }
-  }
-  return undefined;
-}
-
 /**
  * 把一条动画配置解析成校验上下文里的一项。
  *
@@ -2143,10 +2122,10 @@ function resolveAnimationContextEffect(entry: AnimationEntry): AnimationValidati
     }
     if (typeof config.effect === 'string' && config.effect.length > 0) {
       // D-19 路线 A：type 不读、不验、不透传（族恒由注册表的 presetClass 决定）；
-      // 方向键的读取路径由 04-02 拆除。
+      // D-13 / D-17：`extensions` 的未知键在写盘期同样不被读取，方向面已退役（D-11）；
+      // 任何到达渲染前的 `direction` 都已由调用期校验拒绝（E-ANIM-104），写盘期没有读取路径。
       const resolved = resolveEffect(config.effect, {
         params: config.params,
-        direction: readAnimationDirection(config),
       });
       const presetKey = resolved.presetKeys[0];
       if (!presetKey) {
