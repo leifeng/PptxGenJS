@@ -407,29 +407,49 @@ function checkErrorContract(registryModule) {
     );
   }
 
-  // (3) 非法 type。
-  const invalidType = captureError('resolveEffect(exit_fade, type="bogus")', () =>
-    registryModule.resolveEffect('exit_fade', { type: 'bogus' })
+  // (3) 非法 type：D-19 路线 A 下 type 不读不验 —— 不再抛错，解析结果仍可用。
+  let ignoredInvalidTypeError = null;
+  let ignoredInvalidTypeResult = null;
+  try {
+    ignoredInvalidTypeResult = registryModule.resolveEffect('exit_fade', { type: 'bogus' });
+  } catch (error) {
+    ignoredInvalidTypeError = error;
+  }
+  checkTrue(
+    'resolveEffect(非法 type) 不抛错',
+    ignoredInvalidTypeError === null,
+    ignoredInvalidTypeError ? ignoredInvalidTypeError.message : ''
   );
-  checkErrorShape(
-    'resolveEffect(invalid type)',
-    invalidType,
-    'resolveEffect',
-    codes.INVALID_TYPE
+  check(
+    'resolveEffect(非法 type): presetKeys',
+    ignoredInvalidTypeResult.presetKeys,
+    ['exit_fade']
   );
   checkTrue(
-    'resolveEffect(invalid type): 文案列出可用 type',
-    invalidType.message.indexOf('可用 type') !== -1
+    'resolveEffect(非法 type): templates 长度为 1',
+    ignoredInvalidTypeResult.templates.length === 1
   );
 
-  // (4) 家族不符。
-  const mismatch = captureError('resolveEffect(exit_fade, type="in")', () =>
-    registryModule.resolveEffect('exit_fade', { type: 'in' })
-  );
-  checkErrorShape('resolveEffect(type mismatch)', mismatch, 'resolveEffect', codes.TYPE_MISMATCH);
+  // (4) 家族不符：同样不抛错 —— 条目的族仍取模板的 presetClass（exit ⇒ out）。
+  //     FAMILY_BY_CLASS 是本文件对 registry.ts 的镜像常量（只做 presetClass →
+  //     type 的换算，不构成第二份权威），这里直接拿它做对照。
+  let ignoredMismatchError = null;
+  let ignoredMismatchEntry = null;
+  try {
+    registryModule.resolveEffect('exit_fade', { type: 'in' });
+    ignoredMismatchEntry = registryModule.getRegistryEntry('exit_fade');
+  } catch (error) {
+    ignoredMismatchError = error;
+  }
   checkTrue(
-    'resolveEffect(type mismatch): 文案点名两个家族',
-    mismatch.message.indexOf('"out"') !== -1 && mismatch.message.indexOf('"in"') !== -1
+    'resolveEffect(跨家族 type) 不抛错',
+    ignoredMismatchError === null,
+    ignoredMismatchError ? ignoredMismatchError.message : ''
+  );
+  check(
+    'resolveEffect(跨家族 type): 条目的族仍是 out',
+    ignoredMismatchEntry.type,
+    FAMILY_BY_CLASS.exit
   );
 
   // (5) direction。
@@ -476,7 +496,8 @@ function checkErrorContract(registryModule) {
     presetKey.message.indexOf(`可用 presetKey（共 ${EXPECTED_AVAILABLE_NAME_COUNT} 个）：`) !== -1
   );
 
-  // 守卫顺序：type → direction → params（AC-35），先触发的独占报错。
+  // 守卫顺序：direction → params，先触发的独占报错；type 已不参与校验
+  //（D-19 路线 A：不读、不验、不透传）。
   const orderAll = captureError('resolveEffect(type+direction+params)', () =>
     registryModule.resolveEffect('exit_fade', {
       type: 'bogus',
@@ -484,7 +505,11 @@ function checkErrorContract(registryModule) {
       params: { foo: '1' },
     })
   );
-  check('resolveEffect(type 压过 direction/params): error.code', orderAll.code, codes.INVALID_TYPE);
+  check(
+    'resolveEffect(direction 压过 params，type 不参与): error.code',
+    orderAll.code,
+    codes.DIRECTION_REJECTED
+  );
 
   const orderTwo = captureError('resolveEffect(direction+params)', () =>
     registryModule.resolveEffect('exit_fade', { direction: 'left', params: { foo: '1' } })
