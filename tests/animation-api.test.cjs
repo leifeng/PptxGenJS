@@ -383,6 +383,52 @@ if (SlideClass) {
   check('整组都没有 elId 时共享组里的 elId', d3Slide._animationEntries.map((e) => e.elId), ['card-a', 'card-a']);
 }
 
+// ── 组 5b：上游 animations[] 整段原样传入（GEN-03 / D-02 / D-22）────────────
+
+// 上游（仓外 pptist-react 面板）给的是六字段全带的对象：id、elId、effect、type、
+// duration、trigger。这里逐字照搬，既不剥字段也不改写 effect —— 否则测的就是库内
+// 契约的自言自语，而不是「上游数组可用」。
+const UPSTREAM_ANIMATIONS = [
+  {
+    id: 'upstream-anim-1',
+    elId: 'card-a',
+    effect: 'entrance_fade',
+    type: 'in',
+    duration: 500,
+    trigger: 'click',
+  },
+  {
+    id: 'upstream-anim-2',
+    elId: 'card-b',
+    // 上游把 8 条陀螺旋放进入场面板：type 是 'in'，库内族却是 attention（emph）。
+    effect: 'entrance_spin_full_cw',
+    type: 'in',
+    duration: 700,
+    trigger: 'click',
+  },
+];
+
+if (SlideClass) {
+  const upSlide = realSlide([makeObject('text', 'card-a'), makeObject('text', 'card-b')]);
+  const upstreamFeed = capture(() => upSlide.addAnimation('card-a', UPSTREAM_ANIMATIONS));
+  checkTrue(
+    "上游 animations[] 六字段整段喂进 addAnimation 不抛错（含 type: 'in' 的陀螺旋）",
+    upstreamFeed.error === null,
+    messageOf(upstreamFeed.error)
+  );
+  check('上游 animations[] 收集区条数等于数组长度', upSlide._animationEntries.length, 2);
+  check(
+    '上游 animations[] 每条用自己的 elId（不是第一个参数）',
+    upSlide._animationEntries.map((entry) => entry.elId),
+    ['card-a', 'card-b']
+  );
+  check(
+    '上游 animations[] 的 effect 原样保留（零映射，D-18）',
+    upSlide._animationEntries.map((entry) => entry.config.effect),
+    ['entrance_fade', 'entrance_spin_full_cw']
+  );
+}
+
 // ── 组 6：genXmlAnimation 降级（D-04） ────────────────────────────────────
 
 if (SlideClass) {
@@ -768,6 +814,41 @@ async function writeTimeChecks() {
     const timing = xml.slice(xml.indexOf('<p:timing>'), xml.indexOf('</p:timing>'));
     checkTrue(
       'D-19：<p:timing> 里不出现独立的 type= 属性（type 不透传进产物）',
+      !/\stype="/.test(timing),
+      brief(timing.slice(0, 200))
+    );
+  }
+
+  // ── 上游 animations[]：从声明到写盘的端到端（GEN-03 / D-02 / D-22）──────
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    slide.addShape('rect', { id: 'card-b', x: 1, y: 3, w: 2, h: 1 });
+    slide.addAnimation('card-a', UPSTREAM_ANIMATIONS);
+
+    const xml = await writeSlideXml(pptx, 1);
+    checkTrue('上游数组：整页只有一棵 <p:timing>', (xml.match(/<p:timing>/g) || []).length === 1);
+    checkTrue(
+      '上游数组：带 presetID 的效果节点数等于数组长度',
+      effectCount(xml) === 2,
+      'effect count ' + effectCount(xml)
+    );
+    checkTrue(
+      '上游数组：第一条的族按模板 presetClass=entr',
+      xml.indexOf('presetClass="entr"') !== -1
+    );
+    checkTrue(
+      '上游数组：第二条的族按模板 presetClass=emph（不按上游 type 推）',
+      xml.indexOf('presetClass="emph"') !== -1
+    );
+    checkTrue(
+      '上游数组：上游 id 一个都不落 XML（D-22）',
+      xml.indexOf('upstream-anim-1') === -1 && xml.indexOf('upstream-anim-2') === -1
+    );
+    const timing = xml.slice(xml.indexOf('<p:timing>'), xml.indexOf('</p:timing>'));
+    checkTrue(
+      '上游数组：<p:timing> 里不出现独立的 type= 属性',
       !/\stype="/.test(timing),
       brief(timing.slice(0, 200))
     );
