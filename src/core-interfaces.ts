@@ -2257,10 +2257,11 @@ export interface AnimationConfig {
   /**
    * @deprecated 方向面已退役（D3-38）：方向折进了实例键名
    * （`entrance_fade_from_bottom` / `exit_zoom_out_right`）。
-   * 运行时**恒抛错**（`E-ANIM-104` / `DIRECTION_REJECTED`）——
-   * `validateAnimationConfig()` 与注册表的 `resolveEffect()` 都会在任何
-   * 渲染之前拒绝它，绝不静默忽略、绝不让它落到 XML 上。
-   * 要换方向请直接换带方向的键名。
+   * 运行时**恒抛错**，但**不带 `error.code`**：`slide.addAnimation()` 走
+   * `validateAnimationConfig()` 的 `engineError()`，只拼文案，不要按
+   * `error.code === 'E-ANIM-104'` 分支。`E-ANIM-104`（`DIRECTION_REJECTED`）
+   * 只在直接调用注册表的 `resolveEffect()` 时出现。
+   * 绝不静默忽略、绝不让它落到 XML 上；要换方向请直接换带方向的键名。
    */
   direction?: AnimationDirection;
   /** 播放总次数（含首次；落成 `repeatCount`）。≥1 的整数。 */
