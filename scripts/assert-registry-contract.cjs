@@ -420,14 +420,17 @@ function checkErrorContract(registryModule) {
     ignoredInvalidTypeError === null,
     ignoredInvalidTypeError ? ignoredInvalidTypeError.message : ''
   );
+  // 回归真的发生时 resolveEffect 可能返回 null（而不是抛错），先收成具名失败再解引用 ——
+  // 否则这两条断言会在上面「不抛错」通过之后崩成 TypeError，丢掉最有用的一句失败文案。
   check(
     'resolveEffect(非法 type): presetKeys',
-    ignoredInvalidTypeResult.presetKeys,
+    ignoredInvalidTypeResult ? ignoredInvalidTypeResult.presetKeys : null,
     ['exit_fade']
   );
   checkTrue(
     'resolveEffect(非法 type): templates 长度为 1',
-    ignoredInvalidTypeResult.templates.length === 1
+    Boolean(ignoredInvalidTypeResult) && ignoredInvalidTypeResult.templates.length === 1,
+    ignoredInvalidTypeResult ? '' : '解析结果为 null（回归：resolveEffect 不再返回条目）'
   );
 
   // (4) 家族不符：同样不抛错 —— 条目的族仍取模板的 presetClass（exit ⇒ out）。
@@ -448,7 +451,7 @@ function checkErrorContract(registryModule) {
   );
   check(
     'resolveEffect(跨家族 type): 条目的族仍是 out',
-    ignoredMismatchEntry.type,
+    ignoredMismatchEntry ? ignoredMismatchEntry.type : null,
     FAMILY_BY_CLASS.exit
   );
 
