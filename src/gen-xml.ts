@@ -2142,8 +2142,9 @@ function resolveAnimationContextEffect(entry: AnimationEntry): AnimationValidati
       };
     }
     if (typeof config.effect === 'string' && config.effect.length > 0) {
+      // D-19 路线 A：type 不读、不验、不透传（族恒由注册表的 presetClass 决定）；
+      // 方向键的读取路径由 04-02 拆除。
       const resolved = resolveEffect(config.effect, {
-        type: config.type,
         params: config.params,
         direction: readAnimationDirection(config),
       });
