@@ -12,7 +12,9 @@
  *      不给 easing 时模板自带的 accel / decel 逐字节不变；
  *   3. **PRM-04**：`extensions` 里未识别的字段被静默忽略 —— 不抛错、不告警、
  *      也不改变渲染结果；
- *   4. `extensions` 与顶层写同一组已知键时逐字节等价（顶层优先）。
+ *   4. `extensions` 与顶层写同一组已知键时逐字节等价（顶层优先）；
+ *   5. **写盘期**校验上下文不因未知 `extensions` 键降级（04-02）：`effects.length` 仍为 1，
+ *      于是 R6 / R7 在写盘期仍是 `pass` 而不是静默变 `na`。
  *
  * 口径来源：`.planning/phases/03-xml/03-CONTEXT.md` D3-37 / D3-38，
  * `.planning/phases/04-api/04-04-PLAN.md`（落层与单位）。
@@ -23,6 +25,9 @@ const path = require('path');
 const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs'));
 
 const engine = loadTsModule('src/animations/engine.ts');
+const genXmlModule = loadTsModule('src/gen-xml.ts');
+const validateModule = loadTsModule('src/animations/validate.ts');
+const SlideClass = loadTsModule('src/slide.ts').default;
 
 let failures = 0;
 let checks = 0;
@@ -352,5 +357,104 @@ for (const bad of [null, 'x', [], 42]) {
   check(`extensions=${JSON.stringify(bad)} 视同未给`, builtExt.xml === plainWipe.xml, true);
 }
 
+
+// ── 7. 写盘期校验上下文不降级（PRM-04 写盘期 / 04-02）──────────────────
+// 口径：配置里带未知 `extensions` 键（含已退役的 `effectOptions.direction`）时，写盘期的
+// ctx 必须保持完整（`effects.length === 1`），R6 / R7 才有数据可与渲染结果对照。
+// 改前实测：ctx 退化成只剩 `pageNumber`、R6 / R7 静默变 `na` —— 本节的非空洞依据。
+
+/** 造一个真的 Slide 实例（走类本身，而不是假对象）。 */
+function realWriteTimeSlide() {
+  const slide = new SlideClass({
+    addSlide: () => null,
+    getSlide: () => null,
+    presLayout: 'LAYOUT_16x9',
+    setSlideNum: () => undefined,
+    slideId: 1,
+    slideRId: 2,
+    slideNumber: 1,
+  });
+  slide._slideObjects = [{ _type: 'text', options: { id: 'card-a' } }];
+  return slide;
+}
+
+/** 写盘期的一页：加一条动画，取写盘期 ctx、警告与 `makeXmlSlide()` 的产出。 */
+function writeTimePage(extensions) {
+  const slide = realWriteTimeSlide();
+  const config = { effect: 'entrance_wipe_bottom', duration: 500 };
+  if (extensions !== undefined) config.extensions = extensions;
+  slide.addAnimation('card-a', config);
+  const ctx = genXmlModule.buildAnimationValidationContext(slide);
+  const warnings = slide.getAnimationWarnings();
+  let xml = null;
+  let thrown = null;
+  try {
+    xml = genXmlModule.makeXmlSlide(slide);
+  } catch (error) {
+    thrown = String(error && error.message);
+  }
+  return { ctx, warnings, xml, thrown };
+}
+
+/** 取某条规则的状态（规则不存在时返回 'missing'，不静默当通过）。 */
+function ruleStatusOf(report, rule) {
+  const found = (report.rules || []).filter((item) => item.rule === rule)[0];
+  return found ? found.status : 'missing';
+}
+
+const plainWrite = writeTimePage();
+const plainEffects = plainWrite.ctx.effects || [];
+const unknownWrite = writeTimePage({
+  effectOptions: { direction: 'right' },
+  sound: true,
+  originalEffect: 'fadeIn',
+});
+
+const unknownEffects = unknownWrite.ctx.effects || [];
+checkTrue('写盘期 ctx：干净页面的 effects 仍是数组', Array.isArray(plainWrite.ctx.effects));
+check('写盘期 ctx：干净页面的 effects.length', plainEffects.length, 1);
+checkTrue(
+  '写盘期 ctx：带未知 extensions 的页面 effects 仍是数组（改前只剩 pageNumber）',
+  Array.isArray(unknownWrite.ctx.effects),
+  JSON.stringify(unknownWrite.ctx)
+);
+check(
+  '写盘期 ctx：带未知 extensions 的页面 effects.length 仍为 1（改前实测 0）',
+  unknownEffects.length,
+  1
+);
+check('写盘期 ctx：presetClass 仍是 entr', (unknownEffects[0] || {}).presetClass, 'entr');
+check('写盘期 ctx：trigger 仍是 click', (unknownEffects[0] || {}).trigger, 'click');
+check('写盘期 ctx：segmentCount 仍是 1', (unknownEffects[0] || {}).segmentCount, 1);
+checkTrue(
+  '写盘期 ctx：不再写「有 N 条动画配置无法解析」的降级 warning',
+  JSON.stringify(unknownWrite.warnings).indexOf('条动画配置无法解析') === -1,
+  JSON.stringify(unknownWrite.warnings)
+);
+check(
+  '写盘期 ctx：未知 extensions 键对 ctx 零影响（两页 ctx 逐字段相同）',
+  JSON.stringify(unknownWrite.ctx),
+  JSON.stringify(plainWrite.ctx)
+);
+checkTrue(
+  '写盘期 ctx：两页写盘字节完全相同（未知 extensions 键不影响渲染）',
+  unknownWrite.xml === plainWrite.xml,
+  'plain=' + String(plainWrite.xml && plainWrite.xml.length) + ' ext=' + String(unknownWrite.xml && unknownWrite.xml.length)
+);
+
+// R6 / R7 的数据只在「整页 XML + ctx 同时在场」时才成立：单独调
+// buildAnimationValidationContext() 时这两条只能是 na（gen-xml.ts 的
+// buildRenderFailureReport 就用 '' 当 XML）。所以这里走 makeXmlSlide() 这条写盘路径。
+checkTrue(
+  '写盘期 R6/R7 不再是 na：makeXmlSlide() 不抛错（闸门通过）',
+  unknownWrite.thrown === null,
+  unknownWrite.thrown || ''
+);
+const writeTimeReport = validateModule.validateAnimationTiming(unknownWrite.xml || '', unknownWrite.ctx);
+check('写盘期 R6 的状态（改前为 na）', ruleStatusOf(writeTimeReport, 'R6'), 'pass');
+checkTrue('写盘期 R6 显式不是 na', ruleStatusOf(writeTimeReport, 'R6') !== 'na');
+check('写盘期 R7 的状态（改前为 na）', ruleStatusOf(writeTimeReport, 'R7'), 'pass');
+checkTrue('写盘期 R7 显式不是 na', ruleStatusOf(writeTimeReport, 'R7') !== 'na');
+check('写盘期报告 ok', writeTimeReport.ok, true);
 console.log(`\n${failures === 0 ? 'ALL ANIMATION EXTENDED TESTS PASS' : `${failures} FAILED`}: ${checks - failures}/${checks} checks passed`);
 process.exit(failures === 0 ? 0 : 1);
