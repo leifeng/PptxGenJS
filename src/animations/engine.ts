@@ -157,8 +157,9 @@ export type AnimationFamily = 'in' | 'out' | 'attention' | 'path';
  *
  * `type` 是调用方写的家族名（in / out / attention / path），`presetClass` 是模板库
  * 里的分类名（entr / exit / emph / path）；两边不同名，必须显式换算。
- * 效果名入口的家族由注册表给出，presetKey 入口的家族由模板的 `presetClass` 反推
- * （D3-18 的家族一致性校验就靠这两张表）。
+ * 效果名入口的家族由注册表给出，presetKey 入口的家族由模板的 `presetClass` 反推。
+ * 两张表只做 presetClass 与家族名的换算，不再服务任何 type 一致性校验
+ * （D-19 路线 A 已废止该校验）。
  */
 export const TYPE_TO_PRESET_CLASS: Record<AnimationFamily, string> = {
   in: PRESET_CLASS.ENTR,
@@ -657,7 +658,8 @@ export function applyBehaviorAttributes(
 /**
  * 取效果的家族（效果名入口看注册表，presetKey 入口看模板的 presetClass）。
  *
- * D3-18：家族决定 `fill` 的推导，也决定 `type` 校验时该跟谁比。
+ * D3-36：家族只服务 `fill` 推导；`type` 不再参与任何校验（D-19 路线 A：
+ * 调用方给的 type 不读、不验、不透传）。
  *
  * @param {AnimationConfig} config 一条配置
  * @param {string} presetKey 该效果解析出来的模板键
@@ -1097,8 +1099,9 @@ function resolveEffectConfig(config: AnimationConfig, api: string = 'genXmlAnima
 
   // 方向面已退役（D3-38）：方向折进实例键名，注册表自己拒绝 `direction` 与
   // 方向参数，错误原样上抛（D3-04 / T-03-08）。
+  // D-19 路线 A：type 不读、不验、不透传 —— 未识别的扩展字段一律忽略：不抛错、
+  // 不记 warning、不影响输出（SC4）；族恒由注册表的 presetClass 决定。
   const resolved = resolveEffect(effect as string, {
-    type: config.type,
     params: config.params,
   });
   // 幅度参数：只做取值校验（D-12）⇒ 告警。
@@ -1145,14 +1148,15 @@ function configSource(config: AnimationConfig): 'effect' | 'presetKey' {
 /**
  * 校验一条效果的配置（D3-16 / D3-18 / D3-15）。
  *
- * 先拒绝已退役的 `direction`（D3-38：方向折进实例键名），再按固定顺序校验五项：
- * **duration → delay → type → easing → params**。
+ * 先拒绝已退役的 `direction`（D3-38：方向折进实例键名），再按固定顺序校验四项：
+ * **duration → delay → easing → params**。
  * 任何一项不合法都抛 `ERROR: genXmlAnimation() error: <原因>`（D3-04 的错误契约）。
  *
  * 两条入口的分工：
- *   - **效果名入口**：`type` 与 `params` 由注册表在 `resolveEffect` 里校验过；
- *   - **presetKey 入口**：注册表没有这条路径 —— 家族由模板的 `presetClass` 反推；
- *     `params` 没有白名单（D3-38：任何键都被拒，不存在透传路径）。
+ *   - **效果名入口**：`params` 由注册表在 `resolveEffect` 里校验过；`type` 不被读
+ *     也不被校验（D-19 路线 A：族恒由 `presetClass` 决定）；
+ *   - **presetKey 入口**：注册表没有这条路径 —— `params` 没有白名单（D3-38：任何键
+ *     都被拒，不存在透传路径）。
  *
  * 未知的顶层键一律放过（D3-11：容忍 `id` / `groupId` / `extensions` 之类），
  * 而且它们不会被透传进 `<p:timing>`。
@@ -1227,19 +1231,7 @@ export function validateAnimationConfig(
     }
   }
 
-  // 3. type：效果名入口由注册表校验；presetKey 入口用模板的 presetClass 反推家族（D3-18）。
-  if (resolved.source === 'presetKey' && !isMissing(config.type)) {
-    const family = PRESET_CLASS_TO_TYPE[resolved.presetClass];
-    if (family && family !== config.type) {
-      throw engineError(
-        `type 与 presetKey 的家族不符：presetKey "${escapeForMessage(config.presetKey)}" 属于 "${family}"，` +
-          `却写成了 "${escapeForMessage(config.type)}"（文档 §8 第②项；可用 type：in、out、attention、path）。`,
-        api
-      );
-    }
-  }
-
-  // 4. easing：只接受数值型 { accel?, decel? }（千分比 0–100000，D3-37）。
+  // 3. easing：只接受数值型 { accel?, decel? }（千分比 0–100000，D3-37）。
   //    不再有 CSS 字符串面；缺省或空对象视同「不给」，不动模板自带的 accel / decel。
   if (!isMissing(config.easing)) {
     const easing = config.easing as unknown;
@@ -1274,7 +1266,7 @@ export function validateAnimationConfig(
     }
   }
 
-  // 5. params：D3-38 —— 面永久关闭。效果名入口已由注册表在解析阶段拒绝；
+  // 4. params：D3-38 —— 面永久关闭。效果名入口已由注册表在解析阶段拒绝；
   //    presetKey 入口在这里拒绝。空对象视同「未给」，零字节影响（PRM-01）。
   if (!isMissing(config.params)) {
     const params = config.params as unknown;
@@ -1980,7 +1972,7 @@ export function preparePageEffects(
     const resolved = resolveEffectConfig(config, api);
     const meta = resolved.templateRecords[0];
     // 效果解析成功之后、token 替换之前，先把这条配置校验一遍
-    // （duration / delay / type / easing / params）。配置是数组时，
+    // （duration / delay / easing / params）。配置是数组时，
     // 任何一条不合法都让整次调用抛错。
     validateAnimationConfig(
       config,
