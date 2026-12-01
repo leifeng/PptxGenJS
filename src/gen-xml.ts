@@ -2123,7 +2123,9 @@ function resolveAnimationContextEffect(entry: AnimationEntry): AnimationValidati
     if (typeof config.effect === 'string' && config.effect.length > 0) {
       // D-19 路线 A：type 不读、不验、不透传（族恒由注册表的 presetClass 决定）；
       // D-13 / D-17：`extensions` 的未知键在写盘期同样不被读取，方向面已退役（D-11）；
-      // 任何到达渲染前的 `direction` 都已由调用期校验拒绝（E-ANIM-104），写盘期没有读取路径。
+      // 顶层 `direction` 由调用期 validateAnimationConfig() 拒绝（文案不带 error.code）；
+      // 嵌套的 `extensions.effectOptions.direction` 已无读取路径，按未知扩展键静默忽略
+      // （D-13 / D-17，tests/animation-extended.test.cjs:388-393 已把它固定为预期行为）。
       const resolved = resolveEffect(config.effect, {
         params: config.params,
       });
