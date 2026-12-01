@@ -854,6 +854,76 @@ async function writeTimeChecks() {
     );
   }
 
+  // ── 上游形状 + 扩展参数：四个扩展属性照旧落地（PRM-03）──────────────────
+  {
+    const upstreamShape = {
+      id: 'upstream-anim-3',
+      elId: 'card-a',
+      effect: 'entrance_fade',
+      type: 'in',
+      duration: 500,
+      trigger: 'click',
+    };
+
+    const extrasPptx = new PptxGenJS();
+    const extrasSlide = extrasPptx.addSlide();
+    extrasSlide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    extrasSlide.addAnimation('card-a', {
+      ...upstreamShape,
+      repeatCount: 3,
+      autoReverse: true,
+      accelerate: 0.25,
+      decelerate: 0.5,
+    });
+    const extrasXml = await writeSlideXml(extrasPptx, 1);
+    checkTrue(
+      '上游形状 + repeatCount=3 ⇒ repeatCount="3000"',
+      extrasXml.indexOf('repeatCount="3000"') !== -1
+    );
+    checkTrue('上游形状 + autoReverse=true ⇒ autoRev="1"', extrasXml.indexOf('autoRev="1"') !== -1);
+    checkTrue('上游形状 + accelerate=0.25 ⇒ accel="25000"', extrasXml.indexOf('accel="25000"') !== -1);
+    checkTrue('上游形状 + decelerate=0.5 ⇒ decel="50000"', extrasXml.indexOf('decel="50000"') !== -1);
+
+    // 对照 1：同一配置去掉四个扩展字段 ⇒ 四处属性都不落（模板自带值不动）
+    const cleanPptx = new PptxGenJS();
+    const cleanSlide = cleanPptx.addSlide();
+    cleanSlide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    cleanSlide.addAnimation('card-a', upstreamShape);
+    const cleanXml = await writeSlideXml(cleanPptx, 1);
+    checkTrue('不给 repeatCount ⇒ 不落 repeatCount 属性', cleanXml.indexOf('repeatCount="') === -1);
+    checkTrue('不给 autoReverse ⇒ 不落 autoRev 属性', cleanXml.indexOf('autoRev="') === -1);
+    checkTrue('不给 accelerate ⇒ 不落 accel 属性', cleanXml.indexOf('accel="') === -1);
+    checkTrue('不给 decelerate ⇒ 不落 decel 属性', cleanXml.indexOf('decel="') === -1);
+    // 对照灵敏度：带四个扩展字段那次与干净那次确实不是同一串字节 —— 证明下面的
+    // 「逐字节相同」不是拿两串天生相同的文本在自证。
+    checkTrue('对照灵敏度：带扩展字段那次与干净那次确实不同字节', extrasXml !== cleanXml);
+
+    // 对照 2：同一上游形状再带一段未知 extensions ⇒ 逐字节相同、无降级 warning
+    const dirtyPptx = new PptxGenJS();
+    const dirtySlide = dirtyPptx.addSlide();
+    dirtySlide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    dirtySlide.addAnimation('card-a', {
+      ...upstreamShape,
+      extensions: {
+        effectOptions: { direction: 'right' },
+        sound: true,
+        originalEffect: 'fadeIn',
+        originalTrigger: 'afterPrevious',
+      },
+    });
+    const dirtyXml = await writeSlideXml(dirtyPptx, 1);
+    checkTrue(
+      '未知 extensions 不改变一个字节（与干净上游形状写盘逐字节相同）',
+      dirtyXml === cleanXml,
+      'clean ' + cleanXml.length + ' / dirty ' + dirtyXml.length
+    );
+    const dirtyWarnings = dirtySlide.getAnimationWarnings();
+    checkTrue(
+      '未知 extensions 不产生「条动画配置无法解析」降级 warning',
+      dirtyWarnings.every((note) => note.indexOf('无法解析') === -1),
+      brief(dirtyWarnings)
+    );
+  }
   // ── SC5：没有动画的页写出来也不含 <p:timing> ──────────────────────────
   {
     const pptx = new PptxGenJS();
