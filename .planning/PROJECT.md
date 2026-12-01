@@ -170,7 +170,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 |------|------|
 | 公开入口 | `slide.addAnimation(elId, config): this`（链式、调用即验）；`genXmlAnimation` 保留并标 `@deprecated` |
 | 写盘注入 | `<p:timing>` 由 `makeXmlSlide()` 写进 `slideX.xml`，位置在 `</p:clrMapOvr>` 之后；同页多次调用合并成同一棵 timing（SC1） |
-| 方向落地 | 写法 A（`config.direction`）换方向专属效果名；写法 B（`params` 方向变量）换 presetKey（`DIRECTION_PRESET_MAP`：wipe in down/up/right ⇒ `entr:22:4` / `entr:12:4` / `entr:29:0`） |
+| 方向落地 | 路线 A：方向已退役、折进实例键名（`entrance_fade_from_bottom` / `exit_zoom_out_right`）；两条旧写法 `config.direction` 与 `params` 都在渲染前被拒，绝不落到 XML 上 |
 | 扩展参数 | `repeatCount` → `repeatCount="N*1000"`（效果级 cTn）；`autoReverse` → `autoRev="1"`；`accelerate` / `decelerate` → `accel` / `decel`（行为级 cBhvr 层）；`easing` 映射见 Key Decisions |
 | 未知 `extensions` 字段 | 静默忽略、不抛错、不影响动画（PRM-04） |
 | 代码量 | 13 文件 +3244 / −136（引擎 +1018、`slide.ts` +210、测试 +1840） |
