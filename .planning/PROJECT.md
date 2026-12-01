@@ -161,7 +161,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 | 拼接入口 | `slide.genXmlAnimation(elId, config｜config[])` → 整棵 `<p:timing>` 字符串；引擎只有「一次收全部」一个入口，不导出 append 构建器 |
 | 触发树 | `planTriggerTree` 把 `click` / `meantime` / `auto` 规划成「组拥有者 + 嵌套子效果」；`meantime` / `auto` 只保留含 `presetID=` 的最内层行为 par，嵌进触发源中层 par 的 `<p:childTnLst>` |
 | 编号 | `<p:cTn @id>` 由单个计数器分配（页内唯一）；`<p:grpId>` 页内唯一，`<p:bldLst>` 可缺省（形状级动画无 `<p:bldLst>` 时不校验一一对应），有 `<p:bldLst>` 时与 `<p:bldP>` 双向覆盖；`<p:spid>` = 对象下标 + 2 |
-| 参数面 | `duration` 必填（报错带该模板默认时长）/ `delay` / `type` 与家族一致 / `easing` 校验 / `params` 白名单 / `fill` 定点覆写 |
+| 参数面 | `duration` 必填（报错带该模板默认时长）/ `delay` / `type` 容忍但不生效（族恒由 `presetClass` 决定）/ `easing` 只收数值型 `accel` 与 `decel` / `params` 面永久关闭（任何键都被拒，白名单为空）/ `fill` 定点覆写 |
 | 阶段验证 | 53/57 must-haves verified；9 项须由真实 PowerPoint 确认（本机 COM 自动化不可用）⇒ 状态 `human_needed`，defer 到 Phase 5 |
 
 **Phase 4 交付（2026-11-18，4 个计划 / 4 个 wave，验证 passed 32/32 must-haves）：**

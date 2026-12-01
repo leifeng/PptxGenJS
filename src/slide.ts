@@ -299,9 +299,12 @@ export default class Slide {
   /**
    * 给目标对象添加动画效果（Phase 4 / GEN-03，D-01 / D-02）。
    *
-   * **调用即校验**（D-05）：效果名、type 与家族是否一致、参数键与取值、
-   * duration、delay、trigger、easing、fill —— 任何一条不合法当场抛错，
+   * **调用即校验**（D-05）：效果名、参数键与取值、duration、delay、trigger、
+   * easing、fill —— 任何一条不合法当场抛错，
    * 错误前缀是 `ERROR: addAnimation() error: <原因>`。
+   *
+   * `type` 不在校验项之列：它被容忍但不生效，族恒由注册表条目的
+   * `presetClass` 决定（D-19 路线 A）—— 传错既不抛错也不告警。
    *
    * **不**在调用时解析 elId → 数字 spid：调用时目标对象可能还没被加进来
    * （D-05），真正的解析推迟到写盘（D-06）。
