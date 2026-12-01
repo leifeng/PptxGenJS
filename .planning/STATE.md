@@ -6,10 +6,10 @@ current_phase: 04
 current_phase_name: 幻灯片动画 API、写盘注入与扩展参数
 status: executing
 stopped_at: Phase 04 context refreshed (upstream pptist-react contract caliber)
-last_updated: "2026-12-01T14:38:00.000Z"
+last_updated: "2026-12-01T14:40:01.000Z"
 last_activity: 2026-12-01
-last_activity_desc: "Phase 04 plan 04-02 complete — write-time direction read path removed"
-state_head: a9c7f5cf6bf780f2008992c96c6400260f9243af
+last_activity_desc: "Phase 04 plan 04-03 complete — public docs and type mirrors aligned to route A"
+state_head: 4bf96f607c431dd609b762d57eee4c4428af7ec8
 progress:
   total_phases: 4
   completed_phases: 4
@@ -169,13 +169,13 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 04 (幻灯片动画 API、写盘注入与扩展参数) — EXECUTING
-Plan: 2 of 4
+Plan: 3 of 4
 Total Plans in Phase: 4
 Status: Executing Phase 04
-Last activity: 2026-12-01 — Phase 04 plan 04-02 complete
-Last Activity Description: 04-02 拆掉写盘期方向读取路径，R6 / R7 不再静默变 na
+Last activity: 2026-12-01 — Phase 04 plan 04-03 complete
+Last Activity Description: 04-03 把公开类型镜像 / JSDoc / 守卫注释表 / PROJECT.md 改到路线 A 口径
 
-Progress: [████████████████░░░░] 19/24 plans ([██████████] 100%)
+Progress: [█████████████████░░░] 20/24 plans ([██████████] 100%)
 
 ## Operator Next Steps
 
