@@ -20,13 +20,18 @@
  *     旧的三元组键（`entr:10:0`）不再是键 —— 三元组放在条目的
  *     `presetClass` / `presetId` / `presetSubtype` 字段上，供对照与校验使用。
  *
- * 三道输入守卫继续保留：
+ * 两道输入守卫继续保留：
  *
  *   1. 原型防御 —— 注册表用 `Object.create(null)` 建，查表走
  *      `Object.prototype.hasOwnProperty.call()`，并在查表之前先拒绝
  *      `__proto__` / `constructor` / `prototype`；
- *   2. 家族一致 —— `opts.type` 必须与条目家族一致（文档 §8 第②项）；
- *   3. 参数白名单 —— 本轮白名单为空：任何参数键都报错，值不校验（先过不了键）。
+ *   2. 参数白名单 —— 本轮白名单为空：任何参数键都报错，值不校验（先过不了键）。
+ *
+ * `opts.type` 不读、不验、不采信（D-19 路线 A）：族恒等于条目的 `presetClass`
+ * （`entr`⇒`in`、`emph`⇒`attention`、`exit`⇒`out`、`path`⇒`path`）。上游按 UI
+ * 面板分组给出的 `type` 与 OOXML 家族语义并不对齐 —— 8 条 `entrance_spin_*` 上游
+ * 归 `in`、库内族是 `attention` —— 拿它做校验面只会把上游的分类差异变成渲染前
+ * 的硬失败，而它对渲染结果没有任何影响。
  *
  * 未知名字一律抛错并列出全部可用取值，绝不静默降级到「最接近的」模板（D-15）。
  *
@@ -162,7 +167,12 @@ export interface EffectMapping {
 
 /** `resolveEffect()` 的选项。 */
 export interface ResolveOptions {
-  /** 期望的效果家族（必须与条目一致）。 */
+  /**
+   * 调用方给的家族名 —— **被忽略**（D-19 路线 A）。
+   *
+   * 字段保留只为不改变已发布的类型面：传任何取值（含非法字面量与跨家族值）
+   * 都不改变解析结果，族恒由条目的 `presetClass` 决定。
+   */
   type?: 'in' | 'out' | 'attention' | 'path';
   /** 方向 —— 语料重建后已折进键名，传了会被拒绝。 */
   direction?: AnimationDirection;
@@ -248,11 +258,6 @@ const VALID_DIRECTIONS: AnimationDirection[] = [
 ];
 
 /**
- * 合法的 `type` 取值（四个家族名，ASCII、大小写敏感）。
- */
-const VALID_TYPES: ReadonlyArray<EffectMapping['type']> = ['in', 'out', 'attention', 'path'];
-
-/**
  * 机器可读的错误码（D-10）。
  *
  * 一个码对应一个错误站点：码挂在 `error.code` 上，文案首部带 `[<code>]` 标记，
@@ -266,7 +271,7 @@ const ERROR_CODES = Object.freeze({
   UNKNOWN_EFFECT: 'E-ANIM-101',
   /** 保留名：`__proto__` / `constructor` / `prototype`（原型链防御）。 */
   RESERVED_NAME: 'E-ANIM-102',
-  /** 家族不符：`opts.type` 与条目家族不一致。 */
+  /** 家族不符：`opts.type` 与条目家族不一致 —— D-19 路线 A 下定义保留，已无 throw 点。 */
   TYPE_MISMATCH: 'E-ANIM-103',
   /** 方向被拒：方向已折进键名，不再单独传。 */
   DIRECTION_REJECTED: 'E-ANIM-104',
@@ -274,7 +279,7 @@ const ERROR_CODES = Object.freeze({
   PARAMS_REJECTED: 'E-ANIM-105',
   /** 未知 presetKey：模板键不在四张模板表里。 */
   UNKNOWN_PRESET_KEY: 'E-ANIM-106',
-  /** 非法 type：不是 in / out / attention / path 四个家族名之一。 */
+  /** 非法 type：不是 in / out / attention / path 四个家族名之一 —— 定义保留，已无 throw 点。 */
   INVALID_TYPE: 'E-ANIM-107',
 });
 
@@ -538,10 +543,12 @@ export function getEffectByPreset(
 /**
  * 把效果名解析成模板。
  *
- * 本层只接触 `effect` / `type` / `direction` / `params` 四个输入：
+ * 本层只接触 `effect` / `direction` / `params` 三个输入：
  *
  *   - ① 效果名在注册表里且大小写敏感；
- *   - ② `type` 必须与效果家族一致（文档 §8 第②项）；
+ *   - ② `type` 被**忽略**（D-19 路线 A）：容忍但不生效 —— 不读、不验、不记
+ *     warning，族恒由条目的 `presetClass` 决定（`entr`⇒in、`emph`⇒attention、
+ *     `exit`⇒out、`path`⇒path）；
  *   - ⑧ 方向不再单独写 —— 键名自带方向（文档 §5），传 `direction` 直接报错。
  *
  * 语料重建后没有降级映射、没有组合体、没有参数面：命中就是 1:1。
@@ -549,32 +556,13 @@ export function getEffectByPreset(
  * @param {string} effect 效果名（实例键）
  * @param {ResolveOptions} [opts] 选项；传 `null` 等同于不传（缺省归一，不新增错误码）
  * @returns {ResolveResult} 解析结果
- * @throws {Error} 效果名不存在、type 不匹配、方向或参数不合法时抛错
+ * @throws {Error} 效果名不存在、方向或参数不合法时抛错
  */
 export function resolveEffect(effect: string, opts?: ResolveOptions | null): ResolveResult {
   const options: ResolveOptions = opts || {};
   const entry = getRegistryEntry(effect);
   if (!entry) {
     throw unknownEffectError(effect);
-  }
-
-  if (options.type !== undefined) {
-    if (VALID_TYPES.indexOf(options.type) === -1) {
-      throw resolverError(
-        'resolveEffect',
-        `效果 "${escapeForMessage(effect)}" 的 type "${escapeForMessage(options.type)}" 不是合法的家族名。` +
-          `可用 type：${VALID_TYPES.join('、')}。`,
-        ERROR_CODES.INVALID_TYPE
-      );
-    }
-    if (options.type !== entry.type) {
-      throw resolverError(
-        'resolveEffect',
-        `效果 "${escapeForMessage(effect)}" 属于 "${entry.type}"，却被请求为 "${options.type}"。` +
-          `type 必须与效果家族一致（文档 §8 第②项；可用 type：${VALID_TYPES.join('、')}）。`,
-        ERROR_CODES.TYPE_MISMATCH
-      );
-    }
   }
 
   if (options.direction !== undefined) {

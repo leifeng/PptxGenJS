@@ -273,14 +273,17 @@ checkTrue(
   params.error ? params.error.message : ''
 );
 
-const typeMismatch = capture(() => registry.resolveEffect('entrance_fade', { type: 'out' }));
+// D-19 路线 A：type 不读不验 —— 跨家族的 type 不再抛错，族仍取模板的 presetClass。
+const typeIgnored = capture(() => registry.resolveEffect('entrance_fade', { type: 'out' }));
 checkTrue(
-  'type 与效果家族不符时报 E-ANIM-103',
-  typeMismatch.error !== null &&
-    typeMismatch.error.message.indexOf('E-ANIM-103') !== -1 &&
-    typeMismatch.error.message.indexOf('属于 "in"') !== -1 &&
-    typeMismatch.error.message.indexOf('请求为 "out"') !== -1,
-  typeMismatch.error ? typeMismatch.error.message : ''
+  'type 与效果家族不符时不再抛错（D-19 路线 A）',
+  typeIgnored.error === null,
+  typeIgnored.error ? typeIgnored.error.message : ''
+);
+check(
+  'entrance_fade 的族仍是 presetClass 给出的 in',
+  registry.getRegistryEntry('entrance_fade').type,
+  'in'
 );
 
 const legacyPresetKey = capture(() => registry.getTemplateByPresetKey('entr:10:0'));

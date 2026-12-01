@@ -9,7 +9,7 @@
  *   3. `easing` 只接受数值型 `{ accel?, decel? }`（千分比 0–100000），
  *      CSS 字符串（ease-in / linear…）一律拒绝（D3-37）；
  *   4. 未知效果名的错误信息列全 103 个实例键；大小写敏感；
- *   5. type 必须与效果家族一致；原型名 / 保留属性名走防御分支。
+ *   5. type 被忽略（D-19 路线 A：族恒由 presetClass 决定）；原型名 / 保留属性名走防御分支。
  *
  * Run with: `node tests/animation-params.test.cjs`
  */
@@ -224,28 +224,25 @@ for (const name of ['Entrance_Fade', 'ENTRANCE_FADE', 'entrance_Fade']) {
   );
 }
 
-// ── 5. type 必须与效果家族一致（§8 第②项）─────────────────────────────
+// ── 5. type 被忽略，族由 presetClass 决定（D-19 路线 A）─────────────────
 
-expectThrow(
-  'entrance_fade 请求成 out 抛 E-ANIM-103',
-  () => registry.resolveEffect('entrance_fade', { type: 'out' }),
-  ['E-ANIM-103', '属于 "in"', '请求为 "out"']
-);
-expectThrow(
-  'exit_fade 请求成 in 抛 E-ANIM-103',
-  () => registry.resolveEffect('exit_fade', { type: 'in' }),
-  ['E-ANIM-103', '属于 "out"', '请求为 "in"']
-);
-expectThrow(
-  'path_right 请求成 attention 抛 E-ANIM-103',
-  () => registry.resolveEffect('path_right', { type: 'attention' }),
-  ['E-ANIM-103', '属于 "path"', '请求为 "attention"']
-);
-expectThrow(
-  'entrance_spin_full_cw 的 type 是 attention（presetClass=emph）',
-  () => registry.resolveEffect('entrance_spin_full_cw', { type: 'in' }),
-  ['E-ANIM-103', '属于 "attention"', '请求为 "in"']
-);
+// 跨家族 / 非法 type 都不再抛错：命中照旧，族恒取模板的 presetClass
+//（§8 第②项已废止；8 条 entrance_spin_* 上游归 in、库内族是 attention）。
+for (const [effect, requestedType, expectedFamily] of [
+  ['entrance_fade', 'out', 'in'],
+  ['exit_fade', 'in', 'out'],
+  ['path_right', 'attention', 'path'],
+  ['entrance_spin_full_cw', 'in', 'attention'],
+]) {
+  const resolved = registry.resolveEffect(effect, { type: requestedType });
+  check(`[${effect}] 跨家族 type 仍命中一条模板`, resolved.templates.length, 1);
+  check(`[${effect}] 跨家族 type 不改变 presetKeys`, resolved.presetKeys, [effect]);
+  check(
+    `[${effect}] 族仍是 presetClass 给出的 ${expectedFamily}`,
+    registry.getRegistryEntry(effect).type,
+    expectedFamily
+  );
+}
 
 // ── 6. 原型名 / 保留属性名 ─────────────────────────────────────────────
 

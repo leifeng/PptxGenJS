@@ -311,10 +311,18 @@ if (SlideClass) {
     messageOf(unknownEffect.error)
   );
 
-  const badType = capture(() =>
-    vSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, type: 'out' })
+  // D-19 路线 A：type 不读不验不透传 —— 跨家族的 type 在调用期不再抛错。
+  // 用独立的 slide：vSlide 的收集区必须保持为空（下面的断言要它仍是 0）。
+  const typeSlide = realSlide([makeObject('text', 'card-a')]);
+  const ignoredType = capture(() =>
+    typeSlide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, type: 'out' })
   );
-  checkTrue('type 与效果家族不符时抛错', badType.error !== null, messageOf(badType.error));
+  checkTrue(
+    'type 与效果家族不符时不再抛错（D-19 路线 A）',
+    ignoredType.error === null,
+    messageOf(ignoredType.error)
+  );
+  check('跨家族 type 的配置照样进了收集区', typeSlide._animationEntries.length, 1);
 
   const badElIdType = capture(() => vSlide.addAnimation(42, { effect: 'entrance_fade', duration: 500 }));
   checkTrue(
@@ -733,6 +741,35 @@ async function writeTimeChecks() {
     checkTrue(
       'SC1：timing 段落标签自闭合（<p:timing> 与 </p:timing> 各一个）',
       (xml.match(/<p:timing>/g) || []).length === (xml.match(/<\/p:timing>/g) || []).length
+    );
+  }
+
+  // ── D-19 路线 A：跨家族 type 走完调用 → 写盘，字节仍按 presetClass ──────
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addShape('rect', { id: 'card-a', x: 1, y: 1, w: 2, h: 1 });
+    // 上游按 UI 面板分组给的 type='out'；库内族恒取 entrance_fade 的 presetClass=entr。
+    slide.addAnimation('card-a', { effect: 'entrance_fade', duration: 500, type: 'out' });
+
+    const xml = await writeSlideXml(pptx, 1);
+    checkTrue(
+      'D-19：跨家族 type 的页面仍只有一棵 <p:timing>',
+      (xml.match(/<p:timing>/g) || []).length === 1
+    );
+    checkTrue(
+      'D-19：族属性 presetClass 仍取模板自带值 entr',
+      xml.indexOf('presetClass="entr"') !== -1
+    );
+    // 断言面收在 <p:timing> 子树里：页面自己的形状标记会带 type= 属性（如
+    // <a:headEnd type="none"/>），那是与动画无关的既有产物。
+    // 属性名后缀不算：nodeType=" 与 presetSubtype=" 都含 type= 子串，只有被空白
+    // 界定的独立 type 属性才叫透传 —— 归零即证明 type 没有进动画 XML。
+    const timing = xml.slice(xml.indexOf('<p:timing>'), xml.indexOf('</p:timing>'));
+    checkTrue(
+      'D-19：<p:timing> 里不出现独立的 type= 属性（type 不透传进产物）',
+      !/\stype="/.test(timing),
+      brief(timing.slice(0, 200))
     );
   }
 
