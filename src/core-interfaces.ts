@@ -1995,8 +1995,11 @@ export interface PresSlide extends SlideBaseProps {
   /**
    * 给目标对象添加动画效果（Phase 4 / GEN-03）。
    *
-   * 调用即校验（效果名 / type 与家族 / 参数键与取值 / duration / delay /
-   * trigger / easing / fill），目标 ID → spid 的解析推迟到写盘时（D-05）。
+   * 调用即校验（效果名 / 参数键与取值 / duration / delay / trigger / easing /
+   * fill），目标 ID → spid 的解析推迟到写盘时（D-05）。
+   *
+   * `type` **不在**校验项之列：它被容忍但不生效，族恒由命中条目的
+   * `presetClass` 决定（D-19 路线 A）—— 传错既不抛错也不告警。
    *
    * 可选：`masterSlide` 的构造点（`src/pptxgen.ts`）不带动画入口，
    * 与收集区一样按「可缺席」处理（口径 6）。
@@ -2183,7 +2186,12 @@ export interface EffectMapping {
 
 /** Options of `resolveEffect()`. */
 export interface ResolveOptions {
-  /** Expected effect family. */
+  /**
+   * 容忍但不生效（D-19 / D-21 路线 A）：族恒由命中条目的 `presetClass` 决定
+   * （`entr` → `in`、`emph` → `attention`、`exit` → `out`、`path` → `path`），
+   * 本字段不读、不校验、不透传 —— 传跨家族的 `type` 既不抛错也不告警。
+   * 字段保留只为让上游载荷（`PPTAnimation.type`）直接赋值不报编译错。
+   */
   type?: 'in' | 'out' | 'attention' | 'path';
   /** Expected direction. */
   direction?: AnimationDirection;
@@ -2227,7 +2235,12 @@ export interface AnimationConfig {
   delay?: number;
   /** Trigger kind; defaults to `click`. */
   trigger?: 'click' | 'meantime' | 'auto';
-  /** Expected effect family — has to match the resolved family (D3-18). */
+  /**
+   * 容忍但不生效（D-19 / D-21 路线 A）：族恒等于模板 `presetClass` 的换算结果
+   * （`entr` → `in`、`emph` → `attention`、`exit` → `out`、`path` → `path`）；
+   * 传跨家族的 `type` 不抛错、不告警、不影响渲染。
+   * 保留是为了让上游载荷直接赋值不报编译错；索引签名同样容忍它。
+   */
   type?: 'in' | 'out' | 'attention' | 'path';
   /**
    * 缓动（D3-37）：只接受数值型 accel / decel（千分比 0–100000，落在 `<p:cTn>` 的

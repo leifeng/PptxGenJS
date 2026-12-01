@@ -2791,11 +2791,15 @@ declare namespace PptxGenJS {
     /**
      * Add an animation effect to an element of this Slide (Phase 4 / GEN-03).
      *
-     * The configuration is validated **immediately** (effect name, `type` vs.
-     * effect family, parameter keys and values, `duration`, `delay`,
-     * `trigger`, `easing`, `fill`). The target's custom `id` is resolved to
-     * the numeric `spid` only when the deck is written out, because the
-     * element may not exist yet at call time.
+     * The configuration is validated **immediately** (effect name, parameter
+     * keys and values, `duration`, `delay`, `trigger`, `easing`, `fill`).
+     * The target's custom `id` is resolved to the numeric `spid` only when
+     * the deck is written out, because the element may not exist yet at call
+     * time.
+     *
+     * `type` is **not** on that list: it is tolerated but has no effect — the
+     * family always comes from the matched entry's `presetClass` (D-19 route
+     * A), so a cross-family `type` neither throws nor warns.
      *
      * Every animation declared on a slide is collected in call order and
      * written out as a single `<p:timing>` tree.
@@ -3002,7 +3006,12 @@ declare namespace PptxGenJS {
 
   /** Options of `resolveEffect()`. */
   export interface ResolveOptions {
-    /** Expected effect family. */
+    /**
+     * 容忍但不生效（D-19 / D-21 路线 A）：族恒由命中条目的 `presetClass` 决定
+     * （`entr` → `in`、`emph` → `attention`、`exit` → `out`、`path` → `path`），
+     * 本字段不读、不校验、不透传 —— 传跨家族的 `type` 既不抛错也不告警。
+     * 字段保留只为让上游载荷（`PPTAnimation.type`）直接赋值不报编译错。
+     */
     type?: 'in' | 'out' | 'attention' | 'path';
     /** Expected direction. */
     direction?: AnimationDirection;
@@ -3046,7 +3055,12 @@ declare namespace PptxGenJS {
     delay?: number;
     /** Trigger kind; defaults to `click`. */
     trigger?: 'click' | 'meantime' | 'auto';
-    /** Expected effect family — has to match the resolved family (D3-18). */
+    /**
+     * 容忍但不生效（D-19 / D-21 路线 A）：族恒等于模板 `presetClass` 的换算结果
+     * （`entr` → `in`、`emph` → `attention`、`exit` → `out`、`path` → `path`）；
+     * 传跨家族的 `type` 不抛错、不告警、不影响渲染。
+     * 保留是为了让上游载荷直接赋值不报编译错；索引签名同样容忍它。
+     */
     type?: 'in' | 'out' | 'attention' | 'path';
     /**
      * 缓动（D3-37）：只接受数值型 accel / decel（千分比 0–100000，落在 `<p:cTn>` 的
