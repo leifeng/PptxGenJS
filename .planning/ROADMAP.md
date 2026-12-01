@@ -23,7 +23,7 @@
 
 - [x] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 81 条占位符化模板（样本共 82 个容器，其中 `entr:24:0` 因那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），并为传入参数说明文档的 117 个效果名各建一条映射（效果名 ↔ presetKey ↔ 模板） (completed 2026-11-16)
 - [x] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `grpId` 页内唯一（`<p:bldLst>` 默认不输出，见 D3-33 / D3-34）（2026-11-17 的 4 计划轮已作废归档；2026-11-27 按 104 页 WPS 语料重建口径重规划为 6 个计划，待执行 / 待阶段验证） (completed 2026-11-30)
-- [x] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向 / 重复 / 倒放 / 加减速等扩展参数一并渲染 (completed 2026-11-18)
+- [x] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向（折进效果名）/ 重复 / 倒放 / 加减速等扩展参数一并渲染；上游 `pptist-react` 的 103 个规范键与库内实例键一一对应，上游动画契约可原样传入 (completed 2026-11-18；2026-12-01 按上游契约简化重讨论)
 - [x] **Phase 5: 静态校验、PowerPoint 实测与回归测试** - 静态校验清单、真实 PowerPoint 打开并回读 `MainSequence` 计数、`npm test` 回归 (completed 2026-11-20)
 
 ## v1.1 阶段切分依据
@@ -120,10 +120,10 @@
 **Depends on**: Phase 3
 **Requirements**: GEN-03, PRM-02, PRM-03, PRM-04
 **Success Criteria** (what must be TRUE):
-  1. 开发者调用 `slide.addAnimation('card-a', {effect:'fadeIn', trigger:'click'})` 后写盘，生成的 `slideX.xml` 里含完整 `<p:timing>`；同一页多次 `addAnimation` 的效果合并进同一棵 `<p:timing>`，页内 `cTn@id` 与 `grpId` 仍唯一且与 `<p:bldLst>` 一一对应
-  2. 方向按传入文档 §5.2 的两种写法生效：写法 A 换用带方向的独立效果名（如 `fadeIn` + `right` → `fadeInLeft`），写法 B 由 `fx*` 家族的 `params` 方向变量决定（如 `--ppt-reveal-pos`、`--ppt-motion-x`）
+  1. 开发者调用 `slide.addAnimation('card-a', {effect:'entrance_fade', trigger:'click'})` 后写盘，生成的 `slideX.xml` 里含完整 `<p:timing>`；同一页多次 `addAnimation` 的效果合并进同一棵 `<p:timing>`，页内 `cTn@id` 与 `grpId` 仍唯一；`<p:bldLst>` 缺省不输出，输出时与 `<p:bldP>` 双向覆盖（D3-33 / D3-34 口径）
+  2. 方向由**效果名本身**表达 —— 方向折进实例键名（如 `entrance_fly_left` / `entrance_wipe_bottom` / `exit_zoom_out_bottom`），不再有独立的 `direction` 字段，也不再有 `params` 方向变量面（D3-38 / D3-39 口径；传 `direction` 或任何 `params` 键一律抛错）
   3. `repeatCount` / `autoReverse` / `accelerate` / `decelerate` 被渲染进行为树对应属性（如 `repeatCount`、`autoRev`、`accel`、`decel`）
-  4. 配置里出现未识别的 `extensions` 字段（如上游 JSON 的 `originalEffect` / `sound`）时被忽略，生成过程不抛错、且不影响动画本身
+  4. 配置里出现未识别的 `extensions` 字段（如上游 JSON 的 `originalEffect` / `sound`）时被忽略，生成过程不抛错、且不影响动画本身（上游 `pptist-react` 已删除 `extensions` 字段，库内扩展参数退化为顶层 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`）
   5. 未调用 `addAnimation` 的幻灯片，生成的 XML 与改动前逐字节一致 —— 不引入空 `<p:timing>`、不引入多余空白
 **Plans**: 4/4 plans complete
 - [x] 04-01-PLAN.md

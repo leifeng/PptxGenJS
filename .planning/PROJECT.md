@@ -188,7 +188,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 | 库内容错修正 | `emph:1:2` / `emph:7:2` 补 `grpId="__GRPID__"`（方向 A，模板侧）⇒ 168/168 模板过默认闸门，整库 write 1308066 字节不抛错 |
 | 机器不可验证 | 放映观感 / 行为级 autoRev 反向 / accel-decel 观感 / WPS-Impress 兼容性 4 项留人工 UAT；COM 只打开过 109/168 条库内模板（其余 59 条为方向变体） |
 
-**上游 JSON 契约**（`animation-in-generated-json.md` / `a.json`，以及 `E:\test\ppt\analysis\传入参数说明文档`）：`slides[].animations[]`，每项含 `elId`（元素 id）/ `effect`（效果名，取自传入目录的 117 个）/ `type`（`in`｜`out`｜`attention`｜`path`）/ `duration`（毫秒）/ `trigger`（`click`｜`meantime`｜`auto`）/ `params`（方向与幅度变量）/ `extensions`（`repeatCount`、`autoReverse`、`accelerate`、`decelerate` 等）。
+**上游 JSON 契约**（**现行唯一权威：仓外 `E:\git\pptist-react`** —— `src/types/slides.ts` 的 `PPTAnimation` 接口、`doc/animation-names.json` 的 103 个规范键、`doc/ANIMATION_CATALOG.md` 的目录与命名规则）：`slides[].animations[]`，每项含 `id`（动画自身 id，库内忽略）/ `elId`（元素 id，直接赋给库内 `options.id`）/ `effect`（**规范动画键**，与库内 103 条实例键一一对应）/ `type`（`in`｜`out`｜`attention`｜`path`，库内不采信，族由 `presetClass` 决定）/ `duration`（毫秒，按库内口径 = 整条链的总长）/ `trigger`（`click`｜`meantime`｜`auto`）。**上游已删除 `extensions` / `direction` / `params` / `easing` / `delay`**；旧版契约副本 `animation-in-generated-json.md` 与面向使用者的 `在其他项目中使用本库（含动画）.md` 已于 2026-12-01 删除（内容已过期）。
 
 **技术栈：** TypeScript 5.9 / Rollup 2 / Gulp 5 / ESLint 9（flat config），纯前端库，产物为 IIFE / CJS / ES / min / browser bundle 五种。
 
@@ -223,7 +223,7 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 - [ECMA-376 Part 1 Section 19.7.2](https://www.ecma-international.org/publications-and-standards/standards/ecma-376/) — Animation Timing
 - 动画拆解说明：`xml拆解说明.md`（占位符化规则、约束检查清单）
 - 动画样本：`动画示例.xml`（82 条真实 PowerPoint 产物）
-- 上游 JSON 契约：`animation-in-generated-json.md` / `a.json`
+- 上游 JSON 契约（现行）：`E:\git\pptist-react` —— `src/types/slides.ts` / `doc/animation-names.json` / `doc/ANIMATION_CATALOG.md`
 - 动画参数与效果目录（权威来源）：`E:\test\ppt\analysis\传入参数说明文档\animation-format.md`（117 个效果、方向与参数规则、校验清单）
 - v1.0 需求与交付范围：`.planning/REQUIREMENTS.md`（归档后为 `milestones/v1.0-REQUIREMENTS.md`）
 - 调试知识库：`.planning/debug/knowledge-base.md`

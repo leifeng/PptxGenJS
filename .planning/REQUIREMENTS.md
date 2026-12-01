@@ -35,10 +35,10 @@
 
 ### PRM 参数与扩展
 
-- [x] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type` / `easing` / `fill` / `params`（传入文档 §6 的方向与幅度变量）
-- [x] **PRM-02**: 支持按传入文档 §5.2 表达方向：写法 A 用带方向的独立效果名（`fadeIn` + `right` → `fadeInLeft`），写法 B 用 `fx*` 家族的 `params` 方向变量
+- [x] **PRM-01**: 支持 `duration`（毫秒）/ `delay` / `trigger` / `type` / `easing`（数值型 `accel` / `decel`）/ `fill`
+- [x] **PRM-02**: 支持方向 —— 方向折进**效果名本身**（实例键，如 `entrance_fly_left` / `entrance_wipe_bottom` / `exit_zoom_out_bottom`）；不再有独立的 `direction` 字段，也不再有 `params` 方向变量面（传 `direction` 或任何 `params` 键一律抛错，见 D3-38 / D3-39）
 - [x] **PRM-03**: 支持 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`
-- [x] **PRM-04**: 未识别的 `extensions` 字段被忽略，不报错
+- [x] **PRM-04**: 未识别的 `extensions` 字段被忽略，不报错（上游 `pptist-react` 已删除该字段；扩展参数读顶层 `repeatCount` / `autoReverse` / `accelerate` / `decelerate`，`extensions.*` 保留兼容读取）
 
 ### VLD 校验与验证
 
