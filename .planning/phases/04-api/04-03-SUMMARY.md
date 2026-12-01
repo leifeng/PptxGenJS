@@ -183,3 +183,18 @@ None - no external service configuration required.
 ---
 *Phase: 04-api*
 *Completed: 2026-12-01*
+
+## Self-Check: PASSED
+
+- **must_haves.truths**
+  1. PRM-02 / D-19 路线 A 的公开类型注释与代码行为一致（backstop）—— PASS。两份镜像的 `ResolveOptions.type` / `AnimationConfig.type` 都写明「容忍但不生效、族恒由 `presetClass` 决定、传错既不抛错也不告警」；`grep 'Expected effect family'` 与 `grep 'has to match the resolved family'` 在两份镜像各 0 处；`node tests/animation-templates.test.cjs` exit 0，双写四个问题列表全空。
+  2. 两份镜像仍逐字同步且 `type?: 'in' | 'out' | 'attention' | 'path'` 都保留 —— PASS。`grep -Fc` 实测两份各 2 处 `type?:` 声明、各 1 处 `[key: string]: unknown;`；'addAnimation' 仍同时出现在两份（apiLeaks = 两份路径）。
+  3. `AnimationConfig` 的索引签名 `[key: string]: unknown;` 逐字保留 —— PASS。两份镜像各 1 处（gate4 / gate5）。
+  4. `src/slide.ts` 与 `src/core-interfaces.ts` 的 `addAnimation` JSDoc 不再把家族一致性当作「调用即校验」的一项 —— PASS。`grep 'type 与家族' src/slide.ts` = 0；core-interfaces PresSlide JSDoc 改成「`type` 不在校验项之列」+ 路线 A 说明；types 侧 Slide JSDoc 同步。
+  5. 守卫的七码对照注释块仍含 E-ANIM-101..107 各一处，且 AC-05 / AC-32 / AC-34 / AC-35 指向改到路线 A —— PASS。注释块内 101–107 各 1 处；文件整体 `grep -Fc 'E-ANIM-103'` = 1、`'E-ANIM-107'` = 1（E-ANIM-105 文件整体为 2 处，属预期）；`node scripts/assert-animation-templates.cjs --all` → OK: 103 template(s) passed assertions。
+  6. `.planning/PROJECT.md` 参数面行不再声称家族一致校验、也不再声称 params 白名单 —— PASS。`grep '与家族一致'` = 0；该行写明「`type` 容忍但不生效（族恒由 `presetClass` 决定）」与「`params` 面永久关闭（任何键都被拒，白名单为空）」，且 `duration` 必填 / `fill` 定点覆写仍在。
+- **prohibitions**
+  - 未窄化公开类型面：`type?:` 与索引签名计数与 HEAD 基线相同（2 / 1），零删除。
+  - 未只改一份镜像：两份在同一次提交 `dbe540e7` 里改完，双写断言绿。
+- **plan-level verification**：`node tests/animation-templates.test.cjs` OK、`node tests/animation-api.test.cjs` OK、`node scripts/assert-animation-templates.cjs --all` 103/103、`node scripts/gen-animation-templates.cjs --check` wrote nothing、`tsc --noEmit` exit 0、`node tests/run-all.cjs` 17 files / 0 failed。
+
