@@ -145,9 +145,11 @@
   2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
   3. `npm test` 跑通回归测试，覆盖模板库完整性（168 条模板 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
-**Plans**: 8/8 plans executed
+**Plans**: 8/8 executed（第一轮）+ 5 个新计划待执行（第二轮 · 2026-12-02 重规划）
+
+> 第二轮缘起：Phase 04 于 2026-12-01/02 重做后模板库从 168 条重建为 103 条、方向面与 `type` 透传退役，Phase 5 的 CONTEXT / 研究 / 审计测试 / COM 期望清单未同步，实测复现多处红（审计 5/50 失败、COM 10/175 失败、demo exit 1）。第一轮 05-01…05-08 已交付，其 168 / 117 / 122 / 134 基线**已作废**；第二轮新计划把三道已交付的闸门修回真的能挡住问题。
+
 **Wave 1**
-- [x] 05-08-PLAN.md
 - [x] 05-01-PLAN.md — 静态校验器 validateAnimationTiming（R1–R7 规则表 + 自写 XML 扫描器，永不抛错）
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -164,7 +166,25 @@
 - [x] 05-06-PLAN.md — 收口回写：demo 复测、03/04 VERIFICATION 刷新、PROJECT 硬规则修订
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [x] 05-07-PLAN.md
+- [x] 05-07-PLAN.md — G-1 闭合：模板侧补 grpId 占位符
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 05-08-PLAN.md — 错误契约收口（写盘前缀 / 公开校验入口 / 关闸门汇总标注）
+
+**Wave 8** *(第二轮 · blocked on Wave 7 completion)*
+- [ ] 05-09-PLAN.md — demo 基线单一真相源（新建共享 CJS 模块）+ 按模板能力取时长 + fail fast 不写产物
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 05-10-PLAN.md — 摘除 `ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 门控 + 零链回归断言
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 05-11-PLAN.md — WR-01 / WR-02 / WR-03 三条 code review warning 闭合 + deferred-items 收口
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 05-12-PLAN.md — COM 族判定改读产物 XML `presetClass` + accel/decel 期望值按实测重生 + `--full` 基线
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 05-13-PLAN.md — 四份活规划文档基线刷新 + Phase 3 九项 UAT 逐条重判定 + 人工 UAT 登记
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - VLD-01：拼接结果可跑一次静态校验并返回清单 —— 清单恒含 ROADMAP SC1 的 6 条规则（cTn@id 唯一 / grpId↔bldLst 双向覆盖 / spid 指向真实存在的元素 / nodeType 合法 / 首个效果非 afterEffect / presetClass 与内部行为树匹配）+ 第 7 条（配置效果数 == 渲染行为段数），每条一行 status（pass|fail|na）与具体违规项；任一项不满足即判不通过并指出具体项。证据：tests/animation-validation.test.cjs 全绿 + 42 页真实语料自检全绿（语料在 05-03 落地）。
@@ -181,7 +201,7 @@
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete | 2026-11-26 |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 6/6 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | In Progress |  |
-| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8 | In Progress | - |
+| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 8/8（+ 5 待执行） | Planned（第二轮 2026-12-02 重规划） | - |
 
 ---
 
