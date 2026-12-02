@@ -1,6 +1,7 @@
 # Phase 5: 静态校验、PowerPoint 实测与回归测试 - Context
 
-**Gathered:** 2026-11-19
+**Gathered:** 2026-11-19（首轮）
+**Revised:** 2026-12-02（Phase 04 重做后基线漂移，本轮重新讨论）
 **Status:** Ready for planning
 
 <domain>
@@ -12,140 +13,91 @@ Phase 5 是整个动画里程碑（Phase 1–4）的**收口闸门**：把前四
 
 - **VLD-01 静态校验** —— 拼接结果可跑一次静态校验，返回清单覆盖 6 条结构规则；任一项不满足即不通过并指出具体项。
 - **VLD-02 PowerPoint COM 实测** —— 生成的 `.pptx` 能被真实 PowerPoint 打开，且 `Slide.TimeLine.MainSequence` 的效果条数与配置的效果数量一致（逐条属性也要一致）。
-- **VLD-03 回归测试纳入 `npm test`** —— 模板库完整性（82 条基线 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性进回归套件，且断言非空洞。
+- **VLD-03 回归测试纳入 `npm test`** —— 模板库完整性、新增模板逐条齐备、三种触发方式的拼接结构、编号唯一性进回归套件，且断言非空洞。
 
 本阶段**不做**：新增动画效果类型、新增对外 API 能力、放映级（人工观感）验收、WPS/Impress 等第三方播放器兼容改造、`duration` 模板时间模型重构。
 
+### 本轮（2026-12-02）修订的缘起
+
+Phase 5 于 2026-11-20 收口（8/8 计划、阶段验证 passed）。但 **Phase 04 在 2026-12-01/02 被重新讨论并重新执行**（上游 `pptist-react` 契约简化 + Phase 3 语料重建口径落地），连带把模板库从 **168 条重建为 103 条**、方向面与 `type` 透传退役。Phase 5 的 CONTEXT、审计测试与 COM 期望清单**没有同步**，实测已复现多处红：
+
+- `tests/animation-phase05-audit.test.cjs` 组 4 仍硬编码 demo 基线 **122 页 / 134 效果** ⇒ 开 `ANIMATION_VALIDATION_PHASE05=1` 实跑 **50 项检查失败 5 项**。
+- `demos/node/demo_animation.js` 实跑 **exit 1**：`entrance_appear` 挂不上 ⇒ 少 1 页动画 / 少 1 个效果（110 ≠ 111），但**仍写出了 pptx**。
+- `tests/com-animation.test.cjs` 实跑（PowerPoint 15.0 在位）**175 条断言失败 10 条**：accel/decel 期望值 9 条、族判定 1 条。
+- `npm test` 仍报「17 文件 / 0 失败」—— 因为上述证据全在**环境变量门控**之后，默认跳过。
+
+**本轮定位**：不是新增能力，而是把 Phase 5 已交付的三道闸门**修回真的能挡住问题**，并把「已锁基线」刷新到当前事实。
+
 ## 承袭的前序结论
 
-- Phase 3（03-xml）实现引擎与 `<p:timing>` 结构，但 9 项人工验证未结（`03-UAT.md` 全部 `result: [pending]`）。
-- Phase 4（04-api）已 ✅ passed（32/32 must-haves，SC1–SC5 全绿），但 6 项真机/观感项未机器化。
-- Phase 2（D-18/D-19）确立模板库唯一真相源与计数口径：库内模板 **168** 条；权威文档 `animation-format.md` 覆盖 117 个效果名（入场 58 / 退场 46 / 强调 12 / 路径 1）。
+- Phase 3（03-xml）实现引擎与 `<p:timing>` 结构；其 9 项人工验证项**至今 pending**（`03-UAT.md`），本轮要逐条重新判定归属。
+- Phase 4（04-api）已于 2026-12-02 复验 passed（28/28 UAT 通过），但其决策在 2026-12-01 已被修订 —— 方向面**退役**、`type` **不采信**、`extensions` 字段**整体退役**（见 `04-CONTEXT.md` D-10 / D-17 / D-18~D-22）。
+- Phase 2（D-18/D-19）确立模板库唯一真相源与计数口径：**库内模板 103 条**（entr 56 / emph 22 / exit 24 / path 1），注册表 **103 个实例键**，语料 **104 页**。旧的 168 条口径**已作废**。
 - 本会话 COM 实测**推翻了若干旧口径**（见 `Specific Ideas`），Phase 5 负责把新口径回写进 03/04 的 CONTEXT/VERIFICATION 与 `PROJECT.md`。
 </domain>
 
 <decisions>
 ## Implementation Decisions
 
-### 静态校验器的形态与落点（VLD-01）
+> 本轮（D5-01 ~ D5-30）是 2026-12-02 讨论的新决定，**取代** 05-CONTEXT.md 首轮（D-01 ~ D-91）中与基线、门控、demo、COM 口径相关的部分。首轮未被本轮触及的决策（静态校验器形态、7 条规则判定口径、写盘闸门落点、COM harness 骨架、错误契约等）**继续有效**，见 `05-CONTEXT.md` 首轮正文与 `05-PATTERNS.md`。
 
-#### 形态与入口
+### 基线归一（口径刷新）
 
-- **D-01:** 校验器实现为**纯函数**：新增 `src/animations/validate.ts`，导出 `validateAnimationTiming(slideXml, ctx)`；由 `slide.validateAnimations()` 薄封装暴露。纯函数便于测试直接喂 XML，无需构造 slide 实例。— **Reversibility:** costly — 一旦发布就是对外 API（`src/core-interfaces.ts` + `types/index.d.ts` + 全部调用点），改名或改签名要同步动类型声明与文档。
-- **D-02:** 校验输入是**整页 slide XML**：同时取 `<p:timing>` 与全部 `<p:cNvPr id>`。spid 存在性开箱即查，比读 `slide._slideObjects` 更贴近最终产物。
-- **D-03:** 纯函数**只依赖 registry + 自写轻量 XML 扫描器**（标签 + 属性抽取），**不引入任何第三方依赖、不反向依赖 engine**，避免循环依赖，保持本仓零运行时依赖风格。
-- **D-04:** 失败语义：**校验器返回结构化清单、不抛错**；写盘闸门在清单有 fail 时按既有错误契约 `ERROR: <api>() error: …`（D3-04）抛出，消息带全部违规项。ROADMAP SC1「返回清单」与 PROJECT.md Active「交付前必过」两条同时成立。
-- **D-05:** 清单**恒含 ROADMAP SC1 的 6 条规则**，顺序与 SC1 一致，每条一行状态 + 具体违规项；全过时每条仍显示状态，便于逐条对照与写「非空洞」断言。
-- **D-06:** 规则**可扩展**：Phase 5 追加「配置效果数 == 渲染行为段数」这类规则（与 COM 的 MainSequence 计数口径对齐）；规则表以代码内常量维护，**不对外暴露** `getValidationRules()`。
-- **D-07:** 清单字段契约：`{ rule, title, status: 'pass'|'fail'|'na', violations: [{ message, fixHint }] }`，status 为**三态**（`na` = 无适用数据）。另含 `effects[]` 数组：`index, presetID, presetClass, trigger, expectedDuration, targetSpid`。
-- **D-08:** 违规项**全量列出**（带节点索引与属性值），不截断；每条附一句「怎么修」的 fixHint，修复提示文案与规则同处维护在代码内规则表常量中。
-- **D-09:** 违规定位粒度 = **节点索引 + 属性值**。例：「cTn id 重复: id=42 出现在行为节点 #3 与 #7」「spid=99 无对应 `<p:cNvPr>`（本页存在 id: 2,3,5）」。
+- **D5-01:** **库容口径全刷成 103**（entr 56 / emph 22 / exit 24 / path 1），并明确标注「**168 条已作废**」。落地范围：`PROJECT.md`（现 8 处提及 168）、`ROADMAP.md`、`REQUIREMENTS.md`、`05-CONTEXT.md`。作废原因是 Phase 2 的语料重建（104 页切片 ⇒ 103 条实例键），不是需求缩减。— **Reversibility:** costly — 改回要同时推翻 Phase 2 的 `02-CONTEXT.md` D-19、`02-VALIDATION.md` 与库内生成物。
+- **D5-02:** **「117 条效果映射全部可查」这条 VLD-03 表述作废，改写成「103 个实例键全部可查」**。117 是**外部文档**（`E:/test/ppt/analysis/传入参数说明文档/animation-format.md`）的效果名数，与库内实例键**不是一套口径** —— Phase 04 D-18 已确认上游 `pptist-react` 的 103 条与库内 103 条一一对应。117 **不作废其外部文档出处**，只是**不作回归基准**。
+- **D5-03:** **回归期望值的唯一真相源 = 生成器 / demo 脚本导出的常量**，测试**只读不改**。具体：`scripts/gen-animation-templates.cjs` 导出 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` / `EXPECTED_CORPUS_PAGES`（已存在）；`demos/node/demo_animation.js` **新导出** `EXPECTED_PAGE_COUNT` / `EXPECTED_EFFECT_TOTAL`；审计测试与 COM 测试都从这两处读，**不再各自硬编码一份数字**。这条直接治本 —— 122/134 的漂移正是因为 demo 与测试各写了一份数。— **Reversibility:** reversible
+- **D5-04:** **两份语料并存、分别标注，不再混用**：
+  - **42 页** = `tests/fixtures/real-samples/`（42 整页 XML + 42 行为片段，逐字节入库）= **真实 PowerPoint 导出提取物**，用于「真实产物全绿」自检；其来源 `E:/test/ppt/analysis/extracted/` 在仓外。
+  - **104 页** = `specs/wps-office-animation/动画XML配置/` = **WPS/Office 语料**，库内 103 条模板的**唯一来源**。
+  - 05-CONTEXT.md 首轮把「42 页」当成了库语料页数的地方一律改正。
 
-#### 闸门落点与开关
+### 审计测试组 4 与 demo 回归
 
-- **D-10:** 闸门落点 = `src/gen-xml.ts` 的 `makeXmlSlide()` 拼完该页之后（`<p:timing>` 由 `buildSlideTimingXml(slide)` 产出并拼在 `</p:clrMapOvr>` 之后）。每页独立、错误信息能带页码。
-- **D-11:** 闸门**默认开启**，可显式关掉：开关形态为 pptx 选项 `pptx.options.validateAnimations = false`（不进环境变量）。
-- **D-12:** 闸门**只对含 `<p:timing>` 的页校验**；空 timing 的页直接跳过。D-08「没配置就一个字节都不拼」与「未用自定义 ID 的 deck 必须逐字节一致」完全不受影响。
-- **D-13:** 闸门关闭时，报告里**标明「已跳过」**并写进动画警告通道，**不静默降级**。
-- **D-14:** 整册入口：**slide 级 + pptx 级汇总**。`slide.validateAnimations()` 给单页清单；`pptx.validateAnimations()` 逐页跑一遍并汇总成 `{ ok, pages: [{ pageNumber, report }], failedRules, summary }`，对上 SC1「对拼接结果跑一次静态校验」的「跑一次」语义。
-- **D-15:** slide 级入口**现场生成一次该页完整 XML 再校验**（复用 `makeXmlSlide` 或其 helper），保证页级与写盘级结论一致。
-- **D-16:** 清单**也进警告通道**：写入 slide 实例的动画警告通道（既有 `slide.getAnimationWarnings()`，D3-22），与既有「先警告、不阻断」语义一致。
-- **D-17:** 公开类型**双写**：`slide.validateAnimations()` 与 `pptx.validateAnimations()`，连同清单类型（如 `AnimationValidationReport`）在 `src/core-interfaces.ts` + `types/index.d.ts` 同步声明。PROJECT.md 硬规则「公开类型双写」。
-- **D-18:** 与配置面校验**两层互补、配置面不动**：`validateAnimationConfig()`（`src/animations/engine.ts:1318`）继续管配置面（duration/delay/type/easing/params/fill/trigger），新校验器管 XML 结构面；两层都过才算过，既有配置面口径（如 D3-16 报错带模板默认时长）一条不动。
+- **D5-05:** **审计测试组 4 从 demo 脚本读基线常量**，不再硬编码 122/134。组 4 的逐规则断言（`R1..R7` 全覆盖、`fail` 全 0、`pass + na` == 页数）保持不变，只把页数/效果数两个常量换成从 demo 脚本读。
+- **D5-06:** **组 4 进 `npm test` 常态**。组 4 只 spawn demo 脚本，**不依赖 PowerPoint、不依赖仓外语料** ⇒ 符合 D5-12 的「仓内可跑的段一律常跑」原则。落地方式：把组 4 从 `ANIMATION_VALIDATION_PHASE05` 门控里挪出来，组 1 / 组 2 之二另议（见 D5-13）。
+- **D5-07:** **demo 改为 fail fast**：任何效果生成失败 ⇒ **立即失败、不写产物、退出码非零**。现状是「失败只记进 `failures` 数组、继续跑完、仍写出 pptx」，最后才由基线断言体现 ⇒ 产物残缺却存在。demo 是「每效果一页」的展示物，缺一页就是错的。— **Reversibility:** reversible
+- **D5-08:** **demo 按模板能力给 duration**：从**注册表 / MANIFEST 元信息**读每个效果的 `defaultDuration` / `chainLength` —— **零链模板（`chainLength === 0`）给 1（原生）**，其余给 500。**不新增第二份例外名单**（名单与库脱钩正是 122/134 的成因模式）。103 个效果**一个不落**。
+- **D5-09:** **demo 脚本导出基线常量**（D5-03 的落点）：`EXPECTED_PAGE_COUNT` / `EXPECTED_EFFECT_TOTAL` 必须与它内部的计算式同源导出（页数 = 场景页数 + 注册表效果数；效果总数 = 场景效果数 + 注册表效果数），避免「导出的常量」与「脚本内部用的常量」再次分叉。
 
-#### 六条基线规则的判定口径
+### entrance_appear 零链口径
 
-- **D-19:** **规则 1 —— `<p:cTn>` id 唯一**：同一 `<p:timing>` 内不得重复；**只查重复**，不查连续性、不查正整数。
-- **D-20:** **规则 2 —— grpId ↔ `<p:bldLst>` 双向覆盖**：每个行为 par 的 grpId 必须能在 bldLst 找到对应 `<p:bldP>`；每条 `<p:bldP>` 的 grpId 也必须对应至少一个行为 par；**两边数量不要求相等**（真实导出样本里行为数与 bldP 数天然不等）；**无 `<p:bldLst>` 时判 N/A**（记 pass + 注明「无 bldLst」）。真实导出 42 页 0 条 bldLst，强制 fail 会与「真实样本全绿」自相矛盾。
-- **D-21:** **规则 3 —— spid 存在**：spid 必须在整页 XML 的所有数字 `<p:cNvPr id>` 之中（形状/占位符/图片/图表/表格）；覆盖 `<p:bldP spid>` 与 `<p:spTgt spid>` 两处。
-- **D-22:** **规则 4 —— nodeType 合法**：先按 ECMA-376 `ST_TLTimeNodeType` 全集（clickEffect / withEffect / afterEffect / mainSeq / interactiveSeq / clickPar / withGroup / afterGroup / tmRoot）校验字面合法；再额外要求「带 presetID 的行为节点」只能是 clickEffect / withEffect / afterEffect。容器节点不会误报。
-- **D-23:** **规则 5 —— 首个效果非 afterEffect**：只禁 afterEffect 打头，**withEffect 打头不拦**。「首个效果」= 所有带 presetID 的行为节点（顶层与嵌套都算）中**文档序第一个**。
-- **D-24:** **规则 6 —— presetClass/presetID 与 registry 对齐**：只校验**本页声明的效果**（有配置上下文时）；无配置上下文（外来 deck）⇒ 判 **N/A**。真实样本 41 个 (presetClass, presetID, presetSubtype) 三元组有 19 个在库 168 条模板里查不到，按三元组粒度硬校验会误伤。
-- **D-25:** **追加规则 —— 配置效果数 == 渲染行为段数**：按效果的段数映射求和（combo = 2 段、其它 = 1 段、fxMotionPathLine = 1 段 + 路径几何），再与实际渲染出的行为节点数比对。
-- **D-26:** 「效果」计数口径 = **所有带 presetID 的行为节点**（顶层 + 嵌套），与 COM 的 MainSequence 口径一致（实测 134 = 134）。
-- **D-27:** 规则**只分 pass/fail 两级**，不设 warn 级；status 第三态 `na` 仅表示「不适用/无数据」。
-- **D-28:** 校验范围**只管 mainSeq**（引擎只产 mainSeq；interactiveSeq 不管）。
-- **D-29:** **不提供只跑某几条规则**的开关，全量跑。
+- **D5-10:** **零链口径不动**：`entrance_appear` 的 `chainLength === 0`（语料里就是一段 1ms 显隐 set，没有任何可缩放段），引擎「只接受原生 1ms duration，否则报错点名」是**正确行为**（防除零 + 防静默忽略用户值）。**引擎一个字都不改**。这与 PROJECT.md「降级必须出声」「退役面必须主动拒绝」的硬规则一致 —— 放宽会让用户给的 500 被静默忽略。
+- **D5-11:** **「原生时长」这个知识只从 MANIFEST / 注册表读**（`defaultDuration` / `chainLength`），不新建第二份数据源。MANIFEST.json 已是库容唯一真相源。
+- **D5-12:** **零链模板值得单独一条回归断言**：① 零链模板用非 1ms duration ⇒ 报错且点名该效果；② 用 1ms ⇒ 通过。理由：这类口径最容易在后续重构中被无声改掉（首轮 05-05 就改过退场族的 `fill` 极性）。落点：新增断言进 `tests/animation-regression.test.cjs` 或 `tests/animation-validation.test.cjs`（由规划阶段选，不新开测试文件）。
 
-#### 语料、测试与模板修复
+### 环境门控与 UAT 收口
 
-- **D-30:** **真实样本自检**必须进回归：把 42 个真实整页 XML（`E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml`，合计约 0.37MB）**原样拷进** `tests/fixtures/real-samples/`（不裁剪）。换机器/CI 也能跑这道自检，0.37MB 体积无压力。
-- **D-31:** 42 页自检**合格线 = 一条不漏全绿**：5 条必过（cTn id 唯一 / spid 存在 / nodeType 合法 / 首效果非 afterEffect / grpId↔bldLst 无 bldLst 即 N/A）+ 规则 6 记 N/A。
-- **D-32:** 校验器**也吃行为片段**（`E:/test/ppt/analysis/animations/*.xml` 42 个片段）：片段无 cNvPr ⇒ spid 规则自动 N/A；可作第二批语料。
-- **D-33:** 校验器测试落点 = 新建 `tests/animation-validation.test.cjs`（与既有 12 个 `*.test.cjs` 同风格，`tests/run-all.cjs` 自动跑到）。
-- **D-34:** **非空洞验证**：对每条规则各造一个必然违规的最小场景（改坏本仓产物某字段或喂手写 XML），断言清单里**该规则 fail、其余仍 pass**。直接对应 ROADMAP SC4。
-- **D-35:** 若违规来自**库内 168 条模板本体**，Phase 5 内**一并修模板**：改动必须走 `scripts/gen-animation-templates.cjs` / `scripts/derive-templates.cjs` 唯一真相源，并跑 `npm run gen:animations:check` 幂等校验；**不手改 `src/animations/*.ts` 生成物**。闸门要真能全绿就得把模板修好。— **Reversibility:** costly — 改动会重排生成物（`src/animations/*.ts`），回退需重跑生成脚本并重跑全部动画回归。
-- **D-36:** 模板修复后**重生成** `demos/node/PptxGenJS_Animation_Demo.pptx`，并断言**页数/效果数不变**（基准：122 页 / 134 效果，见 `Specific Ideas`）。
-- **D-37:** `demos/node/demo_animation.js` 生成后**自动跑一次 `pptx.validateAnimations()` 并打印结果**。
-- **D-38:** **报告不落文件**：清单就是 API 返回值；证据靠 `05-VERIFICATION.md` 与测试断言。
-- **D-39:** 下游计划/验证文档要写「**需求 → 规则 → 测试**」映射表（VLD-01 的 6 项 SC → 规则 → 测试用例）。
-- **D-40:** **已知缺口（本阶段不补）**：库覆盖缺口 **(path,63)、(emph,35)、(exit,23)** 三组 (presetClass, presetID) 在 168 条模板里查不到（真实语料中分别出现在 slide30 / slide33 / slide6）。记为已知缺口 + 后续待办。
-
-### COM 实测的入口与门禁位置（VLD-02）
-
-- **D-41:** **harness 形态** = PowerShell 脚本 `scripts/com-verify.ps1` + npm script。仓内首次引入 `.ps1`；COM 只能在 Windows PowerShell 侧做。
-- **D-42:** **Shell** = `powershell.exe`（Windows 内置 5.1），非 pwsh；npm script 形如 `powershell -ExecutionPolicy Bypass -File scripts/com-verify.ps1`。
-- **D-43:** **入口与门禁位置 = 两者都要**：`npm test` 跑 COM 子集（本机有 PowerPoint 时），独立 `npm run test:com` 跑全量。环境缺失自动跳过，不被环境卡死也不被绕过。
-- **D-44:** **环境不可用自动探测**（能否创建 `PowerPoint.Application`）⇒ 跳过 + 打印安装指引；另留环境变量可强制必须跑。
-- **D-45:** **语料两者都要**：小 deck fixture（~14 页）跑 `npm test`；全量 demo（`demos/node/PptxGenJS_Animation_Demo.pptx`，122 页 / 134 效果）跑 `npm run test:com`。
-- **D-46:** **被测 pptx 现场生成**：Node 用当前代码生成到临时目录，PowerShell 再打开，保证测的是最新产物。
-- **D-47:** **编排** = 新增 `tests/com-animation.test.cjs` 一个测试文件，`tests/run-all.cjs` 机制不动（spawnSync 逐个跑）；环境缺失时打印 SKIPPED 并 exit 0。
-- **D-48:** **输出形态** = 结构化 JSON 到 **stdout**（单一数据源），Node 侧解析；诊断信息（打开耗时、页数等）走 **stderr**；需要留证据时用 `--report` 落盘。JSON 形状：`{ available, slides: [{ index, effects: [{ effectType, trigger, timing, targetShape }] }], errors: [] }`。
-- **D-49:** **期望值来源** = fixture 生成脚本**同时产出 expected manifest**（每页期望效果数与触发类型），与 deck 同源；demo 脚本同样顺手产出 expected manifest。**不存基线快照**，只与 manifest 比对。
-- **D-50:** **fixture 覆盖面** = 全覆盖：入场/退场/强调/路径四族 + combo 两段（withEffect + afterEffect）+ 方向变体 + repeatCount + autoRev + easing，fixture 页数 ~14。
-- **D-51:** **fixture 存放** = 生成脚本 + `expected.json` 入库 `tests/fixtures/com/`；生成的 .pptx 写系统临时目录、跑完即删（**仓库不存二进制**）。
-- **D-52:** fixture 生成脚本**进程内转译加载 src**（同 `tests/load-animation-module.cjs` 做法），**不依赖 `npm run build`**。
-- **D-53:** **前置** = 以静态校验（VLD-01）全绿为前置再开 PowerPoint。fail fast，且能区分「结构错」与「播放不对」两类失败。
-- **D-54:** **附加断言** = 页数（`Slides.Count`）+ 每页效果数 + 每条效果的目标形状可解析。
-- **D-55:** **弹窗/修复** = 设 `Application.DisplayAlerts = ppAlertsNone`(1) 且 `WithWindow:=msoFalse` 无窗口打开（避免修复弹窗挂死 harness），并记录文件是否被 PowerPoint 改写（被改写 ⇒ 产物有伤）。
-- **D-56:** **严格清理** = try/finally 里 `Presentation.Close()` + `Application.Quit()` + `ReleaseComObject` + 删临时 pptx/JSON，避免残留 POWERPNT.EXE 与临时文件。
-- **D-57:** **防挂死** = Node 侧 `spawnSync` 带 timeout，超时后结束并杀残留 POWERPNT.EXE；**分档超时**：fixture 120s，全量 122 页 demo 600s。
-- **D-58:** **失败报错** = 逐页逐条列出期望 vs 实测差异，退出码非零（不只报第一处）。
-- **D-59:** **失败取证** = 把出问题那页 slide XML dump 到临时目录、stderr 打印路径。
-- **D-60:** **可选 pptx 路径参数** = 支持（不传跑 fixture，传入直接验该文件）。
-- **D-61:** **期望值两头都比** = 与 fixture expected manifest 比（绝对期望）+ 与 VLD-01 静态校验清单的效果数比（两层交叉）。
-- **D-62:** **目标形状判定** = 断言 `Effect.Shape` 非空即可，**不比对名字/身份**。
-- **D-63:** **不重复断言**「未用自定义 ID 的 deck 逐字节一致」（`tests/custom-id.test.cjs` 已覆盖）；COM 段只管「能不能打开 + 效果对不对」。
-- **D-64:** **不做 CI**（标准 runner 无 Office），只在本机跑。
-- **D-65:** **版本兼容** = 只保证本机 Office 15（2013）；其它版本未验证，不做 try/catch 兼容层。
-- **D-66:** **负向用例** = 要（每轮都跑，放 `npm test` 的 COM 子集）：故意造**坏 deck**（**spid 指向不存在的形状**，最接近真实播放事故），生成时用 `pptx.options.validateAnimations = false` 绕过闸门，断言 PowerPoint 打不开或触发修复。证明静态校验规则对应播放器真实约束。
-- **D-67:** **与遗留人工项衔接** = 能机器化的交给 COM（combo 两段独立成组、click/with/after 触发时序、退场 fill 极性/可见性、repeatCount 播放次数、autoRev 倒放、方向变体）；观感类（accel/decel 节奏、WPS/Impress 兼容）**仍留人工 UAT**。
-- **D-68:** **退场终态隐藏（fill 极性）** = COM 解析读不到 ⇒ 结构断言 + 人工 UAT；不做放映级用例。
-
-### COM 验收的断言深度（VLD-02）
-
-- **D-69:** **通过判定 = 数量相等 + 逐条属性全等**（任一不符即失败）。
-- **D-70:** **配对方式 = 按顺序一一对应**（`MainSequence[i]` ↔ 本仓第 i 条效果），顺序错乱也抓得到。
-- **D-71:** **效果口径一致**：COM `Effect` ↔ 本仓「带 presetID 的行为节点（顶层 + 嵌套）」同一口径（实测 134 = 134）。
-- **D-72:** **覆盖 6 项断言**：Duration / TriggerDelayTime / RepeatCount / AutoReverse / Accelerate / Decelerate。Phase 4 的 accel/decel/autoRev 因此可机器化。
-- **D-73:** **比对字段与容差**：时长类（Duration、TriggerDelayTime）**±0.05s**；RepeatCount / AutoReverse / trigger 类别**精确相等**。
-- **D-74:** **trigger 期望用名字** click/with/after，harness 内做 1/2/3 ↔ 名字翻译。
-- **D-75:** **EffectType 只做四族粗分类**（入场/退场/强调/路径）+ 记录原始枚举值；**不维护 presetID→msoAnimEffect 映射表**。
-- **D-76:** msoAnimEffect → 四族的**区间表**放 **COM harness 侧**（不进库代码、不进 expected.json），**人工建 + fixture 实测校准**。
-- **D-77:** **Duration 期望值 = 「链总时长」口径** = 最内层 cTn 的 delay（段起点）+ 该段 duration。不修模板时间模型（见 D-90）。
-- **D-78:** expectedDuration **放静态校验清单里**（单一数据源，见 D-07 的 `effects[]` 数组）；算不出 ⇒ `expectedDuration = null`，COM 侧跳过该项。
-- **D-79:** **autoRev 不做 COM 断言**（实测 COM 读不到行为级 cTn 上的 autoRev）⇒ 改 **XML 静态断言 + 人工 UAT**；「autoRev 是否写到效果级 cTn」记为待办。
-- **D-80:** **RepeatCount 口径先实测再定**（XML 写 `N*1000`，COM 读成 N 还是 N*1000 待验）。
-- **D-81:** **不放映**：不做 `SlideShowSettings.Run()` + `View.Next()` + 截图。放映需交互桌面、易挂起、失败难归因；放映级验收留人工 UAT。
-- **D-82:** **产出物默认只输出差异**（页号、期望 vs 实测、每条属性差值）+ 非零退出码；需留证据用 `--report` 落盘。
-- **D-83:** **基准数字以本次实测为准**（122 页 / 134 效果 / triggerType 1:123、2:11、3:0）；旧记录「121 页 / 132 效果」作废并写明。
-- **D-84:** **COM 实测已把 Phase 4 的 accel/decel 机器化**：`Timing.Accelerate/Decelerate` 是 0–1 浮点，COM 值 = XML 千分比 ÷ 100000（`accel="100000"` → 1；`"50000"` → 0.5）。
-
-### Phase 3/4 遗留口径回写与收口
-
-- **D-85:** **回写** 03/04 的 CONTEXT/VERIFICATION：加一行「已由 Phase 5 COM 实测修订：新口径是…」。保留历史脉络，不抹掉旧决策。— **Reversibility:** costly — 回写后的 03/04 文档成为下游引用的权威口径，撤改会让新旧口径再次冲突。
-- **D-86:** **03-VERIFICATION**：机器化项跑过即刷新为 passed/verified，剩余人工项标注「留 UAT」并注明原因；并**给 ROADMAP 的 Phase 3 打勾**。
-- **D-87:** **04-VERIFICATION 同样处理**（机器化项刷新、其余标注留人工 UAT）。
-- **D-88:** **Phase 4 六项**的归属：机器化（repeatCount 播放次数、autoRev、accel/decel 数值、方向变体触发与参数）交给 COM；观感与 WPS/Impress 兼容留人工 UAT。
-- **D-89:** **退场模板本体 `fill="remove"` → Phase 5 内改模板本体为 `fill="hold"`**（走 `scripts/derive-templates.cjs`），**保留渲染期覆写兜底**。让模板本体与已勘误的实现口径（D3-13）一致。
-- **D-90:** **「duration 不缩放整条链」只登记为已知缺陷 + 后续待办**，本阶段**不修**（COM 侧用「链总时长」口径容忍）。
-- **D-91:** **PROJECT.md 只改被实测推翻的那条硬规则**：「grpId 页内唯一且与 `<p:bldP>` 一一对应」⇒ 改为「**grpId 页内唯一；`<p:bldLst>` 可缺省**（形状级动画无 bldLst 时不校验一一对应），有 bldLst 时双向覆盖」。其余硬规则不动、不加新小节。— **Reversibility:** one-way — 这是项目级硬约束文档，后续阶段与新文档都以它为准，改回会让 03/04 的历史口径与硬规则再次互相矛盾。
+- **D5-13:** **门控原则：凡是只依赖仓内夹具的断言，一律进 `npm test` 常态；只依赖外部环境的才门控。** 据此：
+  - **42 页真实语料段**（`ANIMATION_VALIDATION_CORPUS=1`）⇒ **进常态**。夹具（42 整页 + 42 片段 = 84 份）**已在仓内**，门控已无正当理由。
+  - **审计组 1 / 组 2 之二 / 组 4**（`ANIMATION_VALIDATION_PHASE05=1`）⇒ **进常态**（组 4 明确见 D5-06）。
+  - **COM 套件**（`PPTX_TEST_COM_RUN=1`）⇒ **留门控**。无 Office 的机器会挂；保留「本机没 Office ⇒ 打印 SKIPPED + exit 0；设 `PPTX_TEST_COM_REQUIRED=1` 则改为失败」的既有机制。
+- **D5-14:** **COM 套件的 10 条失败全部修**（实测：175 条断言失败 10 条）：
+  - **accel/decel 9 条** ⇒ 见 D5-15（期望值重生）。
+  - **族判定 1 条**（`emphasis_blink` 被判 `in`，实为 `emph`）⇒ 见 D5-16。
+  - **`--full` 模式硬编码 122/134** ⇒ 按 D5-03 改读 demo 脚本导出常量。
+- **D5-15:** **accel/decel 定案为「COM 读回限制」，不是引擎 bug。引擎一个字不改，期望值按实测重生。** 取证链：
+  - 配置确实落进了 XML（`accel="50000"` / `decel="50000"`），落层与**真实 PowerPoint 语料逐条一致**（真实导出 slide30 的 `path_right` 曲线在**效果级 cTn** ⇒ COM 读得 0.5 ✔；真实导出 slide34 的 `entrance_bounce` 曲线在 **`<p:cBhvr>` 层** ⇒ COM 读得 0 ✘）。
+  - `path_right` 是 103 条模板里**唯一**把曲线写在效果级的例外，它恰好就是 COM 唯一能读对的那个 —— 说明差别在**层**，不在引擎。
+  - 结论：**COM 只读得出效果级 cTn 上的曲线**；cBhvr 层的曲线读出来恒为 0。
+  - 落地：`tests/fixtures/com/expected.json` 的 `accelerate` / `decelerate` 按**实测值**重生（cBhvr 层的效果读 0、效果级的 `path_right` 读 0.5），并在 `caliberNotes` 写明「**cBhvr 层曲线 COM 读不回 ⇒ 机器不可验证，转人工 UAT**」。
+  - **不采用**「把曲线改写到效果级让 COM 读得出」—— 那会偏离已验证过的真实语料落层，且可能影响实际播放节奏。
+- **D5-16:** **族判定改用库内 `presetClass`，由 harness 直接解 pptx 读 `ppt/slides/slideN.xml`**：按 `MainSequence` 顺序取每个行为的 `presetClass` ⇒ 族直接来自**产物 XML**，与静态校验清单同源同口径。**`EffectType` 数值区间启发式（0..51→in / 52..99→attention / 100..199→path）整条退役。**
+  - **不采用** COM 的 `Effect.EffectInformation`（那是按 UI 分类，与库内 OOXML 家族口径不一定对齐）。
+  - **不采用**「把 `presetClass` 写进 expected.json」（那样族判定依赖期望清单而非产物，产物族错了就查不出来）。
+- **D5-17:** **阶段级收口本轮做**：把**能机器化的都机器化**；**真需要人眼的**明确写成「人工 UAT 项」并**给验收步骤**，不再混在 `pending` 里。具体：
+  - COM 段能机器化的接上（accel/decel 可验证性判定、族判定、full 基线）。
+  - **人工 UAT 项**（本阶段只登记，不做）：放映观感（accel/decel 节奏）、WPS-Impress 兼容性、`autoRev` 真实倒放、退场终态可见性、强调族段落构建观感。
+  - **Phase 3 的 9 项 `03-UAT.md` pending 逐条重新判定**：已 `machine-verified` 的标已验证，待人眼的给步骤。
+- **D5-18:** **三条 code review warning（WR-01 / WR-02 / WR-03）本轮修**（不另排一轮），修完更新 `deferred-items.md`：
+  - **WR-01**（`src/gen-xml.ts:2291` 附近）：写盘 catch 把**整页渲染**异常都改写成「动画时序渲染失败」，与动画无关的失败（如非法超链接）也被套上这条文案。
+  - **WR-02**（`src/gen-xml.ts:2222` 附近）：`validateAnimations === false` 时渲染失败落成 `ok=true`，与公开类型契约「渲染失败时 `ok` 恒为 false」相反，且与写盘时抛错矛盾。
+  - **WR-03**（`src/gen-xml.ts:2145` 附近）：校验上下文未套用引擎的方向落地（`DIRECTION_LANDINGS`），导致 R6/R7 对照的不是实际渲染的那张模板（实测 `fxWipeIn` + `--ppt-wipe-left` 渲染出 `entr:29:0`，校验上下文仍是 `entr:22:4`）。
+  - 注：`deferred-items.md` 里另两条 **eslint 存量债**（registry.ts 22 处、gen-xml.ts + slide.ts 7 处）**本轮仍不修** —— 属另一个计划的范围，且 `Object.hasOwn` 一族与仓库 tsconfig 的 `lib` 冲突，动它属架构级决定。
 
 ### Claude's Discretion
 
-以下细节由规划/执行阶段自行决定，不需回问用户：函数与文件的具体命名、JSON 字段命名、PowerShell 脚本内部结构、测试用例的组织方式与断言写法、fixHint 文案措辞、规则常量表的内部排布、校验清单在文档中的呈现细节。
+以下细节由规划/执行阶段自行决定，不需回问用户：函数与文件的具体命名、JSON 字段命名、PowerShell 脚本内部结构、测试用例的组织方式与断言写法、fixHint 文案措辞、规则常量表的内部排布、校验清单在文档中的呈现细节、`03-UAT.md` 9 项逐条重判定的**措辞**（判定的**归属**已由 D5-17 锁定）。
 
-（讨论中用户明确表示「按推荐」，因此剩余润色项一律取推荐项；未再逐个追问。）
 </decisions>
 
 <canonical_refs>
@@ -154,143 +106,139 @@ Phase 5 是整个动画里程碑（Phase 1–4）的**收口闸门**：把前四
 **Downstream agents MUST read these before planning or implementing.**
 
 ### 项目规划与需求
-- .planning/ROADMAP.md — `Phase 5` 目标、SC1–SC4 成功标准、阶段切分依据
-- .planning/REQUIREMENTS.md — VLD-01 / VLD-02 / VLD-03 三条需求的原始定义
-- .planning/PROJECT.md — Active 目标、硬约束（含本次要修订的 grpId/bldLst 条款）、Key Decisions
-- .planning/STATE.md — 各阶段当前状态与下一步行动
+- `.planning/ROADMAP.md` — `Phase 5` 目标、SC1–SC4 成功标准；**含待刷新的 168 条模板基线**（见 D5-01）
+- `.planning/REQUIREMENTS.md` — VLD-01 / VLD-02 / VLD-03 三条需求的原始定义；**含待作废的「117 条效果映射」表述**（见 D5-02）
+- `.planning/PROJECT.md` — Active 目标、硬约束、Key Decisions；**8 处 168 条模板基线**（见 D5-01）
+- `.planning/STATE.md` — 各阶段当前状态、已知缺陷清单（含 accel/decel 与 harness 族判定两条历史记录，见 D5-15 / D5-16）
+- `.planning/phases/05-powerpoint/05-VERIFICATION.md` — 阶段验证报告（status: passed，32/33 must-haves），**其基线已过时**
+- `.planning/phases/05-powerpoint/05-PATTERNS.md` — 已固化的实现模式（首轮）
+- `.planning/phases/05-powerpoint/05-REVIEW.md` + `05-REVIEW-DISPOSITION.md` — 两轮代码评审与处置记录
+- `.planning/phases/05-powerpoint/deferred-items.md` — 待修项登记（WR-01/02/03 + 两条 eslint 存量债），**本轮按 D5-18 逐条处置**
+- `.planning/phases/05-powerpoint/05-RESEARCH.md` / `05-PATTERNS.md` — Phase 5 研究底稿
 
 ### 前序阶段上下文与验证
-- .planning/phases/02-animation-template-library/02-CONTEXT.md — D-18 唯一权威源、D-19 计数口径（168 条模板）、D-21 校验口径、D-23 默认时长
-- .planning/phases/03-xml/03-CONTEXT.md — D3-02..D3-24 引擎行为树、grpId/bldP、fill 极性勘误、错误契约
-- .planning/phases/03-xml/03-UAT.md — 9 项 pending 人工验证清单（本阶段要机器化或标注留 UAT）
-- .planning/phases/03-xml/03-VERIFICATION.md — 刷新机器化项状态
-- .planning/phases/04-api/04-CONTEXT.md — D-01..D-17 对外 API 形态、参数落地口径、类型双写
-- .planning/phases/04-api/04-VERIFICATION.md — 刷新机器化项状态
-- .planning/debug/knowledge-base.md — 7 轮根因与「diff 干净 ≠ 能播」的教训
+- `.planning/phases/02-animation-template-library/02-CONTEXT.md` — D-18 唯一权威源、**D-19 计数口径（103 条模板 / 104 页语料）**
+- `.planning/phases/02-animation-template-library/02-VALIDATION.md` — 103 条口径的验证证据
+- `.planning/phases/02-animation-template-library/02-SPEC.md` — 占位符六种契约、`entrance_appear` 无 `__DUR__` 的由来
+- `.planning/phases/03-xml/03-CONTEXT.md` — D3-02..D3-39 引擎行为树、grpId/bldP、fill 极性勘误、错误契约、**D3-25 零链分支**
+- `.planning/phases/03-xml/03-UAT.md` — **9 项 pending 人工验证清单**（本轮按 D5-17 逐条重判定）
+- `.planning/phases/03-xml/03-VERIFICATION.md` — 刷新机器化项状态
+- `.planning/phases/04-api/04-CONTEXT.md` — D-01..D-17 对外 API 形态；**D-10 方向面退役 / D-17 extensions 退役 / D-18~D-22 上游契约**（2026-12-01 修订）
+- `.planning/phases/04-api/04-UAT.md` — 28/28 passed（本轮不改）
+- `.planning/phases/04-api/04-VERIFICATION.md` — 刷新机器化项状态
+- `.planning/debug/knowledge-base.md` — 7 轮根因与「diff 干净 ≠ 能播」的教训
 
-### 权威资料与真实语料
-- E:/test/ppt/analysis/传入参数说明文档/animation-format.md — 唯一权威格式文档，117 个效果名与 ``8` 的 9 条校验清单
-- E:/test/ppt/analysis/extracted/ppt/slides/slide*.xml — 42 个真实整页 XML（静态校验自检语料）
-- E:/test/ppt/analysis/animations/*.xml — 42 个真实行为片段（第二批自检语料）
-- E:/test/ppt/analysis/extracted/ppt/ — 解包后的真实 ppt 目录（docProps/、ppt/slides 等，无 .pptx 原包）
+### 库与语料（代码侧真相源）
+- `src/animations/MANIFEST.json` — **库容唯一真相源**（103 条：entr 56 / emph 22 / exit 24 / path 1；每条带 `defaultDuration` / `chainLength` / `hasGrpId`）
+- `scripts/gen-animation-templates.cjs` — 模板**唯一真相源** + 导出 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` / `EXPECTED_CORPUS_PAGES` + `--check` 幂等闸门
+- `scripts/derive-templates.cjs` — 退场派生、`stripEntranceVisibilitySet`、`appendTerminalHide`
+- `scripts/paths.cjs` — 104 页语料目录的唯一出口
+- `specs/wps-office-animation/动画XML配置/` — **104 个逐页 `<p:timing>` XML**，库内 103 条模板的唯一来源
+- `specs/wps-office-animation/动画XML配置/README.md` — 逐页对照表（动画键 / WPS 名称 / Office 名称 / 方向 / preset 三元组 / 时长 / 延时）
+- `specs/wps-office-animation/KEY-MAPPING.md` — 103 键 ↔ 104 实例对照表（生成物，勿手改）
+- `tests/fixtures/real-samples/` — **42 份真实 PowerPoint 整页 XML + 42 份行为片段**（逐字节入库，本轮按 D5-13 进 `npm test` 常态）
+- `E:/test/ppt/analysis/传入参数说明文档/animation-format.md` — 外部权威格式文档，**117 个效果名**（外部口径，非回归基准，见 D5-02）
 
-### 源码与测试
-- src/animations/engine.ts — 渲染引擎与 `validateAnimationConfig()`（配置面，本次不动）
-- src/animations/trigger.ts — 行为树与 nodeType 语义来源
-- src/animations/registry.ts — 168 条模板登记处（需加只读查询）
-- src/animations/index.ts — barrel 导出位置
-- src/gen-xml.ts — `makeXmlSlide()` / `buildSlideTimingXml()`，写盘闸门落点
-- src/core-interfaces.ts + types/index.d.ts — 公开类型双写位置
-- tests/run-all.cjs — `npm test` 入口（spawnSync 逐个跑 `*.test.cjs`）
-- tests/load-animation-module.cjs — 进程内转译 .ts 加载器（fixture 生成脚本复用）
-- tests/custom-id.test.cjs — 已覆盖「未用自定义 ID 的 deck 逐字节一致」
-- scripts/gen-animation-templates.cjs — 模板唯一真相源 + `--check` 幂等闸门
-- scripts/derive-templates.cjs — 退场派生与 `stripEntranceVisibilitySet` / `appendTerminalHide`
-- demos/node/demo_animation.js — 122 页 / 134 效果 demo 生成脚本
+### 代码入口
+- `src/animations/validate.ts` — 静态校验器（`validateAnimationTiming`）、7 条规则表、`triggerOf()`
+- `src/animations/engine.ts:1536` — **零链分支**（`chainLength === 0` ⇒ 只接受 1ms）
+- `src/animations/engine.ts:606-660` — `accel` / `decel` / `autoRev` 的落层（`repeatCount → accel → decel → autoRev`）
+- `src/animations/registry.ts` — `ANIMATION_REGISTRY` / `listEffects()` / `resolveEffect()` / 方向与参数拒绝面
+- `src/gen-xml.ts:2119-2301` — 写盘闸门、校验上下文、错误契约（**WR-01/02/03 的落点**）
+- `src/slide.ts` — `addAnimation()` / `getAnimationWarnings()` / `validateAnimations()`
+- `src/core-interfaces.ts` + `types/index.d.ts` — 公开类型双写位置
+
+### 测试与 harness
+- `tests/run-all.cjs` — `npm test` 入口，spawnSync 逐个跑 `*.test.cjs`
+- `tests/animation-phase05-audit.test.cjs` — **组 4（demo 基线闸门）待修**：硬编码 122/134（D5-05/D5-06）
+- `tests/animation-validation.test.cjs` — **42 页语料段待转常态**（D5-13）
+- `tests/animation-regression.test.cjs` — 库完整性 / 三种触发结构 / 编号唯一性 + 三条非空洞反例（零链断言落点之一，D5-12）
+- `tests/com-animation.test.cjs` — COM 套件：**10 条失败待修**、**--full 硬编码 122/134 待修**（D5-14）
+- `tests/fixtures/com/generate-fixture.cjs` — fixture 生成器 + expected manifest 同源产出
+- `tests/fixtures/com/expected.json` — COM 期望清单（**accel/decelerate 待按实测重生**，D5-15）
+- `scripts/com-verify.ps1` — COM harness（**族判定待改读 XML presetClass**，D5-16）
+- `demos/node/demo_animation.js` — demo 生成脚本（**待导出基线常量 / 待按模板能力给 duration / 待 fail fast**，D5-07~D5-09）
+
 </canonical_refs>
 
 <code_context>
 ## Existing Code Insights
 
 ### Reusable Assets
-- **`src/animations/engine.ts`** — 动画渲染引擎。关键导出：`deriveFillForEffect` (334)、`rewriteInnerFill` (362)、`applyBehaviorAttributes` (525)、`pickExtension` (859)、`resolveExtendedBehavior` (946)、`rewriteMotionPath` (1142)、`validateAnimationConfig` (1318，**配置面**，本阶段不动)、`preparePageEffects` (1718)、`prepareEffects` (1847)、`renderEffectSegments` (1884)、`renderTimingEnvelope` (2035)、`buildPageAnimationTiming` (2076)、`buildAnimationTiming` (2119)。
-- **`src/animations/trigger.ts`** — 行为树生成：`NODE_TYPE_BY_TRIGGER` (27)、`planTriggerTree` (80)、`splitParLayers` (215)、`replaceChildTnLstContent` (263)。**静态校验的「行为节点」结构与 nodeType 语义以这里为准**。
-- **`src/animations/registry.ts`** — 168 条模板的登记处。本阶段需新增**只读查询**（如 `getEffectByPreset(presetID, presetClass)` → 效果元信息：模板数/类别/是否 combo/是否 path），**只加查询不动生成逻辑**（与既有「三个查询函数」风格一致）。
-- **`src/animations/index.ts`** — 纯 barrel（零逻辑）。Phase 3/4 已往里加过导出（`buildAnimationTiming`、`AnimationTrigger`、`validateAnimationConfig`、`TYPE_TO_PRESET_CLASS` 等）；本阶段追加导出 `validateAnimationTiming` 等。
-- **`src/gen-xml.ts`** — `makeXmlSlide()` (1971) 是**写盘闸门的落点**；`buildSlideTimingXml()` (1974) 产出该页 `<p:timing>`，拼在 `</p:clrMapOvr>${timingXml}</p:sld>` (1981)。
-- **`src/core-interfaces.ts` + `types/index.d.ts`** — 公开类型双写位置（PROJECT.md 硬规则）。
-- **`src/bld/pptxgen.cjs.js`** — `slide.getAnimationWarnings()` 动画警告通道（既有）。
-- **`tests/load-animation-module.cjs`** — 进程内转译 .ts 的加载器；fixture 生成脚本复用它，不依赖 `npm run build`。
-- **`tests/run-all.cjs`** — `npm test` 入口，spawnSync 逐个跑 `*.test.cjs`，失败非零退出 1。机制不动，新测试文件自动纳入。
-- **`scripts/gen-animation-templates.cjs`** — 模板**唯一真相源** + `--check` 幂等闸门（`npm run gen:animations:check`）。
-- **`scripts/derive-templates.cjs`** — 退场派生、`stripEntranceVisibilitySet`、`appendTerminalHide`。
-- **`scripts/assert-animation-templates.cjs`** — 模板断言脚本。
+- `validateAnimationTiming(slideXml, ctx)` — 纯函数静态校验器，永不抛错；`effects[]` 数组已带 `expectedDuration`（COM 侧期望值的单一数据源）。
+- `pptx.validateAnimations()` / `slide.validateAnimations()` — 整册/单页入口；报告形状固定（`{ ok, pages, failedRules, summary }`）。
+- `ANIMATION_REGISTRY` / `listEffects()` — 注册表，**每条带 `defaultDuration` / `chainLength` / `hasGrpId`**（D5-08 的时长来源）。
+- `scripts/gen-animation-templates.cjs` 导出的 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` / `EXPECTED_CORPUS_PAGES` — **现成的真相源导出模式**（D5-03 的范式）。
+- `renderSlideAnimationTiming()` / `buildPageAnimationTiming()` — 写盘注入点与引擎整页入口。
+- `resolveTargetSpid(host, elId)` — 自定义 ID → 数字 `spid`。
+- `tests/load-animation-module.cjs` — 进程内转译 `.ts` 的加载器（fixture 生成脚本复用，不依赖 `npm run build`）。
 
 ### Established Patterns
 - **模板改动只走 scripts/ 唯一真相源** + 跑 `gen:animations:check`，**不手改 `src/animations/*.ts` 生成物**。
 - **公开类型双写** `src/core-interfaces.ts` + `types/index.d.ts`。
-- **错误契约** `ERROR: <api>() error: …`（D3-04）。
+- **错误契约** `ERROR: <api>() error: …`；引擎只换前缀不改原因文本。
 - **零运行时依赖**：不引 XML 解析库，自写轻量扫描器。
-- **测试风格**：纯 Node `.cjs` + assert，无测试框架。
-- **构建陷阱**：`gulp build min cjs es bundle` 作为独立 CLI 参数会并发执行导致陈旧产物 ⇒ 必须 `gulp --series ...` 或 `yarn ship`；`rollup-plugin-typescript2` 已用 `clean: true`。
-- **构建/权限陷阱**：DSH bash token 无法写 `.git`（`fatal: Unable to create '.git/index.lock': Permission denied`）⇒ `git add` / `git commit` 需在拥有仓 .git ACL 的进程里跑。
+- **退役面必须主动拒绝**：`direction` / `params` / CSS 字符串 `easing` 一律抛错并点名。
+- **降级必须出声**：`degraded` 推成 warning，经 `getAnimationWarnings()` 取回。
+- **测试风格**：纯 Node `.cjs` + `check(label, actual, expected)`，失败 `process.exit(1)`。
+- **回归期望值只取「被测系统之外」的常量** —— D5-03 把这条原则扩展到 demo 基线。
 
 ### Integration Points
-- `slide.addAnimation(elId, config)` → 收集到 `_animationEntries` → `buildPageAnimationTiming()` → `<p:timing>` → **`makeXmlSlide()` 内触发静态校验闸门** → 写盘。
-- `slide.getAnimationWarnings()` — 校验清单的旁路出口（不阻断时也可见）。
+- `slide.addAnimation(elId, config)` → `_animationEntries` → `buildPageAnimationTiming()` → `<p:timing>` → **`makeXmlSlide()` 内静态校验闸门** → 写盘。
+- `slide.getAnimationWarnings()` — 校验清单的旁路出口。
 - `pptx.options.validateAnimations = false` — 闸门开关（负向用例生成坏 deck 时使用）。
-- `pptx.validateAnimations()` — 整册汇总入口。
-- npm scripts — 新增 `test:com`；`test` 保持入口不变（内部多跑一个 COM 子集）。
+- `npm test` → `tests/run-all.cjs`（spawnSync 逐文件）→ 新增/调整的测试文件自动纳入。
+- `npm run test:com` → `tests/com-animation.test.cjs --full` → `scripts/com-verify.ps1` → PowerPoint COM。
+
 </code_context>
 
 <specifics>
 ## Specific Ideas
 
-### 本会话 COM 实测事实（本机 Office 15，`C:/Program Files/Microsoft Office/Office15/POWERPNT.EXE`，COM version=15.0）
+### 本轮取证事实（2026-12-02，全部可复现）
 
-- `New-Object -ComObject PowerPoint.Application` ⇒ **COM_OK**。Phase 3 期间曾报 `80080005 CO_E_SERVER_EXEC_FAILURE`，KB 里「本机 COM 不可用」的说法**已过期**。
-- `Effect` 属性：Application, Behaviors, DisplayName, EffectInformation, EffectParameters, EffectType, Exit, Index, Paragraph, Parent, Shape, TextRangeLength, TextRangeStart, Timing。
-- `Timing` 属性：Accelerate, Application, AutoReverse, BounceEnd, BounceEndIntensity, Decelerate, Duration, Parent, RepeatCount, RepeatDuration, Restart, RewindAtEnd, SmoothEnd, SmoothStart, Speed, TriggerBookmark, TriggerDelayTime, TriggerShape, TriggerType。
-- `Timing.Accelerate/Decelerate` 是 **0–1 浮点**（XML 千分比 ÷ 100000）；`Timing.AutoReverse` **读不到行为级 cTn 的 autoRev**（XML 有 `autoRev="1"` 时 COM 仍为 0）；`Timing.Delay` 读出为空、`TriggerDelayTime` 恒 0。
-- demo deck 实测：**122 页**，122 页全有 `<p:timing>`，presetID 出现 **134** 次，COM MainSequence totalEffects = **134**；triggerType 1 = 123 条、2 = 11 条、3 = 0 条；Duration 实测 0.5 / 2.334 / 1（2.334 = 2000ms 段起点 + 334ms 段长，即「duration 不缩放整条链」现象）。
-- demo slide1 的 `<p:cNvPr>`：id=1 name=""、id=2 "Text 0"、id=3 "Text 1"、id=4 title="card-a" name="Shape 2"。
+- **`npm test`**：17 文件 / 0 失败。但这是**门控后的假象** —— 开 `ANIMATION_VALIDATION_PHASE05=1` ⇒ 审计测试 **50 项检查失败 5 项**（demo 退出码 / 页数基线 / 效果总数基线 / 全部效果都拼出了 timing / 逐规则 pass+na == 页数基线）；开 `ANIMATION_VALIDATION_CORPUS=1` ⇒ 验证套件 **801 项 / 0 失败**（语料段本身是绿的，只是默认不跑）。
+- **COM 环境**：本机 `New-Object -ComObject PowerPoint.Application` ⇒ **COM_OK version=15.0**（`C:/Program Files/Microsoft Office/Office15/POWERPNT.EXE`）。`PPTX_TEST_COM_RUN=1 node tests/com-animation.test.cjs` ⇒ **175 条断言、10 条失败**：
+  - accel/decel 9 条：`entrance_fade`(p2) Accelerate、`entrance_wipe_top`(p3) Decelerate、`entrance_bounce`(p8) Decelerate、`entrance_fade`(p10) Decelerate、`exit_fly_top`(p12) Decelerate、`exit_fly_left`(p13) Decelerate、`exit_fade`(p14) Accelerate —— 期望 0.5 / 0.25 实测 0；`path_right`(p7) Accelerate + Decelerate —— 期望 0 实测 0.5（**方向相反**，因为它是效果级）。
+  - 族判定 1 条：`emphasis_blink`(p6) family 实测 `in` 期望 `attention`（harness 数值区间把 presetID=35 猜成 in）。
+- **demo 实跑**：`node demos/node/demo_animation.js` ⇒ **exit 1**，输出 `生成失败 1 条: entrance_appear: ERROR: addAnimation() error: entrance_appear 没有可缩放的段落（只有一段 1ms 的显隐 set），只接受原生 1ms 时长。`；页数 108（基线 108 ✔）、效果总数 **110 ≠ 基线 111**；**仍写出了 pptx**（1028675 字节，108 页 107 页带动画）。
+- **demo 基线的来历**：`1d6cd3ab fix(02): demo 换用新效果名并校准基线（108 页 / 111 效果）`（2026-11-25）已经校准过，但 **`tests/animation-phase05-audit.test.cjs` 的组 4 与 `tests/com-animation.test.cjs` 的 `--full` 没跟上** ⇒ 同一份 demo、三个地方各写一份数。
+- **accel/decel 取证（决定 D5-15）**：
+  - 配置**确实落进 XML**：`entrance_fade`+accelerate 0.5 ⇒ `accel="50000"`；`entrance_wipe_top`+decelerate 0.5 ⇒ `decel="50000"`；`exit_fade`+accelerate 0.5 ⇒ `accel="50000"`；`entrance_bounce`+0.25/0.25 ⇒ 14 处 `accel="25000"` + 14 处 `decel="25000"`（多段）；`path_right` ⇒ `accel="50000" decel="50000"`。
+  - **真实 PowerPoint 语料的落层**（42 页真实导出）：`slide30.xml`（path_right）曲线在**效果级** cTn ⇒ COM 读得 0.5 ✔；`slide34.xml`（entrance_bounce）曲线在 **`<p:cBhvr>` 层** ⇒ COM 读得 0 ✘；`slide38.xml`（entrance_spinner）在效果级。
+  - **104 页 WPS 语料同构**：`slide063_path_right.xml` 效果级 `accel="50000" decel="50000"`；`slide079_entrance_bounce.xml` 的 `decel="50000"` 在 cBhvr 层（4 处）；`slide093_entrance_spinner.xml` 效果级 `decel="100000"`。
+  - ⇒ 引擎落层与真实语料**逐条一致**，差别在 COM 读回能力，不在引擎。
+- **零链模板取证**：`entrance_appear` 在 MANIFEST 里 `defaultDuration: 1` / `chainLength: 0` / `behaviour: "set"`；它是 103 条里**唯一** `chainLength === 0` 的记录；`__DUR__` 占位符 102/103（唯一缺者就是它）。
+- **COM 退出码陷阱**：`npm run test:com` 在**不设** `PPTX_TEST_COM_RUN=1` 时打印 SKIPPED 并 exit 0 —— 也就是说 `npm run test:com` **默认什么都不会验**。要真跑必须 `PPTX_TEST_COM_RUN=1 npm run test:com`。
+- **`--full` 模式**：`tests/com-animation.test.cjs --full` 硬编码 122 页 / 134 效果 / triggerType 1:123、2:11、3:0 —— 同样过时。
 
-### 真实语料事实（42 页，`E:/test/ppt/analysis/extracted/ppt/slides/`，共 385201 字节 ≈ 0.37MB）
+### 首轮 Phase 5 留下、**仍然有效**的口径（不在本轮修订范围）
 
-- 42 页**全有** `<p:timing>`；共 **42 个行为节点**（每页 1 个，presetID/presetClass/presetSubtype/grpId/nodeType="clickEffect"）。
-- `grep` 结果：**0 个 `<p:bldLst>`、0 个 `<p:bldP>`**；39 页行为节点带 grpId="0"（3 页无 grpId）。
-- 真实样本 preset：41 个 (presetClass, presetID, presetSubtype) 三元组，其中 19 个在库 168 条模板里查不到（**三元组粒度**）；按 (class, presetID) 粒度只有 3 个缺口：**path|63（slide30）、emph|35（slide33）、exit|23|subtype20（slide6）**。
-- 库侧：168 个三元组 / 102 个 (class, presetID) 对，class 仅 entr/exit/emph/path。
-- ⚠️ 早前承袭的说法「真实 PowerPoint 导出就是 82 行为 / 80 条 bldP」**与该语料不符，已作废**；真实语料是 42 行为 / 0 条 bldP。D-20 的「双向覆盖、数量不等、无 bldLst 即 N/A」口径正是被它逼出来的。
-- `E:/test/ppt/analysis/` 目录结构：animation-data.json、animations/（42 个行为片段 .xml）、css-effects.css、extracted/（解包后的 ppt：docProps/、ppt/slides 等，**无 .pptx 原包**）、scripts/（split_animations.py 等）、传入参数说明文档/（animation-format.md 等）。
+- 静态校验器：纯函数 `validateAnimationTiming(slideXml, ctx)`、永不抛错、零第三方依赖、不反向依赖引擎。
+- 7 条规则：cTn@id 唯一 / grpId↔bldLst 双向覆盖（无 bldLst 判 N/A）/ spid 存在 / nodeType 合法 / 首个效果非 afterEffect / presetClass 与 registry 对齐（无配置上下文判 N/A）/ 配置效果数 == 渲染行为段数。
+- 写盘闸门落点：`src/gen-xml.ts` 的 `makeXmlSlide()`，默认开启，`pptx.options.validateAnimations = false` 可关；只对含 `<p:timing>` 的页校验；关闭时报告标注「已跳过」并写进动画警告通道，不静默降级。
+- 公开类型双写；错误契约 `ERROR: write() error: <页码> <原因>`。
+- COM harness 骨架：`scripts/com-verify.ps1` + JSON 到 stdout / 诊断到 stderr / try-finally 严格清理 / 分档超时 / 负向用例（坏 deck 被 PowerPoint 拒绝）/ 不放映。
+- COM 断言口径：数量相等 + 逐条属性全等；时长类 ±0.05s；RepeatCount / AutoReverse / trigger 类别精确相等；Duration 期望走「链总时长」口径；`autoRev` 机器不可验证 ⇒ XML 静态断言 + 人工 UAT。
+- D-89 退场模板 `fill` 极性回正（`fill="hold"`），走 `scripts/derive-templates.cjs`。
 
-### 需求 → 规则 → 测试 映射（规划时补全为正式表格）
-
-| 需求 | ROADMAP 成功标准 | 校验/断言规则 | 落点 |
-|---|---|---|---|
-| VLD-01 | SC1① cTn id 唯一 | 规则 1 | `tests/animation-validation.test.cjs` |
-| VLD-01 | SC1② grpId ↔ bldLst 对应 | 规则 2（无 bldLst 即 N/A） | 同上 + 真实样本 fixtures |
-| VLD-01 | SC1③ spid 指向真实元素 | 规则 3 | 同上 |
-| VLD-01 | SC1④ nodeType 合法 | 规则 4 | 同上 |
-| VLD-01 | SC1⑤ 首个效果非 afterEffect | 规则 5 | 同上 |
-| VLD-01 | SC1⑥ presetClass 与行为树匹配 | 规则 6 + 追加规则（效果数 == 行为段数） | 同上 |
-| VLD-01 | SC4 断言非空洞 | 逐条注入违规（D-34） | 同上 |
-| VLD-02 | SC2 能被真实 PowerPoint 打开、MainSequence 条数一致 | COM harness（D-41..D-68、D-69..D-84） | `scripts/com-verify.ps1` + `tests/com-animation.test.cjs` |
-| VLD-03 | SC3 `npm test` 跑通回归 | 既有 12 个测试文件 + 新增 2 个 | `tests/run-all.cjs` |
-
-### 已知非阻塞差异（KB 记录，Phase 5 不修）
-
-`additive="base"`、`presetSubtype` 多样性、`nodePh="1"`、`<p:endCondLst>`、`accel`/`decel`、`tmAbs`、path 模板仍写 leading `visible@0`、`duration` 不缩放整条链。
-
-### 阻塞反模式提示
-
-仓根 `.continue-here.md`（2026-06-10，brainstorming 阶段遗留）的 blocking anti-pattern 是 premature-implementation「OpenXML animation structure unverified → 必须对真实 PPTX 验证」。该阻塞项实质就是 Phase 5 的目标（真实样本自检 + COM 实测），本阶段完成后即可视为消解；Phase 5 目录内无 `.continue-here.md`，故 `check_blocking_antipatterns` 未触发。
 </specifics>
 
 <deferred>
 ## Deferred Ideas
 
-以下内容讨论中出现过，但不属于本阶段范围：
+### 本轮明确留到后续的项（**不在 Phase 5 范围内做**）
 
-- **模板时间模型缺陷**：`duration` 不缩放整条链（段起点是样本的绝对毫秒，500ms 入场实际可跑 2334ms）—— 已登记，Phase 5 不修，COM 用「链总时长」口径容忍（D-77、D-90）。
-- **autoRev 写到效果级 cTn** —— 以便 COM 的 `Timing.AutoReverse` 读得到（D-79）。
-- **RepeatCount 的 COM 读值口径**（N vs N*1000）—— 先实测再定（D-80）。
-- **库覆盖缺口** (path,63) / (emph,35) / (exit,23) 三组 —— 补齐到 168 条模板库（D-40）。
-- **WPS / Impress 等第三方播放器兼容性** —— 留人工 UAT（D-67、D-88）。
-- **放映级（人工观感）验收** —— accel/decel 节奏、退场可见性时序、组合体同组同时播放 —— 留人工 UAT（D-81）。
-- **Phase 3 剩余人工项** —— 同 spid 多条 `<p:bldP>` 的播放器接受性、退场可见性时序、多段递进退场隐藏时刻 —— 留 UAT（D-86）。
-- **放映级自动验收**（`SlideShowSettings.Run()` + `View.Next()` + 截图比对）—— 需交互桌面、失败难归因，本阶段只留人工。
-- **`strict` 档校验**（宽松/严格两套规则）—— 一套规则定死，不做。
-- **校验规则集对外暴露**（`getValidationRules()`）—— 不暴露。
-- **`interactiveSeq` 校验** —— 引擎不产出该序列，不做。
-- **把校验报告落成独立文件**（JSON/HTML）—— 清单即返回值，不落文件。
+- **eslint 存量债**（`src/animations/registry.ts` 22 处、`src/gen-xml.ts` + `src/slide.ts` 7 处）—— 属另一个计划的范围；且 `Object.hasOwn` 一族与仓库 tsconfig 的 `lib`（es2015/es2017.object）冲突，要批量改须先动 tsconfig，属架构级决定。
+- **人工 UAT 项**（本阶段只登记 + 给验收步骤，不做）：放映观感（accel/decel 节奏）、WPS-Impress 兼容性、`autoRev` 真实倒放、退场终态可见性、强调族段落构建观感。
+- **`duration` 不缩放整条链**（首轮 D-90）—— 只登记为已知缺陷，本阶段不修。
+- **库覆盖缺口 (path,63) / (emph,35) / (exit,23)**（首轮 D-40）—— 三组 (presetClass, presetID) 在库内查不到，记为已知缺口。
+- **Phase 3 的 9 项 UAT 中需人眼的部分** —— 按 D5-17 重判定后，需人眼的项转人工 UAT，不在本阶段闭环。
 
-### Reviewed Todos (not folded)
-
-None — discussion stayed within phase scope.
 </deferred>
 
 ---
 
 *Phase: 5-静态校验、PowerPoint 实测与回归测试*
 *Context gathered: 2026-11-19*
+*Context revised: 2026-12-02*
