@@ -146,9 +146,8 @@
   3. `npm test` 跑通回归测试，覆盖模板库完整性（168 条模板 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
 **Plans**: 8/8 plans executed
-- [x] 05-07-PLAN.md
-- [x] 05-08-PLAN.md
 **Wave 1**
+- [x] 05-08-PLAN.md
 - [x] 05-01-PLAN.md — 静态校验器 validateAnimationTiming（R1–R7 规则表 + 自写 XML 扫描器，永不抛错）
 
 **Wave 2** *(blocked on Wave 1 completion)*
@@ -163,6 +162,9 @@
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [x] 05-06-PLAN.md — 收口回写：demo 复测、03/04 VERIFICATION 刷新、PROJECT 硬规则修订
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 05-07-PLAN.md
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - VLD-01：拼接结果可跑一次静态校验并返回清单 —— 清单恒含 ROADMAP SC1 的 6 条规则（cTn@id 唯一 / grpId↔bldLst 双向覆盖 / spid 指向真实存在的元素 / nodeType 合法 / 首个效果非 afterEffect / presetClass 与内部行为树匹配）+ 第 7 条（配置效果数 == 渲染行为段数），每条一行 status（pass|fail|na）与具体违规项；任一项不满足即判不通过并指出具体项。证据：tests/animation-validation.test.cjs 全绿 + 42 页真实语料自检全绿（语料在 05-03 落地）。
