@@ -21,7 +21,7 @@
     {
       "number": "4",
       "name": "幻灯片动画 API、写盘注入与扩展参数",
-      "status": "complete"
+      "status": "in_progress"
     },
     {
       "number": "5",
@@ -30,9 +30,9 @@
     }
   ],
   "next": {
-    "command": "/gsd-progress --next",
-    "label": "Advance to the next step",
-    "reason": "Phase 3 of 4 · 100% · executing"
+    "command": "/gsd-progress",
+    "label": "Show progress",
+    "reason": "Unsure of state — showing progress"
   },
-  "updated_at": "2026-12-01T14:05:14.310Z"
+  "updated_at": "2026-12-02T03:14:39.844Z"
 }

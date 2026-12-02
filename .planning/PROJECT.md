@@ -60,6 +60,8 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 - ✓ 扩展参数渲染：duration / delay / type / fill —— Phase 3
 - ✓ `slide.addAnimation(elementId, config)` 与写盘自动注入（`<p:timing>` 写进 `slideX.xml`，同页多次调用合并成一棵）—— Phase 4
 - ✓ 扩展参数渲染：easing（→ `accel` / `decel`）/ direction（§5.2 两种写法）/ repeatCount / autoReverse / accelerate / decelerate —— Phase 4
+- ✓ 上游 `PPTAnimation` 六字段数组（`id` / `elId` / `effect` / `type` / `duration` / `trigger`）可原样喂进 `addAnimation`，字段一个不剥、`effect` 一个不改写 —— Phase 4（2026-12-02 UAT 实测逐字相等）
+- ✓ `config.type` 退化为「容忍但不生效」的标签（族恒由模板 `presetClass` 决定，不读 / 不验 / 不透传、传错不抛错不告警），公开类型面（`type?` 四值联合 + 索引签名）一个字段未收窄 —— Phase 4（2026-12-02 UAT 签核）
 - ✓ 静态校验清单成为「每条产物交付前必过」的写盘闸门（cTn id 唯一 / grpId↔bldLst 双向覆盖 / spid 存在 / nodeType 合法 / 首个效果非 afterEffect / 效果数==行为段数 / 模板可查）—— Phase 5（VLD-01）
 - ✓ 真实 PowerPoint COM 实测：可打开 + `MainSequence` 效果计数回读（基线 122 页 / 134 效果 / triggerType 1:123、2:11、3:0）—— Phase 5（VLD-02）
 - ✓ 模板库完整性回归套件纳入 `npm test`（168 条模板 / 117 个效果名分族计数 / 三种触发结构 / 页内编号唯一性 + 非空洞反例）—— Phase 5（VLD-03）
@@ -118,6 +120,9 @@ Phase 5 把这条链路收成可交付的成品：写盘前有**静态校验闸�
 | 库内容错从模板本体修，不改引擎产出逻辑 | 违例来自库内 168 条模板本体时，按 D-35 走唯一真相源修模板本体（生成器注入 `grpId="__GRPID__"`），而不是让引擎少发 `<p:bldP>` —— 空表本身就是 R2 的 fail | ✓ Good（Phase 5，05-07） |
 | 写盘错误契约统一为 `ERROR: write() error: ` + 页码 + 原因 | 引擎内部前缀在写盘出口剥掉；渲染 / 配置失败进报告 `errors` 字段，只在写盘出口抛；公开校验入口永不冒泡引擎异常 | ✓ Good（Phase 5，05-08） |
 | 模板的 `grpId` 事实只能来自语料（内层 `<p:cTn>`），`hasGrpId` 是派生结论而非注入器自证 | 上一版让注入器自报 `hasGrpId`、库闸门又退回「整段文本里有没有 `grpId`」，两处都能把错误模板判绿；02-05 把真值源钉在内层 `<p:cTn>`（3 条负例全拒），02-06 加「模板正文 ↔ 语料切片」逐键闸门（96 逐字节 + 8 注入 + 4 条反例全拒），计数仍从真相源推导（D-07） | ✓ Good（Phase 2 缺口闭合，2026-11-26） |
+| `config.type` 降级为「不读 / 不验 / 不透传」的标签（路线 A，D-19 / D-21） | type 是上游 UI 面板的分组标签，不是 OOXML 家族语义；族恒由命中条目的 `presetClass` 经 `FAMILY_BY_CLASS` 换算。退役 `E-ANIM-103` / `E-ANIM-107` 的**抛错点**但保留错误码定义与守卫期望表（只退役 throw 点、不 churn 契约表，避免 E-ANIM-10x 出现第二份真相） | ✓ Good（Phase 4，2026-12-02 UAT 签核：拒绝行为逐字保留、公开类型面未收窄） |
+| 退役键与未知键分两条路：顶层 `direction` / 任何 `params` 键**硬抛错**，`extensions.effectOptions.direction` 按未知扩展键**静默忽略** | 方向与参数面已折进实例键名，传了就是调用方契约错误，必须立刻暴露；`extensions` 是自由形状的不可信容器，未识别键一律忽略且不记 warning（SC4） | ✓ Good（Phase 4，2026-12-02 UAT 实测：嵌套键写盘字节与干净页逐字节相同、ctx 不降级） |
+| 公开类型注释可以改口径，字段不许在文档轮里消失 | `type?` 四值联合与 `[key: string]: unknown;` 保留，删除会让上游 TS 用户从「能赋值」变成「编译错」；两份镜像（`src/core-interfaces.ts` / `types/index.d.ts`）必须**同一次提交**改完，靠双写断言兜底「只改一侧」 | ✓ Good（Phase 4，2026-12-02 UAT 实测：去缩进后逐字 identical） |
 
 ---
 
@@ -249,4 +254,4 @@ This document evolves at phase transitions and milestone boundaries.
 
 ---
 
-*Last updated: 2026-11-26 after Phase 2 缺口闭合（`--gaps-only`）—— 语料同源闸门（02-06）与 hasGrpId 真值源（02-05）落地、复验 passed 22/22 must-haves；上一版：2026-11-20 after Phase 5「静态校验、PowerPoint 实测与回归测试」（写盘前静态校验闸门 + 真实 PowerPoint COM 实测 + 回归套件，验证 passed 32/33 must-haves；剩余 4 项机器不可验证项待 `/gsd-verify-work 5`）*
+*Last updated: 2026-12-02 after Phase 4「幻灯片动画 API、写盘注入与扩展参数」（UAT 28/28 通过、阶段验证翻为 passed）—— `config.type` 退役为容忍标签、上游六字段数组原样可用、写盘期 `extensions.effectOptions.direction` 读取路径整条拆除；上一版：2026-11-26 after Phase 2 缺口闭合（`--gaps-only`）—— 语料同源闸门（02-06）与 hasGrpId 真值源（02-05）落地、复验 passed 22/22 must-haves；再上一版：2026-11-20 after Phase 5「静态校验、PowerPoint 实测与回归测试」（写盘前静态校验闸门 + 真实 PowerPoint COM 实测 + 回归套件，验证 passed 32/33 must-haves）*

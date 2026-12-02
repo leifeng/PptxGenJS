@@ -3,13 +3,12 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 04
-current_phase_name: 幻灯片动画 API、写盘注入与扩展参数
-status: executing
-stopped_at: Phase 04 plan 04-04 complete (regression layer + phase gate)
-last_updated: "2026-12-01T14:52:24.000Z"
-last_activity: 2026-12-01
-last_activity_desc: "Phase 04 plan 04-04 complete — regression layer pinned and phase gate green"
-state_head: 70da9d40
+status: completed
+stopped_at: Phase 04 complete — all phases complete
+last_updated: "2026-12-02T03:14:39.468Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 04 complete
+state_head: b715c0e18dc3e1e739aacbfa83362cf83590f0bd
 progress:
   total_phases: 4
   completed_phases: 4
@@ -104,11 +103,11 @@ Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-11-26)
+See: .planning/PROJECT.md (updated 2026-12-02)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** Phase 04 — 幻灯片动画 API、写盘注入与扩展参数
+**Current focus:** v1.1 里程碑收尾 —— Phase 2-5 全部完成，待 `/gsd-complete-milestone v1.1`
 
 ---
 
@@ -157,6 +156,8 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 - ⚠️ [Phase 5] 写盘前校验的整页渲染异常都被改写成「动画时序渲染失败」（非动画原因如非法超链接也会套用这条文案）—— code review 第 2 轮 WR-01，已登记 deferred-items.md，未修
 - ⚠️ [Phase 5] 关闸门时的预检报告在渲染失败时仍记 ok=true，与写盘时的抛错不一致 —— code review 第 2 轮 WR-02，已登记 deferred-items.md，未修
 - ⚠️ [Phase 5] 预检上下文未套用引擎的方向落地（DIRECTION_LANDINGS），与实际渲染的方向变体可能不一致 —— code review 第 2 轮 WR-03，已登记 deferred-items.md，未修
+- ⚠️ [Phase 4 / COM 实测] PowerPoint COM 回读 `$timing.Accelerate` / `$timing.Decelerate` 得 0，而产物 XML 里确有 `accel="50000"`（`entrance_fade` 等）—— accel/decel 写入路径 Phase 3 落地即如此（baseline 与 HEAD 逐字相同），非 Phase 04 回归；`expected.json` 只给部分页设了 `accelerateMachineVerifiable: false`，剩余页期望值与实测不符（Phase 4 UAT 实跑 175 条断言 / 10 条失败，已归因）
+- ⚠️ [Phase 4 / COM 实测] `com-verify.ps1` 的族判定按 `EffectType` 数值区间启发式（0..51 → in / 52..99 → attention），`emphasis_blink`（presetID=35）被判 `in`，而库内 `presetClass='emph'` → `attention` —— harness 启发式与库内族口径冲突，待收口
 
 ## 关键技术债
 
@@ -168,27 +169,27 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 04 (幻灯片动画 API、写盘注入与扩展参数) — EXECUTING
-Plan: 4 of 4
+Phase: 04
+Plan: 4/4 完成
 Total Plans in Phase: 4
-Status: Executing Phase 04
-Last activity: 2026-12-01 — Phase 04 plan 04-04 complete
-Last Activity Description: 04-04 把上游数组 / type 容忍 / 扩展参数三处口径钉成回归层，并跑齐七条阶段闸门
+Status: All phases complete
+Last activity: 2026-12-02 — Phase 04 complete
+Last Activity Description: Phase 04 complete
 
 Progress: [████████████████████] 24/24 plans ([██████████] 100%)
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 3` — **当前下一步**：执行 Phase 3 的 6 个计划（Wave 1..6 线性依赖），把生成层 / 拼装层 / 公开面改到 103 条模板 + 实例键单入口 + 无 `<p:bldLst>` 的新口径，并重签阶段验证报告（旧报告 `human_needed` / `stale`）
-- `/gsd-verify-work 5` — Phase 5 计划已 8/8 完成，阶段 UAT 待签：放映观感、WPS / Impress 兼容性、以及 Phase 3 遗留的人工验证项（需真实 PowerPoint）
-- `/gsd-execute-phase 4` — 已完成，无需再跑（4/4 计划、验证 passed 32/32）
-- `/gsd-complete-milestone v1.1` — 待 Phase 3 执行与阶段 UAT 完成后归档里程碑并准备下一个版本
+- `/gsd-complete-milestone v1.1` — **当前下一步**：Phase 2-5 全部完成、Phase 4 UAT 28/28 通过并翻为 passed，归档里程碑并准备下一个版本
+- `/gsd-verify-work 5` — Phase 5 计划已 8/8 完成，阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
+- `/gsd-execute-phase 3` — Phase 3 已于 2026-11-30 完成（6/6 计划），无需再跑
+- `/gsd-execute-phase 4` — 已完成（4/4 计划、UAT 28/28、验证 passed），无需再跑
 
 ## Session
 
-**Last session:** 2026-12-01T06:50:52.473Z
-**Stopped at:** Phase 04 context refreshed (upstream pptist-react contract caliber)
-**Resume file:** .planning/phases/04-api/04-CONTEXT.md
+**Last session:** 2026-12-02T03:14:39Z
+**Stopped at:** Phase 04 complete — all phases complete，ready to complete milestone v1.1
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -294,6 +295,12 @@ Progress: [████████████████████] 24/24 p
 - [Phase 03]: splitParLayers 额外返回 ranges（各段在原文里的 start / end）：三层是嵌套的原文切片、拼接不等于原文，用 ranges 表达可复原关系（outer === 原文全文）
 - [Phase 03]: 配对扫描判定闭合标签按第二个字符判断（token.charAt(1) === '/'），不能按首字符 '/' —— token 形如 </p:par> 时首字符是 '<'（03-03 实踩并修正）
 - [Phase 03]: D3-13 落地：fill 的最终取值 = 显式 config.fill 优先，否则按家族推导（out / path ⇒ hold，in / attention ⇒ remove），并在带 presetID= 那个 cTn 的**开始标签**上定点覆写；模板本就没有 fill= 时不注入，子节点的 fill="hold" 一律保留 —— **注（05-05 / D-89）**：渲染期推导口径未变（四个家族都推 hold）；变的是模板本体：退场模板不再预置 fill="remove"，改由来源模板原样保留。
+- [Phase 04]: `config.type` 退化为「容忍但不生效」的标签 —— 库内三处透传点（registry.resolveEffect / engine.resolveEffectConfig / gen-xml.resolveAnimationContextEffect）全部拆除，只退役**抛错站点**、保留 E-ANIM-103 / E-ANIM-107 的错误码定义与守卫期望表（错误契约零 churn）。
+- [Phase 04]: 守卫顺序从 type → direction → params 收口为 direction → params；退役 type 后第一个抛的是 direction，属行为事实而非断言放宽。
+- [Phase 04]: 写盘期只读「渲染必需」的配置面 —— `readAnimationDirection` 整函数删除（连同两个死码 import type），退役键不再有读取路径；`buildAnimationValidationContext` 的整页 ctx 退化兜底保留（对真解析失败仍正确），只切断「退役键伪造解析失败」这条假阳性。
+- [Phase 04]: 公开类型注释可以改口径、字段不许在文档轮里消失；两份镜像（`src/core-interfaces.ts` / `types/index.d.ts`）必须同一次提交改完，靠双写断言（missingInSrc / missingInDts / apiLeaks / fieldsDiffer）兜底「只改一侧」。
+- [Phase 04]: 上游 `animations[]` 六字段（id / elId / effect / type / duration / trigger）原样喂进 `addAnimation`：字段一个不剥、effect 一个不改写，断言直接比对 `config.effect`；跨家族的 `type` 也不抛错（族恒由 `presetClass` 换算）。
+- [Phase 04]: 非空洞回归用「回滚 / 变异 → 具名 FAIL → 恢复」证明：断言必须同时覆盖收集区条数与写盘结构 / 属性 / 族 / id，并带一条对照灵敏度断言（两次产物确实不同字节），否则「逐字节相同」会拿两串天生相同的文本自证。
 - [Phase 03]: D3-16 落地：duration 必填且必须是 ≥ 1 的整数毫秒值，缺失时报错并给出该模板的默认时长建议（duration 必填；fadeIn 默认可用 500ms。），不静默套默认值
 - [Phase 03]: D3-18 落地：type 与家族一致 —— 效果名入口由注册表 resolveEffect 校验，presetKey 入口由引擎用 PRESET_CLASS_TO_TYPE[presetClass] 比对，不符即抛「type 与 presetKey 的家族不符」
 - [Phase 03]: D3-20 落地：效果名入口与 presetKey 入口走同一条校验与渲染路径，同一效果的 XML 逐字符相同（单测固定）
