@@ -80,6 +80,11 @@ progress:
 - [x] 2026-11-18 Phase 4 完成与阶段验证：code review 8 条处置 7 修 1 延后（`4bd40d8d` / `42da9973` / `66bd80b3` / `42f3c0c7`）· Nyquist validation 5 个 gap 全补齐 · verifier 32/32 must-haves、SC1–SC5 全绿 · 回归闸门 10 个先前阶段测试文件全过；全量 **13 文件 / 0 失败**，`tsc --noEmit` 干净，`gen:animations:check` 一致
 - [x] 2026-11-19 Phase 5 计划 05-03：42 页真实整页 XML 与 42 份行为片段逐字节入库（84 份 / 468475 字节，`scripts/copy-real-samples.cjs` 可复跑且自校验份数与字节）· 42 页逐页自检全绿（R1/R3/R4/R5 pass、R2/R6/R7 na、每页 1 个效果）· R1–R7 逐规则非空洞注入（每条目标规则 fail、其余六条仍 pass）；`tests/animation-validation.test.cjs` 530 → 759 行、检查项 114 → 745，`node tests/run-all.cjs` 14 文件 / 0 失败
 - [x] 2026-11-19 Phase 5 计划 05-05：退场族模板本体 `fill` 极性回正（D-89 —— 派生器不再把来源模板的 hold 改写成 remove，42 条退出模板逐条 `fill="hold"`，由 `npm run gen:animations` 产出、`--check` 逐字节幂等）· 生成器导出 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` 作为库容唯一真相源 · 新增 `tests/animation-regression.test.cjs`（688 行 / 46 项检查：库完整性 + 三种触发拼接结构 + 页内编号唯一性 + 三条非空洞反例）· prepared 黄金指纹重基线（渲染 `xml` 指纹逐字节未变）；`npm test` 16 文件 / 0 失败
+- [x] 2026-12-03 Phase 5 计划 05-13：规划文档基线刷新 + Phase 3 九项 pending UAT 逐条重判定 + 6 条人工 UAT 项登记（带 1)/2)/3) 编号验收步骤）
+  - 四份活规划文档的库容刷成 **103 条模板 / 103 个实例键 / 104 页语料**、demo 基线刷成 **108 页 / 111 效果**（读共享基线模块 `demos/node/demo_animation_baseline.cjs`）、117 保留为外部文档口径并标注不作回归基准、首轮 168 / 122 / 134 逐条标注已作废；
+  - `03-UAT.md` 的 9 项 pending 全部有归属（3 machine-verified / 4 machine-verifiable / 2 retired；`result: [pending]` 字面 **0 次**、Summary `pending: 0`、`[retired]` 恰好 **2 次**）；6 条人工 UAT 项在 `05-VALIDATION.md` 各带三个编号步骤、**保持未完成状态**；
+  - STATE.md 已知限制段的 accel/decel 与族判定两条按本轮实测更正；05-VERIFICATION / 05-VALIDATION / 05-CONTEXT / deferred-items 四份文档各带本轮刷新标记与实跑基线；
+  - 本轮**只改 .planning/** 下的文档，零代码改动**；全量 17 文件 / 0 失败、`tsc --noEmit` 退出码 0、`gen:animations:check` 退出码 0、COM 186 条断言 / 0 失败（`--full` 192 条 / 0 失败）
 - [x] 2026-11-20 Phase 5 计划 05-07：G-1 闭合 —— 库内 emph:1:2 / emph:7:2 缺 grpId 占位符 ⇒ 默认开启写盘闸门 R2 fail（修复前探针 166/168，第 9 / 35 页报 `ERROR: write() error: 第 9 页动画静态校验失败（1 项）`）；选方向 A（模板侧），由 `scripts/gen-animation-templates.cjs` 注入 `grpId="__GRPID__"` 后经 `npm run gen:animations` 重新生成（生成物零手改 · `gen:animations:check` 逐字节幂等 · 168 与族计数 88/37/42/1 不变 · `validate.ts` 的 R2 语义与文案未动）· 新增库级写盘闸门断言（真库 168/168 全绿 + 两条内存注入反例翻红、整库 write 1308066 bytes 不抛错）· 真机复测 `npm run test:com` 206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移、残留 POWERPNT.EXE 0；`npm test` 17 文件 / 0 失败 —— **本条是首轮历史记录**（当时的 168 / 122 / 134 基线**已作废**，现行口径 103 条 / 108 页 / 111 效果）
 
 ## 下一步行动
@@ -179,7 +184,7 @@ Status: All 13 plans executed — pending phase verification / UAT sign-off
 Last activity: 2026-12-03 — 05-13 complete (四份活规划文档基线刷新 + Phase 3 九项 pending UAT 逐条重判定 + 6 条人工 UAT 项登记带验收步骤)
 Last Activity Description: 05-13 delivered — D5-01 库容口径刷成 103 条模板 / 103 个实例键 / 104 页语料（PROJECT / ROADMAP / REQUIREMENTS / STATE 四份活文档逐行刷，首轮 168 与 demo 122/134 逐条标注已作废）；D5-02 117 保留为外部文档 animation-format.md 的效果名数、标注不作回归基准；D5-03 demo 基线刷成 108 页 / 111 效果并注明来自共享基线模块；D5-15 / D5-16 两条被本轮实测改写的旧结论在 STATE.md 已知限制段更正（COM 只读得出效果级 cTn 上的曲线、族判定改读产物 XML 的 presetClass）；D5-17 Phase 3 的 9 项 pending UAT 逐条重判定（6 项机器化 / 2 项 retired / 人眼部分转人工 UAT），6 条人工 UAT 项在 05-VALIDATION.md 各带 1)/2)/3) 三个编号验收步骤；本轮只改 .planning/** 下的文档，零代码改动；全量 17 文件 0 失败；gen:animations:check exit 0；tsc --noEmit 退出码 0
 
-Progress: [█████████████████████░░] 28/29 plans ([██████████] 97%)
+Progress: [████████████████████████] 29/29 plans ([██████████] 100%)
 
 ## Operator Next Steps
 
@@ -191,8 +196,8 @@ Progress: [█████████████████████░░
 
 ## Session
 
-**Last session:** 2026-12-03T05:17:00.204Z
-**Stopped at:** Completed 05-12-PLAN.md
+**Last session:** 2026-12-03T05:52:57.000Z
+**Stopped at:** Completed 05-13-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -229,6 +234,7 @@ Progress: [█████████████████████░░
 | Phase 05 P10 | 22 min | 3 tasks | 3 files |
 | Phase 05 P11 | 52min | 3 tasks | 4 files |
 | Phase 05 P12 | 63min | 4 tasks | 4 files |
+| Phase 05 P13 | 29 min | 4 tasks | 11 files |
 
 ## Decisions
 
