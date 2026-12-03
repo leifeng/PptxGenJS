@@ -20,9 +20,10 @@
  *     并确认四份产物文件在盘上。
  *
  *   组 4（05-06-01，gap=PARTIAL）
- *     demo 基线闸门：122 页 / 134 效果 / 7 条规则全绿 / 失败规则数 0。
- *     此前只在 npm run test:com --full 里被间接跑到（无 Office 即失覆盖）。
- *     demo 写到 os.tmpdir()，不落仓内。
+ *     demo 基线闸门：demo 的页数 / 效果总数基线 / 7 条规则全绿 / 失败规则数 0
+ *     （页数与效果数读共享基线模块 demos/node/demo_animation_baseline.cjs，
+ *     这里不写死任何数字）。此前只在 npm run test:com --full 里被间接跑到
+ *     （无 Office 即失覆盖）。demo 写到 os.tmpdir()，不落仓内。
  *
  *   组 5（05-02-01，gap=PARTIAL）
  *     公开类型双写的【字段级】一致与两个公开入口的存在性；
@@ -34,20 +35,23 @@
  * 期望值的来源（不许拿被测代码自己的输出来当期望）：
  *   - 42 份整页 + 42 份片段 —— 计划 05-03 Task 1 的口径；
  *   - 14 页 / 19 效果 —— 由生成器导出的 PAGES 与静态报告算出，不是抄快照；
- *   - 122 页 / 134 效果 —— demo 自带的基线（D-36 / D-83）；
+ *   - demo 的页数 / 效果总数 —— 共享基线模块自己算出来的（D5-03 / D-36 / D-83）；
  *   - 6 个公开类型与字段 —— 计划 05-02 Task 1 的逐字清单。
  *
- * 执行分层（Phase 3 / OQ-09 修订）：
- *   - **Phase-3 段（永远执行）**：组 3（生成器 --check 幂等门）与组 5（公开类型
- *     字段级双写）。这两组不依赖任何 Phase 5 语料，是 `npm test` 里对生成器与
- *     公开类型契约的行为证据。
- *   - **Phase-5 语料段（环境变量门控）**：组 1（42 页真实语料夹具）、组 2 的同源
- *     产出比对（组 2 的结构契约仍然永远执行）与组 4（demo 122 页 / 134 效果基线）。
- *     与 COM 套件同一套做法：不设 `ANIMATION_VALIDATION_PHASE05=1` 时整段跳过，
- *     跳过不算断言、不算失败。
+ * 执行分层（D5-13 修订，2026-12-03）：
+ *   - **五组全部无条件执行**：组 1（42 页真实语料夹具）、组 2（结构契约 + 同源
+ *     产出比对）、组 3（生成器 --check 幂等门）、组 4（demo 基线闸门）与组 5
+ *     （公开类型字段级双写）。
+ *   - 依据 D5-13：**只依赖仓内夹具的断言一律进 `npm test` 常态**，只依赖外部
+ *     环境的才门控。组 1 的夹具（tests/fixtures/real-samples/，84 份）、组 2 的
+ *     期望清单与生成器、组 4 的 demo 脚本与共享基线模块全部在仓内，不依赖
+ *     PowerPoint、不依赖仓外语料 ⇒ 原先那道环境变量开关已经没有正当理由，
+ *     门控绿、检查红等于闸门形同虚设。
+ *   - 唯一保留门控的是 COM 套件（`PPTX_TEST_COM_RUN`）—— 它真的依赖外部环境
+ *     （本机装没装 Office），语义不变。
  *
  * Run with: `node tests/animation-phase05-audit.test.cjs`
- * Phase-5 语料段：`ANIMATION_VALIDATION_PHASE05=1 node tests/animation-phase05-audit.test.cjs`
+ * （直接跑即覆盖全部五组，不设任何环境变量。）
  */
 
 'use strict';
@@ -58,14 +62,6 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const REPO_ROOT = path.join(__dirname, '..');
-
-/**
- * Phase-5 语料段的开关（与 COM 套件 `PPTX_TEST_COM_RUN` 同一套做法）。
- *
- * 不设（或不是 '1'）时，依赖 Phase 5 语料 / demo 基线的那几组整体跳过 ——
- * 不算断言、不算失败。
- */
-const PHASE05_GATE = process.env.ANIMATION_VALIDATION_PHASE05 === '1';
 
 // ── 断言层（沿用仓内其它 *.test.cjs 的写法：累计 failures + 退出码） ──────
 
@@ -318,7 +314,8 @@ async function group2Structure() {
  * 组 2 的同源产出比对（Phase 5 语料段）：期望清单必须等于生成器本次产出。
  *
  * 期望清单是**仓内的 Phase 5 夹具**，它的字节依赖 Phase 5 重新校准过的模板口径 ——
- * Phase 3 的模板库已经重建过（103 条实例键），所以这一段放在环境变量门控后面。
+ * Phase 3 的模板库已经重建过（103 条实例键），所以这一段按 D5-13 与其它只依赖
+ * 仓内夹具的段一起无条件执行。
  */
 async function group2SameSource() {
   console.log('--- 组 2 之二：期望清单与生成器同源产出（Phase 5 语料段）---');
@@ -617,17 +614,10 @@ async function main() {
   group3();
   group5();
 
-  // Phase-5 语料段：环境变量门控（与 COM 套件同一套做法）。不设开关时整段跳过。
-  if (PHASE05_GATE) {
-    group1();
-    await group2SameSource();
-    group4();
-  } else {
-    console.log(
-      '\nSKIP  组 1（42 页真实语料夹具）/ 组 2 之二（期望清单同源产出）/ 组 4（demo 122 页 134 效果基线）' +
-        '—— 需要 Phase 5 语料与基线；设 ANIMATION_VALIDATION_PHASE05=1 才跑（跳过的段不计入断言数）。'
-    );
-  }
+  // 组 1 / 组 2 之二 / 组 4：只依赖仓内夹具与 demo 脚本 ⇒ 按 D5-13 一律无条件执行。
+  group1();
+  await group2SameSource();
+  group4();
 
   console.log('\n合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
   console.log(failures === 0 ? 'ALL PHASE-05 AUDIT TESTS PASS' : failures + ' PHASE-05 AUDIT TEST(S) FAILED');
