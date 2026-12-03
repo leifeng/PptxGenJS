@@ -379,12 +379,48 @@ function group3() {
 
 // ── 组 4：05-06-01 demo 基线闸门 ────────────────────────────────────────
 
-const DEMO_BASELINE_PAGES = 122;
-const DEMO_BASELINE_EFFECTS = 134;
+// 组 4 的期望值来自**共享基线模块**（D5-03 / D5-09）：那份模块自己读注册表
+// 算出效果数、再推出页数 / 效果总数 —— demo 与本测试从同一处读，同一件事只有
+// 一份来源。这里不再抄第二份数字（抄了就又变成两处各写一份的老坑）。
+const DEMO_BASELINE = require(path.join(REPO_ROOT, 'demos', 'node', 'demo_animation_baseline.cjs'));
+const DEMO_BASELINE_PAGES = DEMO_BASELINE.EXPECTED_PAGE_COUNT;
+const DEMO_BASELINE_EFFECTS = DEMO_BASELINE.EXPECTED_EFFECT_TOTAL;
 const RULE_COUNT = 7;
 
+// demo 真实打印的那两行是**算式**形状（基线拆成「场景页数 + 效果数 = 合计」），
+// 不是「（基线 N）」那种简写 —— 期望串按真实形状用共享模块的导出拼出来，
+// 一个字面量都不写（这样拼出来的串与 demo 自己算出的那行逐字相同）。
+const DEMO_PAGES_LINE =
+  '页数：' +
+  DEMO_BASELINE_PAGES +
+  '（基线 ' +
+  DEMO_BASELINE.SCENARIO_PAGE_COUNT +
+  ' + ' +
+  DEMO_BASELINE.EFFECT_COUNT +
+  ' = ' +
+  DEMO_BASELINE_PAGES +
+  '）';
+const DEMO_EFFECTS_LINE =
+  '效果总数：' +
+  DEMO_BASELINE_EFFECTS +
+  '（基线 ' +
+  DEMO_BASELINE.EFFECT_COUNT +
+  ' + ' +
+  DEMO_BASELINE.SCENARIO_EFFECT_COUNT +
+  ' = ' +
+  DEMO_BASELINE_EFFECTS +
+  '）';
+
 function group4() {
-  console.log('\n--- 组 4：05-06-01 demo 基线闸门（122 页 / 134 效果 / 7 条规则）---');
+  console.log(
+    '\n--- 组 4：05-06-01 demo 基线闸门（' +
+      DEMO_BASELINE_PAGES +
+      ' 页 / ' +
+      DEMO_BASELINE_EFFECTS +
+      ' 效果 / ' +
+      RULE_COUNT +
+      ' 条规则）---'
+  );
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phase05-demo-'));
   const outPath = path.join(tmpDir, 'PptxGenJS_Animation_Demo.pptx');
@@ -397,14 +433,8 @@ function group4() {
     });
     const stdout = String(result.stdout || '');
     check('demo 退出码', result.status, 0);
-    checkTrue(
-      'demo 页数基线 ' + DEMO_BASELINE_PAGES,
-      stdout.indexOf('页数：' + DEMO_BASELINE_PAGES + '（基线 ' + DEMO_BASELINE_PAGES + '）') !== -1
-    );
-    checkTrue(
-      'demo 效果总数基线 ' + DEMO_BASELINE_EFFECTS,
-      stdout.indexOf('效果总数：' + DEMO_BASELINE_EFFECTS + '（基线 ' + DEMO_BASELINE_EFFECTS + '）') !== -1
-    );
+    checkTrue('demo 页数基线 ' + DEMO_BASELINE_PAGES, stdout.indexOf(DEMO_PAGES_LINE) !== -1);
+    checkTrue('demo 效果总数基线 ' + DEMO_BASELINE_EFFECTS, stdout.indexOf(DEMO_EFFECTS_LINE) !== -1);
     checkTrue('demo 静态校验失败规则数为 0', /失败规则数：0/.test(stdout));
     checkTrue('demo 结论为全部规则通过', /结论：全部规则通过/.test(stdout));
     checkTrue('demo 全部效果都拼出了 timing', /都拼出了 timing/.test(stdout));
@@ -432,6 +462,33 @@ function group4() {
     checkTrue('demo 产物已写出且非空', fs.existsSync(outPath) && fs.statSync(outPath).size > 0);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  // ── demo fail fast 的可观测断言（D5-07）──────────────────────────────────
+  // 失败注入走 demo 的**测试专用通道** DEMO_INJECT_FAIL_EFFECT（spawn 带 env）：
+  // demo 自己把这个不存在的效果名追加进清单，引擎在 addAnimation() 里真的抛错，
+  // 于是走的就是**真实的** DEMO-GENERATE-FAIL 分支 —— 不是伪造的失败输出。
+  // 不复制 demo 到临时目录、不改仓内任何文件（输出路径只在 os.tmpdir() 下）。
+  const failDir = fs.mkdtempSync(path.join(os.tmpdir(), 'phase05-demo-fail-'));
+  const failOutPath = path.join(failDir, 'PptxGenJS_Animation_Demo.pptx');
+  try {
+    const failResult = spawnSync(process.execPath, [path.join('demos', 'node', 'demo_animation.js'), failOutPath], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      maxBuffer: 64 * 1024 * 1024,
+      timeout: 300000,
+      env: Object.assign({}, process.env, { DEMO_INJECT_FAIL_EFFECT: '__no_such_effect__' }),
+    });
+    const failText = String(failResult.stdout || '') + String(failResult.stderr || '');
+    checkTrue('demo 失败时退出码非零', failResult.status !== 0, 'status=' + failResult.status);
+    checkTrue(
+      'demo 失败时输出含 DEMO-GENERATE-FAIL',
+      failText.indexOf('DEMO-GENERATE-FAIL') !== -1,
+      failText.slice(-200)
+    );
+    checkTrue('demo 失败时输出路径上没有产物', !fs.existsSync(failOutPath));
+  } finally {
+    fs.rmSync(failDir, { recursive: true, force: true });
   }
 }
 
