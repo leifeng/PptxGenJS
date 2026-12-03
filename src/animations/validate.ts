@@ -1004,7 +1004,7 @@ function evaluateR6(ctx: AnimationValidationContext | undefined): AnimationValid
  *
  * 期望值 = 配置里各条 `segmentCount` 之和（缺省算 1）；
  * 实测值 = 页面上带 presetID 的行为节点个数（D-26：与 COM MainSequence
- * 的口径一致，实测 134 = 134）。
+ * 的口径一致 —— 两侧数的是同一批行为段）。
  */
 function evaluateR7(ctx: AnimationValidationContext | undefined, effectNodes: XmlNode[]): AnimationValidationRuleResult {
   const definition = VALIDATION_RULES[6];
