@@ -92,12 +92,12 @@ updated: "2026-12-02"
 
 | Behavior | Requirement | Why Manual | Test Instructions |
 |----------|-------------|------------|-------------------|
-| accel / decel 节奏观感（cBhvr 层曲线） | VLD-02 | COM 只读得出**效果级** cTn 上的曲线；cBhvr 层的曲线读回来恒为 0 —— 机器不可验证（D5-15） | PowerPoint 打开 demo deck → 选带 `accel`/`decel` 的效果 → 动画窗格看「加速/减速」是否可见；逐个效果过一遍 |
-| WPS / Impress 兼容性 | VLD-02 | 本机只有 Microsoft PowerPoint 15.0（`C:/Program Files/Microsoft Office/Office15/POWERPNT.EXE`），无 WPS/Impress | 在装有 WPS / Impress 的机器上打开 demo deck → 逐页放映 → 确认动画可播且不提示修复 |
-| 放映级播放观感（点 F5 能播） | VLD-02 | harness 刻意不放映（不调 `SlideShowSettings.Run()`），避免占用交互与焦点 | 打开 `demos/node/PptxGenJS_Animation_Demo.pptx` → F5 → 逐页点播 → 确认每个点击都能推进 |
-| 退场终态可见性（动完才消失） | VLD-01 | 结构已自动化（`hidden@chainEnd-1`，`tests/animation-exit-visibility.test.cjs`），「观感」需人眼 | 打开 demo deck → 逐个退场效果放映 → 确认动画播完后形状才消失（不是一开始就消失 / 不是播一半就没了） |
-| 行为级 `autoRev` 真实倒放 | VLD-01 | COM 读不回 `autoRev`（D5-15 同类限制） | 用 `autoReverse: true` 生成一页 → 放映 → 确认动画正放后自动倒放一次 |
-| 强调族段落构建观感 | VLD-01 | 库内模板带 `grpId="__GRPID__"` ⇒ 产出 `<p:bldP animBg="1"/>`，与真实语料（42 页 / 0 条 bldP）形态不同 | 打开 demo deck → 逐个强调效果放映 → 确认文本按段落构建动画、观感可接受 |
+| accel / decel 节奏观感（cBhvr 层曲线） | VLD-02 | COM 只读得出**效果级** cTn 上的曲线；cBhvr 层的曲线读回来恒为 0 —— 机器不可验证（D5-15；期望值已按实测重生，但**读数与观感是两件事**） | 1) `node demos/node/demo_animation.js <仓外临时路径>/demo.pptx` 生成 demo deck（**108 页 / 111 效果**，页数与效果总数读共享基线模块 `demos/node/demo_animation_baseline.cjs`）；2) 在 PowerPoint 里打开该文件 → 选一个带 `accel` / `decel` 的效果 → 打开「动画窗格 → 效果选项 → 加速 / 减速」；3) 看该效果是不是**先慢后快 / 先快后慢**地起停而不是匀速 —— 判通过的标准是：加速项明显渐快、减速项明显渐慢，且没有「忽快忽慢」的跳变 |
+| WPS / Impress 兼容性 | VLD-02 | 本机只有 Microsoft PowerPoint 15.0（`C:/Program Files/Microsoft Office/Office15/POWERPNT.EXE`），无 WPS / Impress ⇒ 本机不可验证 | 1) 备好同一份 demo deck（`node demos/node/demo_animation.js <路径>` 生成，或从 PowerPoint 侧另存一份）；2) 在装有 WPS / Impress 的机器上打开该文件 → 逐页放映 → 观察有无「修复文档」提示或动画丢失；3) 判通过的标准是：打开时**不提示修复**、放映时动画按预期触发、退场动画播完才消失 |
+| 放映级播放观感（点 F5 能播） | VLD-02 | harness 刻意不放映（不调 `SlideShowSettings.Run()`），避免占用交互与焦点 ⇒ 放映级行为不放映、机器不可验证 | 1) `node demos/node/demo_animation.js <仓外临时路径>/demo.pptx` 生成 demo deck（108 页 / 111 效果）；2) 在 PowerPoint 里打开该文件 → 按 F5 从头放映 → 逐页点播到底；3) 判通过的标准是：每一页都能被单击推进到下一页、每个动画都能被看到、播完一页后不卡住也不跳回开头 |
+| 退场终态可见性（动完才消失） | VLD-01 | 结构已自动化（`hidden@chainEnd-1`，`tests/animation-exit-visibility.test.cjs` 的 EXIT-03 / EXIT-04 / EXIT-06），但「观感」需人眼 | 1) 用同一份 demo deck（`node demos/node/demo_animation.js <路径>` 生成；退场族效果在第 6 页起）；2) 在 PowerPoint 里放映 → 逐个触发退场效果；3) 判通过的标准是：动画播放期间形状**始终可见**、播完后才消失（不是一开始就消失、也不是播一半就没了） |
+| 行为级 `autoRev` 真实倒放 | VLD-01 | COM 读不回 `autoRev`（与 D5-15 的 cBhvr 层曲线同类限制）⇒ 机器不可验证 | 1) 造一页只加一个效果：`slide.addAnimation(<元素 id>, { effect: 'entrance_fade', duration: 1000, autoReverse: true })` 后写盘，其余页留空；2) 在 PowerPoint 里打开该文件 → 放映这一页 → 看该效果的完整播放过程；3) 判通过的标准是：效果**正放一遍后自动倒放一遍**（共两趟），而不是只正放一趟就停 |
+| 强调族段落构建观感 | VLD-01 | 库内模板带 `grpId="__GRPID__"` ⇒ 产出 `<p:bldP animBg="1"/>`，与真实语料（42 页 / 0 条 bldP）形态不同 ⇒ 观感需人眼 | 1) 用同一份 demo deck（`node demos/node/demo_animation.js <路径>` 生成；强调族效果在退场类之前）；2) 在 PowerPoint 里放映 → 逐个触发强调效果；3) 判通过的标准是：文本**按段落逐段构建**出现、观感可接受（不是整段一次出现、也不是乱序逐段） |
 
 ---
 

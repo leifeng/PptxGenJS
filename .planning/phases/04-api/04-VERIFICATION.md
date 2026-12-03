@@ -35,6 +35,8 @@ covered_digest: "v4:sha256:3f3a4070817991e71b0d25629ac32841bcaf39f34e1ffa9fb160d
 
 # Phase 4: 幻灯片动画 API、写盘注入与扩展参数 Verification Report
 
+> **已由 Phase 5（2026-12-02 第二轮）实测修订：新口径是 —— accel / decel 的读回限制是「**COM 只读得出效果级 cTn 上的曲线；cBhvr 层的曲线读回恒为 0**」，这是 COM 的**读回限制**而非引擎缺陷（引擎落层与真实 PowerPoint 语料逐条一致）；期望值已按实测重生（行为级 cBhvr 层读回 0、效果级 `path_right` 读回 0.5），读不回来的项标**机器不可验证**并转人工 UAT（D5-15）。族判定已改为**读产物 XML 的 `presetClass`**（`EffectType` 数值区间启发式整条退役，D5-16）。另：方向面与 `type` 透传已退役、库容为 103 条模板 / 103 个实例键。本报告按首轮口径写的「206 断言 / 122 页 / 134 效果」等数字**已作废**，保留原文作历史脉络。**依据：** `.planning/phases/05-powerpoint/05-RESEARCH.md` §6 / §8 与 `05-VALIDATION.md`（2026-12-03 实跑基线）。本报告 27/27 truths 的结论本身未改。
+
 **Phase Goal:** 开发者用 `slide.addAnimation(elementId, config)` 声明动画，库把配置里的每项细节渲染出来，并随幻灯片写进最终 `.pptx`。
 **Verified:** 2026-12-01T23:45+08:00（HEAD `d39e4196`，分支 `feat/wps-corpus-animation-library`）
 **Status:** human_needed —— 代码面无缺口（27/27 truths 全部按真实代码与实跑证据确认）；8 条 judgment-tier prohibition 与 3 项 COM 观感需人工签核/移交 Phase 5。

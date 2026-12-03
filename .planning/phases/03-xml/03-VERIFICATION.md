@@ -99,6 +99,8 @@ decision_coverage:
 
 # Phase 03: XML 拼接引擎与触发时序 — 验证报告（重验证）
 
+> **已由 Phase 5（2026-12-02 第二轮）实测修订：新口径是 —— 库容 **103 条模板 / 103 个实例键**（entr 56 / emph 22 / exit 24 / path 1，来自 104 页真实 WPS/Office 语料），**方向面与 `type` 透传已退役**（方向折进实例键名、`type` 降级为容忍但不生效的标签），组合体已退役（一条实例键恒落 1 段）。本报告里按首轮口径写的「168 条模板」等数字**已作废**，保留原文作历史脉络、不作当前事实引用。**依据：** `.planning/phases/05-powerpoint/05-RESEARCH.md` § Baseline Refresh Surface 与 `05-VALIDATION.md`（2026-12-03 实跑基线）。本报告 43/43 must-haves 的结论本身未改。
+
 **Phase Goal:** 开发者给出元素的自定义 ID 与一条（或一组）动画配置，库能返回一段结构合法、可直接写入 `<p:timing>` 的 XML 字符串。
 **Verified:** 2026-11-30T09:57:26Z
 **Status:** passed（43/43；前一轮 3 条 gap 全部关闭，无回归）
