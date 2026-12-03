@@ -5,7 +5,8 @@
     "trigger": "click | with | after（D-74：COM 的 1/2/3 在 harness 内翻译）",
     "family": "静态报告 presetClass 映射：entr→in / exit→out / emph→attention / path→path（D-75）",
     "repeatCount": "XML 配置口径；repeatCountCaliber 未收敛前按 candidates 之一命中即通过（D-80）",
-    "machineVerifiable": "false 表示该效果的相应属性 COM 读不到，比对跳过并转人工 UAT（D-67/D-79/D-84）"
+    "machineVerifiable": "false 表示该效果的相应属性 COM 读不到，比对跳过并转人工 UAT（D-67/D-79/D-84）",
+    "accelerateDecelerate": "D5-15：期望值 = COM 实测值。COM 的 Timing 只读得出**效果级** cTn 上的曲线；引擎把用户给的曲线落在**行为级**（<p:cBhvr> 层）的 cTn 上 ⇒ 那些项 COM 读回来恒为 0 （cBhvr 层曲线 COM 读不回 ⇒ 机器不可验证，转人工 UAT）。效果级的 path_right 是唯一例外（模板自带 accel/decel 写在效果级）⇒ COM 读得 0.5 / 0.5，该项保持可机读。引擎的 accel/decel 落层不改（与真实 PowerPoint 语料逐条一致）。"
   },
   "totalSlides": 14,
   "totalEffects": 16,
@@ -58,11 +59,11 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0.5,
-          "accelerateMachineVerifiable": true,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
           "decelerate": 0,
           "decelerateMachineVerifiable": true,
-          "machineVerifiable": true
+          "machineVerifiable": false
         }
       ]
     },
@@ -88,9 +89,9 @@
           "autoReverseMachineVerifiable": false,
           "accelerate": 0,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0.5,
-          "decelerateMachineVerifiable": true,
-          "machineVerifiable": true
+          "decelerate": 0,
+          "decelerateMachineVerifiable": false,
+          "machineVerifiable": false
         }
       ]
     },
@@ -198,9 +199,9 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0,
+          "accelerate": 0.5,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0,
+          "decelerate": 0.5,
           "decelerateMachineVerifiable": true,
           "machineVerifiable": true
         }
@@ -226,10 +227,10 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0.25,
+          "accelerate": 0,
           "accelerateMachineVerifiable": false,
-          "decelerate": 0.25,
-          "decelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": false,
           "machineVerifiable": false
         }
       ]
@@ -328,9 +329,9 @@
           "autoReverseMachineVerifiable": false,
           "accelerate": 0,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0.5,
-          "decelerateMachineVerifiable": true,
-          "machineVerifiable": true
+          "decelerate": 0,
+          "decelerateMachineVerifiable": false,
+          "machineVerifiable": false
         }
       ]
     },
@@ -382,10 +383,10 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0.25,
+          "accelerate": 0,
           "accelerateMachineVerifiable": false,
-          "decelerate": 0.25,
-          "decelerateMachineVerifiable": true,
+          "decelerate": 0,
+          "decelerateMachineVerifiable": false,
           "machineVerifiable": false
         }
       ]
@@ -412,9 +413,9 @@
           "autoReverseMachineVerifiable": false,
           "accelerate": 0,
           "accelerateMachineVerifiable": true,
-          "decelerate": 0.5,
-          "decelerateMachineVerifiable": true,
-          "machineVerifiable": true
+          "decelerate": 0,
+          "decelerateMachineVerifiable": false,
+          "machineVerifiable": false
         }
       ]
     },
@@ -438,11 +439,11 @@
           "repeatCountCaliber": "uncalibrated",
           "autoReverse": false,
           "autoReverseMachineVerifiable": false,
-          "accelerate": 0.5,
-          "accelerateMachineVerifiable": true,
+          "accelerate": 0,
+          "accelerateMachineVerifiable": false,
           "decelerate": 0,
           "decelerateMachineVerifiable": true,
-          "machineVerifiable": true
+          "machineVerifiable": false
         }
       ]
     }

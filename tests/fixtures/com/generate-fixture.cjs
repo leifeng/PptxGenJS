@@ -32,6 +32,12 @@
  *   - `autoReverse` / `accelerate` / `decelerate`：COM 侧不一定读得到
  *     （行为级属性），读不到的项由 `*MachineVerifiable: false` 标注，
  *     测试侧跳过比对并转人工 UAT（D-67 / D-79 / D-84）。
+ *   - `accelerate` / `decelerate` 的**取值口径**（D5-15）：期望值 = COM 实测值。
+ *     COM 的 Timing 只读得出**效果级** cTn 上的曲线；引擎把用户给的曲线落在
+ *     **行为级**（`<p:cBhvr>` 层）的 cTn 上 ⇒ 那些项 COM 读回来恒为 0。
+ *     效果级的 `path_right` 是唯一例外（模板自带 accel/decel 写在效果级）⇒ 读得 0.5。
+ *     `expect` 块里的 `accelerate` / `decelerate` 是**显式的实测覆盖值**；
+ *     `expect` 块里的 `*MachineVerifiable: false` 表示该端机器不可验证 ⇒ 转人工 UAT。
  *
  * 用法：
  *   node tests/fixtures/com/generate-fixture.cjs                 # 只生成 deck，打印一行摘要
@@ -115,10 +121,16 @@ const PAGES = [
   {
     title: '入场 · entrance_fade 450ms easeIn（accelerate 0.5）',
     configs: [{ effect: 'entrance_fade', duration: 450, accelerate: 0.5 }],
+    // D5-15（实测覆盖）：引擎把用户给的曲线落在**行为级**（`<p:cBhvr>` 层）的 cTn 上，
+    // 而 COM 的 Timing 只读得出**效果级** cTn 上的曲线 ⇒ 这里 accelerate 读回来恒为 0。
+    // 期望值按实测重生（accelerate = 0），并标为机器不可验证 ⇒ 转人工 UAT。
+    expect: { accelerate: 0, accelerateMachineVerifiable: false },
   },
   {
     title: '入场 · entrance_wipe_top 550ms easeOut（decelerate 0.5）',
     configs: [{ effect: 'entrance_wipe_top', duration: 550, decelerate: 0.5 }],
+    // D5-15（实测覆盖）：曲线落在行为级 ⇒ COM 的 decelerate 读回来恒为 0。
+    expect: { decelerate: 0, decelerateMachineVerifiable: false },
   },
   {
     title: '退场 · exit_fade 400ms linear',
@@ -137,12 +149,23 @@ const PAGES = [
   {
     title: '路径 · path_right 800ms linear',
     configs: [{ effect: 'path_right', duration: 800 }],
+    // D5-15（实测覆盖）：path_right 是 103 条模板里**唯一**把 accel/decel 写在
+    // **效果级** cTn 上的（真实导出语料 slide30 同构）⇒ COM 读得回 0.5 / 0.5。
+    // 这一项保持可机读：期望值就是实测值，比对照常跑。
+    expect: { accelerate: 0.5, decelerate: 0.5 },
   },
   {
     title: '入场 · entrance_bounce 700ms easeInOut（单段）',
     configs: [{ effect: 'entrance_bounce', duration: 700, accelerate: 0.25, decelerate: 0.25 }],
-    // entrance_bounce 模板自带加速曲线（实测 COM = 1），与配置无关。
-    expect: { accelerateMachineVerifiable: false },
+    // D5-15（实测覆盖）：entrance_bounce 的模板曲线与用户给的曲线都落在**行为级**
+    // ⇒ COM 的 accelerate / decelerate 读回来恒为 0。期望值按实测重生（0 / 0），
+    // 两端都标为机器不可验证 ⇒ 转人工 UAT。
+    expect: {
+      accelerate: 0,
+      decelerate: 0,
+      accelerateMachineVerifiable: false,
+      decelerateMachineVerifiable: false,
+    },
   },
   {
     title: '同一页三种触发：entrance_fade(click) / exit_fade(meantime,delay 250) / entrance_zoom_in(auto,delay 400)',
@@ -151,31 +174,47 @@ const PAGES = [
       { effect: 'exit_fade', duration: 400, trigger: 'meantime', delay: 250 },
       { effect: 'entrance_zoom_in', duration: 600, trigger: 'auto', delay: 400 },
     ],
-    // entrance_zoom_in 模板原生带加速曲线，COM 读到的 accelerate 与配置无关（实测 1）。
+    // entrance_zoom_in 的模板里没有原生曲线，配置也没给 ⇒ COM 读回 0。
+    // accelerate 端按 D5-15 的读回限制标为机器不可验证（配置面与读数面分离）。
     expect: { accelerateMachineVerifiable: false },
   },
   {
     title: '入场 · entrance_fade 500ms easeOut + repeatCount:3',
     configs: [{ effect: 'entrance_fade', duration: 500, decelerate: 0.5, repeatCount: 3 }],
+    // D5-15（实测覆盖）：曲线落在行为级 ⇒ COM 的 decelerate 读回来恒为 0。
+    expect: { decelerate: 0, decelerateMachineVerifiable: false },
   },
   {
     title: '入场 · entrance_zoom_in 600ms linear（原生加速曲线的对照组）',
     configs: [{ effect: 'entrance_zoom_in', duration: 600 }],
+    // entrance_zoom_in 的模板里没有原生曲线，配置也没给 ⇒ COM 读回 0；
+    // accelerate 端按 D5-15 的读回限制标为机器不可验证。
     expect: { accelerateMachineVerifiable: false },
   },
   {
     title: '退场 · exit_fly_top 700ms easeInOut（单段 + 加速/减速机读）',
     configs: [{ effect: 'exit_fly_top', duration: 700, accelerate: 0.25, decelerate: 0.25 }],
-    // exit_fly_top 模板自带加速曲线：COM 读到 0.5 与配置无关（实测），只做人工验收。
-    expect: { accelerateMachineVerifiable: false },
+    // D5-15（实测覆盖）：exit_fly_top 的模板曲线与用户给的曲线都落在**行为级**
+    // ⇒ COM 的 accelerate / decelerate 读回来恒为 0。期望值按实测重生（0 / 0），
+    // 两端都标为机器不可验证 ⇒ 转人工 UAT。
+    expect: {
+      accelerate: 0,
+      decelerate: 0,
+      accelerateMachineVerifiable: false,
+      decelerateMachineVerifiable: false,
+    },
   },
   {
     title: '退场 · exit_fly_left 600ms easeOut（单段）',
     configs: [{ effect: 'exit_fly_left', duration: 600, decelerate: 0.5 }],
+    // D5-15（实测覆盖）：曲线落在行为级 ⇒ COM 的 decelerate 读回来恒为 0。
+    expect: { decelerate: 0, decelerateMachineVerifiable: false },
   },
   {
     title: '退场 · exit_fade 450ms easeIn（退场缓动）',
     configs: [{ effect: 'exit_fade', duration: 450, accelerate: 0.5 }],
+    // D5-15（实测覆盖）：曲线落在行为级 ⇒ COM 的 accelerate 读回来恒为 0。
+    expect: { accelerate: 0, accelerateMachineVerifiable: false },
   },
 ];
 
@@ -284,9 +323,12 @@ async function buildFixture(options) {
         autoReverse,
         // D-79：autoRev 落在行为级，COM 的 Timing 读不到 ⇒ 转人工 UAT。
         autoReverseMachineVerifiable: false,
-        accelerate: toFraction(config.accelerate),
+        // D5-15：期望值 = COM 实测值。`expect.accelerate` / `expect.decelerate`
+        // 是**显式的实测覆盖值**（行为级曲线 COM 读不回 ⇒ 读数恒为 0）；
+        // 没给覆盖值时退回配置口径（toFraction），与改动前一致。
+        accelerate: def.expect.accelerate !== undefined ? def.expect.accelerate : toFraction(config.accelerate),
         accelerateMachineVerifiable,
-        decelerate: toFraction(config.decelerate),
+        decelerate: def.expect.decelerate !== undefined ? def.expect.decelerate : toFraction(config.decelerate),
         decelerateMachineVerifiable,
         // 效果级标记：只要有一项不可机读，就说明这条效果需要人工兜底。
         machineVerifiable: autoReverse ? false : accelerateMachineVerifiable && decelerateMachineVerifiable,
@@ -304,6 +346,12 @@ async function buildFixture(options) {
       family: '静态报告 presetClass 映射：entr→in / exit→out / emph→attention / path→path（D-75）',
       repeatCount: 'XML 配置口径；repeatCountCaliber 未收敛前按 candidates 之一命中即通过（D-80）',
       machineVerifiable: 'false 表示该效果的相应属性 COM 读不到，比对跳过并转人工 UAT（D-67/D-79/D-84）',
+      accelerateDecelerate:
+        'D5-15：期望值 = COM 实测值。COM 的 Timing 只读得出**效果级** cTn 上的曲线；' +
+        '引擎把用户给的曲线落在**行为级**（<p:cBhvr> 层）的 cTn 上 ⇒ 那些项 COM 读回来恒为 0 ' +
+        '（cBhvr 层曲线 COM 读不回 ⇒ 机器不可验证，转人工 UAT）。' +
+        '效果级的 path_right 是唯一例外（模板自带 accel/decel 写在效果级）⇒ COM 读得 0.5 / 0.5，' +
+        '该项保持可机读。引擎的 accel/decel 落层不改（与真实 PowerPoint 语料逐条一致）。',
     },
     totalSlides: pages.length,
     totalEffects,
