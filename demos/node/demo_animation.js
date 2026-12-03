@@ -50,6 +50,10 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
+// 共享基线模块（D5-03 / D5-09）：demo 基线常量的**单一真相源**。
+// ESM 默认导入 CJS 是 Node 的标准行为（仓内已有 createRequire 加载器的先例）。
+import baseline from './demo_animation_baseline.cjs';
+
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '..', '..');
@@ -66,14 +70,49 @@ const PptxGenJS = loadTsModule('src/pptxgen.ts').default;
 const { listEffects, ANIMATION_REGISTRY } = loadTsModule('src/animations/registry.ts');
 const { buildPageAnimationTiming } = loadTsModule('src/animations/engine.ts');
 
+// 四张模板表 —— 「原生时长」这个知识的**唯一**来源（D5-08 / D5-11）。
+// 不读 MANIFEST.json（它自述为审计快照、不是运行期输入），也不建第二份数据源。
+const { entranceTemplates } = loadTsModule('src/animations/entrance.ts');
+const { emphasisTemplates } = loadTsModule('src/animations/emphasis.ts');
+const { exitTemplates } = loadTsModule('src/animations/exit.ts');
+const { pathTemplates } = loadTsModule('src/animations/path.ts');
+
+/** 模板键 → 模板记录（四张表合并）。 */
+const TEMPLATE_RECORDS = Object.assign(
+	{},
+	entranceTemplates,
+	emphasisTemplates,
+	exitTemplates,
+	pathTemplates
+);
+
+/**
+ * 按**模板能力**取时长（D5-08）。
+ *
+ * 零链模板（模板记录 chainLength === 0）没有可缩放的段落，只接受原生 1ms；
+ * 其余模板给 500ms。判定只看模板记录里的 chainLength —— 不看 defaultDuration
+ * （那是整链总长：entrance_fade=500 / entrance_bounce=1822 / emphasis_teeter=560，
+ * 都不是判定依据），也不按效果名建例外名单。
+ *
+ * 查不到模板记录时返回 500（不抛错）：让引擎照常报错并点名这个效果。
+ *
+ * @param {string} effect 效果名
+ * @returns {number} 该效果的时长（毫秒）
+ */
+function durationFor(effect) {
+	const entry = ANIMATION_REGISTRY[effect];
+	const presetKey = entry && entry.presetKeys && entry.presetKeys.length ? entry.presetKeys[0] : effect;
+	const record = TEMPLATE_RECORDS[presetKey];
+	if (!record) return 500;
+	return record.chainLength === 0 ? 1 : 500;
+}
+
 /** 挂了动画的页（页号集合；一页可以挂多次 addAnimation，库会合并成一棵 timing）。 */
 const animatedPages = new Set();
 /** 每页的报告行。 */
 const report = [];
 /** 引擎告警（近似/降级提示），按效果名聚合。 */
 const warnings = [];
-/** 生成失败的效果（若有）。 */
-const failures = [];
 
 /**
  * 给一页挂上动画（Phase 4 的公开入口）。
@@ -203,6 +242,14 @@ console.log(`源码：${path.join(REPO, 'src', 'pptxgen.ts')}（进程内加载�
 
 // --- 第 6 页起：UAT-4 —— 注册表里每个效果各一页（F5 连播即可扫一遍） ---
 const effects = listEffects();
+// 测试专用失败注入通道（D5-07 的可观测面）：变量非空时，把它的值当作**一个额外**
+// 的效果名追加到清单末尾。它不在注册表里 ⇒ attachAnimation() 真的抛错 ⇒ demo
+// 走的是真实的 DEMO-GENERATE-FAIL 分支（不是伪造的失败输出）。
+// 变量未设时清单不变 ⇒ 基线页数 / 效果数不变，行为与改动前逐字相同。
+const INJECT_FAIL_EFFECT = process.env.DEMO_INJECT_FAIL_EFFECT;
+if (INJECT_FAIL_EFFECT) {
+	effects.push(INJECT_FAIL_EFFECT);
+}
 console.log(`效果目录：${effects.length} 个（来自 src/animations/registry.ts 的 listEffects()）`);
 
 effects.forEach((effect, index) => {
@@ -212,7 +259,7 @@ effects.forEach((effect, index) => {
 	const elId = `fx-${index}`;
 	slide.addShape('rect', { id: elId, x: 3.9, y: 2.1, w: 2.2, h: 1.3, fill: { color: '5B9BD5' } });
 	try {
-		const xml = attachAnimation(slide, slideNo, elId, { effect, duration: 500 });
+		const xml = attachAnimation(slide, slideNo, elId, { effect, duration: durationFor(effect) });
 		const info = inspect(xml);
 		const entry = ANIMATION_REGISTRY[effect];
 		const preset = entry ? `presetID=${entry.presetId} presetSubtype=${entry.presetSubtype}` : '(无映射)';
@@ -222,7 +269,12 @@ effects.forEach((effect, index) => {
 		});
 		report.push({ page: slideNo, what: effect, ...info, xml });
 	} catch (err) {
-		failures.push({ effect, message: err && err.message ? err.message : String(err) });
+		// fail fast（D5-07）：任何效果生成失败 ⇒ 立刻打印可被外部 grep 的固定前缀
+		// 并以非零退出码结束进程。退出发生在 `await pptx.writeFile()` **之前**
+		// ⇒ 失败时磁盘上不产生演示 deck（残缺产物看起来像正常产物最危险）。
+		const reason = err && err.message ? err.message : String(err);
+		console.error(`DEMO-GENERATE-FAIL  ${effect}: ${reason}`);
+		process.exit(1);
 	}
 });
 
@@ -367,12 +419,8 @@ if (warnings.length > 0) {
 	}
 }
 
-if (failures.length > 0) {
-	console.log(`\n--- 生成失败 ${failures.length} 条 ---`);
-	for (const f of failures) console.log(`  ! ${f.effect}: ${f.message}`);
-} else {
-	console.log(`\n全部 ${effects.length} 个效果都拼出了 timing，无失败项。`);
-}
+// 生成失败 ⇒ 早已 fail fast 退出（D5-07）；走到这一行说明全部效果都挂上了。
+console.log(`\n全部 ${effects.length} 个效果都拼出了 timing，无失败项。`);
 
 if (verifyProblems.length > 0) {
 	console.log(`\n--- 自检未通过 ${verifyProblems.length} 条 ---`);
@@ -401,13 +449,15 @@ for (const stat of [...ruleStats.values()].sort((a, b) => a.rule.localeCompare(b
 
 // --- 基线断言：模板改动之后页数 / 效果数不得漂移（D-36 / D-83） --------------
 // 页数 = 5 页场景页 + 每个注册表效果 1 页；效果总数 = 场景页那 8 个 + 注册表效果数。
-// EFFECT_COUNT 是**注册表效果数**的基线：Phase 2 重建后库里是 103 个效果
-// （重建前这个 demo 录的是 122 页 / 134 效果，是旧库的数，早已过时）。
+// 期望值来自**共享基线模块** demos/node/demo_animation_baseline.cjs（D5-03 / D5-09）：
+// 那份模块自己读注册表算出效果数、再推出页数 / 效果总数 —— demo 与审计测试都从
+// 它读，同一件事只有一份来源（重建前这个 demo 录的旧库基线早已作废）。
 // 库里效果数自身的契约由 scripts/assert-registry-contract.cjs 守；这里守的是
 // 「5 页场景 + 每效果一页」这套结构没被动过（某效果挂不上 ⇒ 页数或效果数对不上）。
-const EFFECT_COUNT = 103;
-const EXPECTED_PAGE_COUNT = 5 + EFFECT_COUNT;
-const EXPECTED_EFFECT_TOTAL = EFFECT_COUNT + 8;
+// 上面那两行 stdout 的算式仍由 demo 自己算（effects.length / 5 / 8）——
+// 两边各自算出的结果必须相等，这正是「同源」要证明的东西。
+const EXPECTED_PAGE_COUNT = baseline.EXPECTED_PAGE_COUNT;
+const EXPECTED_EFFECT_TOTAL = baseline.EXPECTED_EFFECT_TOTAL;
 const baselineProblems = [];
 const pageCountOk = validation.pages.length === EXPECTED_PAGE_COUNT;
 const effectCountOk = effectTotal === EXPECTED_EFFECT_TOTAL;
