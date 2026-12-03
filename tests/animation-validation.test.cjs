@@ -1247,6 +1247,59 @@ async function runErrorContractSection() {
       report.summary
     );
   }
+
+  // --- 8. 非动画渲染失败：不被套上「动画时序渲染失败」（05-11 WR-01） ---
+  // 一页带**非法超链接**（与动画无关）：写盘时必须原样冒泡 ——
+  // 仍带写盘前缀与页码、仍含原始原因，但**不带**动画那半句。
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('body', { id: 'b1', x: 1, y: 1, w: 2, h: 1, hyperlink: 'not-an-object' });
+    const thrown = await captureWriteError(pptx);
+    const message = thrown ? thrown.message : '';
+    checkTrue('非动画渲染失败时写盘仍抛错', thrown !== null, '没有抛错');
+    checkTrue(
+      '非动画渲染失败的消息不含「动画时序渲染失败」',
+      message.indexOf('动画时序渲染失败') === -1,
+      message
+    );
+    checkTrue(
+      '非动画渲染失败仍以 ERROR: write() error: 开头',
+      message.indexOf('ERROR: write() error: ') === 0,
+      message
+    );
+    checkTrue('非动画渲染失败仍带页码', message.indexOf('第 1 页') !== -1, message);
+    checkTrue(
+      '非动画渲染失败仍含原始原因的关键片段（hyperlink）',
+      message.indexOf('hyperlink') !== -1,
+      message
+    );
+  }
+
+  // --- 9. 动画渲染失败：四层全留（前缀 / 页码 / 动画文案 / 原始原因）（05-11 WR-01） ---
+  // 这是第 8 条的**对照**：证明分流没有把动画失败也一起削掉。
+  {
+    const { pptx } = buildMissingTargetDeck();
+    const thrown = await captureWriteError(pptx);
+    const message = thrown ? thrown.message : '';
+    checkTrue('动画渲染失败时写盘仍抛错', thrown !== null, '没有抛错');
+    checkTrue(
+      '动画渲染失败仍以 ERROR: write() error: 开头',
+      message.indexOf('ERROR: write() error: ') === 0,
+      message
+    );
+    checkTrue('动画渲染失败仍带页码', message.indexOf('第 1 页') !== -1, message);
+    checkTrue(
+      '动画渲染失败仍带「动画时序渲染失败」',
+      message.indexOf('动画时序渲染失败') !== -1,
+      message
+    );
+    checkTrue(
+      '动画渲染失败仍含原始原因（页面上找不到自定义 ID）',
+      message.indexOf('页面上找不到自定义 ID') !== -1,
+      message
+    );
+  }
 }
 runGateSection()
   .catch((error) => {

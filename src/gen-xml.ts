@@ -44,7 +44,7 @@ import {
   parseMixedText,
   valToPts,
 } from './gen-utils';
-import { buildPageAnimationTiming } from './animations/engine';
+import { buildPageAnimationTiming, type AnimationBuildResult } from './animations/engine';
 import { getRegistryEntry, getTemplateByPresetKey, resolveEffect } from './animations/registry';
 import {
   validateAnimationTiming,
@@ -1955,11 +1955,20 @@ function buildSlideTimingXml(slide: PresSlide): string {
   const entries = slide._animationEntries;
   if (!entries || entries.length === 0) return '';
 
-  const result = buildPageAnimationTiming(
-    { _slideObjects: slide._slideObjects || [] },
-    entries,
-    'addAnimation'
-  );
+  let result: AnimationBuildResult;
+  try {
+    result = buildPageAnimationTiming(
+      { _slideObjects: slide._slideObjects || [] },
+      entries,
+      'addAnimation'
+    );
+  } catch (error) {
+    // WR-01（05-11）：给**动画渲染路径**抛出的错误打一个可判别的标记 ——
+    // 让写盘 catch 按**来源**分流，而不是按 catch 的位置分流
+    // （catch 仍然包住整页渲染 renderSlideXml()，非动画部分的失败也会落进来）。
+    // 原 message 逐字保留，标记只挂在错误对象上。
+    throw markAnimationRenderFailure(error);
+  }
   if (slide._animationWarnings) {
     // 同一条警告只记一次：`write()` / `writeFile()` / `stream()` 各自都会重新
     // 渲染本页，写盘两次不能让 `getAnimationWarnings()` 翻倍。
@@ -2035,6 +2044,38 @@ function animationRenderCause(error: unknown): string {
     message = error;
   }
   return message.replace(/^ERROR: \w+\(\) error: /u, '');
+}
+
+/**
+ * 动画渲染失败标记（挂在错误对象上，供写盘 catch 按**来源**分流）。
+ *
+ * 分流依据是「这个错误是不是动画渲染路径抛出来的」，**不是** catch 放在哪里：
+ * catch 仍然包住整页渲染（`renderSlideXml()`），形状 / 超链接 / 图表 / 媒体等
+ * 非动画部分的失败同样会落进来，不能一律说成「动画时序渲染失败」。
+ *
+ * 标记只挂在错误对象上，**不改动原 message** —— 原始原因逐字保留。
+ */
+const ANIMATION_RENDER_FAILURE_FLAG = '__pptxgenAnimationRenderFailure';
+
+/**
+ * 给动画渲染路径抛出的错误打标记（原 message 逐字保留），返回同一个错误对象。
+ */
+function markAnimationRenderFailure(error: unknown): Error {
+  // 非 Error 的抛出物走 animationRenderCause() 取原因文本（Error → message，
+  // 字符串 → 本身，其它 → 「未知错误」），避免对 unknown 直接 String() 触发
+  // @typescript-eslint/no-base-to-string。
+  const target = error instanceof Error ? error : new Error(animationRenderCause(error));
+  (target as unknown as Record<string, unknown>)[ANIMATION_RENDER_FAILURE_FLAG] = true;
+  return target;
+}
+
+/** 这个错误是不是动画渲染路径抛出来的？ */
+function isAnimationRenderFailure(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as Record<string, unknown>)[ANIMATION_RENDER_FAILURE_FLAG] === true
+  );
 }
 
 /**
@@ -2275,12 +2316,19 @@ export function makeXmlSlide(slide: PresSlide): string {
   try {
     slideXml = renderSlideXml(slide);
   } catch (error) {
-    // WR-02：写盘路径上抛出的异常一律以 `ERROR: write() error: ` 开头，
-    // 引擎内部的 `ERROR: addAnimation() error: ` 前缀只留在 addAnimation() 本身。
+    // WR-01（05-11）：整页渲染的 catch **保留原位**，按错误的**来源**分流 ——
+    //   - 动画渲染路径（buildSlideTimingXml 打过标记）⇒ 四层全留：
+    //     写盘前缀 + 页码 + 「动画时序渲染失败」+ 原始原因；
+    //   - 其它来源（超链接 / 形状 / 图表 / 媒体等非动画渲染失败）⇒ 三层：
+    //     写盘前缀 + 页码 + 原始原因，**不带**「动画时序渲染失败」那半句。
+    // 写盘前缀契约不变（`ERROR: write() error: `），引擎内部的
+    // `ERROR: addAnimation() error: ` 前缀只留在 addAnimation() 自身。
     // 原始原因已经写进 message，`ErrorOptions.cause` 需要 ES2022 lib（本仓库 lib 不含）。
     // eslint-disable-next-line preserve-caught-error
     throw new Error(
-      `ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`
+      isAnimationRenderFailure(error)
+        ? `ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`
+        : `ERROR: write() error: 第 ${pageNumber} 页：${animationRenderCause(error)}`
     );
   }
   // 静态校验闸门：本页 `<p:timing>` 拼好之后校验（理由见上面的注释块）。
