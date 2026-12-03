@@ -5,17 +5,17 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-12-PLAN.md
-last_updated: "2026-12-03T05:17:05.638Z"
+stopped_at: Completed 05-13-PLAN.md
+last_updated: "2026-12-03T13:40:00.000Z"
 last_activity: 2026-12-03
-last_activity_desc: Phase 05 plan 05-10 complete — env-var gates retired, corpus + zero-chain assertions now always run
-state_head: bbbd32cb7b782c670581fa082b26db8767a947b0
+last_activity_desc: Phase 05 plan 05-13 complete — planning-doc baselines refreshed to 103 templates / 108 pages / 111 effects; 9 pending UAT items re-judged; 6 manual UAT items registered with steps
+state_head: 8d6906d9
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 29
-  completed_plans: 28
-  percent: 97
+  completed_plans: 29
+  percent: 100
 ---
 
 # 项目状态
@@ -67,7 +67,7 @@ progress:
 - [x] 2026-11-04 归档 v1.0 里程碑（ROADMAP / REQUIREMENTS / 阶段文档）+ 复盘（`RETROSPECTIVE.md`）+ 标签 `v1.0`
 - [x] 2026-11-04 定义 v1.1 需求（21 条：TPL×6 / GEN×5 / TRG×3 / PRM×4 / VLD×3）
 - [x] 2026-11-04 创建 v1.1 路线图（Phase 2-5，需求 21/21 全覆盖，v1.0 历史原样保留）
-- [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · 168 条模板 · 117 名映射 · 验证 passed）
+- [x] 2026-11-16 Phase 2：动画模板库与效果命名映射（6 个计划 / 6 个 wave · **历史口径 168 条模板 / 117 名映射** · 验证 passed；现行库容 **103 条 / 104 页**，见下一条）
 - [x] 2026-11-26 Phase 2 缺口闭合（`--gaps-only`）：02-05 把 `hasGrpId` 改成语料事实（只认内层 `<p:cTn>` 的唯一真相源，3 条负例全拒）+ 02-06 补「模板正文 ↔ 语料切片」逐键闸门（byte-equal 96 / grpId 注入 8，4 条反例全拒）；复验 passed 22/22 must-haves，基线为 103 条模板 / 104 页语料（旧的 168 / 117 口径作废）
 - [x] 2026-11-17 Phase 3 计划 03-01（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：XML 接缝与最小纵切（自定义 ID → 数字 spid → 模板占位符回填 → 完整 `<p:timing>`；引擎断言 63/63，全量 7 文件 / 0 失败）
 - [x] 2026-11-17 Phase 3 计划 03-02（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：多效果一次收全与 combo 展开（配置数组按顺序拼成一棵 timing · `<p:cTn>` id 由同一个计数器分配且不跨调用续接 · grpId 与 `<p:bldP>` 一一对应 · combo 展开成两段平级 par 共用一个 grpId 与一条 `<p:bldP>`；引擎断言 125/125，全量 7 文件 / 0 失败）
@@ -75,12 +75,12 @@ progress:
 - [x] 2026-11-17 Phase 3 计划 03-04（旧轮作废，已归档至 `.planning/archive/phase-03-2026-11-17/`）：参数面与触发时序（`validateAnimationConfig` 一次校验 duration / delay / type / easing / params · `duration` 必填且报错带该模板默认时长 · `fill` 按 D3-13 推导并只改带 `presetID=` 那个 cTn 开始标签里的取值 · presetKey 入口的 params 白名单由注册表 `listParamsKeysForPresetKey` / `validateParamsForPresetKey` 承接 · 效果名入口与 presetKey 入口产出的 XML 逐字符相同；引擎断言 222/222、注册表 1564/1564，全量 7 文件 / 0 失败）
 - [x] 2026-11-18 Phase 4 计划 04-01：整页条目模型（公开类型 `AnimationEntry { elId, config }` + `AnimationConfig` 六字段 · 引擎新增 `buildPageAnimationTiming` / `preparePageEffects` 整页入口，旧 `buildAnimationTiming` / `prepareEffects` 降级为包装且逐字节不变 · api 名显式传参，不做字符串替换；引擎断言 299/299，全量 11 文件 / 0 失败）
 - [x] 2026-11-18 Phase 4 计划 04-02：公开 API 与写盘注入（`slide.addAnimation(elId, config): this` 链式 + 调用即验（效果名 / type / 参数 / duration / delay / trigger / easing / fill）· 收集区 `_animationEntries` · `makeXmlSlide()` 在 `</p:clrMapOvr>` 之后插 `<p:timing>` · SC5「未调用 addAnimation 的页逐字节不变」用黄金样本比对钉死；全量 12 文件 / 0 失败）
-- [x] 2026-11-18 Phase 4 计划 04-03：方向落地 PRM-02（写法 A `config.direction` → 方向专属效果名 · 写法 B `params` 方向变量 → 换 presetKey（`DIRECTION_PRESET_MAP` + `deriveDirectionFromParams`）· `fxMotionPathLine` 的 motion path 改写成直线 · 幅度类参数只校验不落地并逐条 warning；direction 168/168、registry 1564/1564、engine 299/299）
+- [x] 2026-11-18 Phase 4 计划 04-03：方向落地 PRM-02（写法 A `config.direction` → 方向专属效果名 · 写法 B `params` 方向变量 → 换 presetKey（`DIRECTION_PRESET_MAP` + `deriveDirectionFromParams`）· `fxMotionPathLine` 的 motion path 改写成直线 · 幅度类参数只校验不落地并逐条 warning；direction 168/168（**历史基线，已作废**；现行 103 条）、registry 1564/1564、engine 299/299）
 - [x] 2026-11-18 Phase 4 计划 04-04：扩展参数 PRM-03/04（`pickExtension` 顶层优先、`config.extensions.*` 其次，未知键静默忽略 · `repeatCount` → 效果级 cTn 的 `repeatCount="N*1000"` · `accel` / `decel` / `autoRev` → 行为级 `<p:cBhvr>` 层 cTn · `easing` → `EASING_CURVES`（swing 取 accel+decel 50000）；extended 76/76）
 - [x] 2026-11-18 Phase 4 完成与阶段验证：code review 8 条处置 7 修 1 延后（`4bd40d8d` / `42da9973` / `66bd80b3` / `42f3c0c7`）· Nyquist validation 5 个 gap 全补齐 · verifier 32/32 must-haves、SC1–SC5 全绿 · 回归闸门 10 个先前阶段测试文件全过；全量 **13 文件 / 0 失败**，`tsc --noEmit` 干净，`gen:animations:check` 一致
 - [x] 2026-11-19 Phase 5 计划 05-03：42 页真实整页 XML 与 42 份行为片段逐字节入库（84 份 / 468475 字节，`scripts/copy-real-samples.cjs` 可复跑且自校验份数与字节）· 42 页逐页自检全绿（R1/R3/R4/R5 pass、R2/R6/R7 na、每页 1 个效果）· R1–R7 逐规则非空洞注入（每条目标规则 fail、其余六条仍 pass）；`tests/animation-validation.test.cjs` 530 → 759 行、检查项 114 → 745，`node tests/run-all.cjs` 14 文件 / 0 失败
 - [x] 2026-11-19 Phase 5 计划 05-05：退场族模板本体 `fill` 极性回正（D-89 —— 派生器不再把来源模板的 hold 改写成 remove，42 条退出模板逐条 `fill="hold"`，由 `npm run gen:animations` 产出、`--check` 逐字节幂等）· 生成器导出 `LIBRARY_COUNTS` / `EXPECTED_LIBRARY_TOTAL` 作为库容唯一真相源 · 新增 `tests/animation-regression.test.cjs`（688 行 / 46 项检查：库完整性 + 三种触发拼接结构 + 页内编号唯一性 + 三条非空洞反例）· prepared 黄金指纹重基线（渲染 `xml` 指纹逐字节未变）；`npm test` 16 文件 / 0 失败
-- [x] 2026-11-20 Phase 5 计划 05-07：G-1 闭合 —— 库内 emph:1:2 / emph:7:2 缺 grpId 占位符 ⇒ 默认开启写盘闸门 R2 fail（修复前探针 166/168，第 9 / 35 页报 `ERROR: write() error: 第 9 页动画静态校验失败（1 项）`）；选方向 A（模板侧），由 `scripts/gen-animation-templates.cjs` 注入 `grpId="__GRPID__"` 后经 `npm run gen:animations` 重新生成（生成物零手改 · `gen:animations:check` 逐字节幂等 · 168 与族计数 88/37/42/1 不变 · `validate.ts` 的 R2 语义与文案未动）· 新增库级写盘闸门断言（真库 168/168 全绿 + 两条内存注入反例翻红、整库 write 1308066 bytes 不抛错）· 真机复测 `npm run test:com` 206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移、残留 POWERPNT.EXE 0；`npm test` 17 文件 / 0 失败
+- [x] 2026-11-20 Phase 5 计划 05-07：G-1 闭合 —— 库内 emph:1:2 / emph:7:2 缺 grpId 占位符 ⇒ 默认开启写盘闸门 R2 fail（修复前探针 166/168，第 9 / 35 页报 `ERROR: write() error: 第 9 页动画静态校验失败（1 项）`）；选方向 A（模板侧），由 `scripts/gen-animation-templates.cjs` 注入 `grpId="__GRPID__"` 后经 `npm run gen:animations` 重新生成（生成物零手改 · `gen:animations:check` 逐字节幂等 · 168 与族计数 88/37/42/1 不变 · `validate.ts` 的 R2 语义与文案未动）· 新增库级写盘闸门断言（真库 168/168 全绿 + 两条内存注入反例翻红、整库 write 1308066 bytes 不抛错）· 真机复测 `npm run test:com` 206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移、残留 POWERPNT.EXE 0；`npm test` 17 文件 / 0 失败 —— **本条是首轮历史记录**（当时的 168 / 122 / 134 基线**已作废**，现行口径 103 条 / 108 页 / 111 效果）
 
 ## 下一步行动
 
@@ -96,9 +96,11 @@ Phase 4「幻灯片动画 API、写盘注入与扩展参数」已 4/4 完成并�
 
 Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status === passed`，而 Phase 3 的报告状态是 `human_needed`（9 项须由真实 PowerPoint 确认），且因 Phase 4 改动了它覆盖的源文件而变 `stale`。手工勾选等于伪造「验证通过」，故留待 `/gsd-execute-phase 03` 刷新报告。（2026-11-20 的 05-08 任务 1 已按 G-2 在 ROADMAP 勾选该行 —— 那是计划级进度回填，阶段验证报告仍是 `human_needed`，两者不冲突。）
 
-**05-07 完成后的位置：** Phase 5 已 7/8（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入 / 05-04 COM harness / 05-05 回归套件与 D-89 极性回正 / 05-06 收口回写 / 05-07 G-1 闭合）。下一计划 05-08 是错误契约（write 错误前缀 / 公开校验入口 / 关闸门的汇总标注）。05-07 选定**方向 A（模板侧）**：由生成器给 emph:1:2 / emph:7:2 补 `grpId="__GRPID__"`，不改引擎产出逻辑 —— 依据是 D-35「违规来自库内模板本体时一并修模板、改动走唯一真相源」+ 计划 objective「闸门是对的，要修的是库内模板本体」+ 计划要求的「改坏模板 ⇒ 库级断言翻红」反例只在方向 A 下成立（方向 B 会让 `<p:bldLst>` 变空表，而空表本身就是 R2 的 fail）。输出形态与真实语料（42 页 / 0 条 bldP）不同，已按计划用 `npm run test:com` 真机复测兜底：206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移。carry-over：真实语料 42 页零条 `<p:bldLst>` ⇒ R2 双向覆盖仍只有合成页证据；退场模板终态可见性（D-68）、强调族段落构建观感、库内模板带 grpId 后与真实语料的形态差异均留人工 UAT。VLD-01 / VLD-02 / VLD-03 已在 05-06 标记完成。
+**05-07 完成后的位置：** Phase 5 已 7/8（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料与非空洞注入 / 05-04 COM harness / 05-05 回归套件与 D-89 极性回正 / 05-06 收口回写 / 05-07 G-1 闭合）。下一计划 05-08 是错误契约（write 错误前缀 / 公开校验入口 / 关闸门的汇总标注）。05-07 选定**方向 A（模板侧）**：由生成器给 emph:1:2 / emph:7:2 补 `grpId="__GRPID__"`，不改引擎产出逻辑 —— 依据是 D-35「违规来自库内模板本体时一并修模板、改动走唯一真相源」+ 计划 objective「闸门是对的，要修的是库内模板本体」+ 计划要求的「改坏模板 ⇒ 库级断言翻红」反例只在方向 A 下成立（方向 B 会让 `<p:bldLst>` 变空表，而空表本身就是 R2 的 fail）。输出形态与真实语料（42 页 / 0 条 bldP）不同，已按计划用 `npm run test:com` 真机复测兜底：206 断言 0 失败、122 页 / 134 效果 / triggerType 1:123、2:11、3:0 未漂移。（**历史基线，已作废**；现行口径见「当前状态」段）carry-over：真实语料 42 页零条 `<p:bldLst>` ⇒ R2 双向覆盖仍只有合成页证据；退场模板终态可见性（D-68）、强调族段落构建观感、库内模板带 grpId 后与真实语料的形态差异均留人工 UAT。VLD-01 / VLD-02 / VLD-03 已在 05-06 标记完成。
 
 **05-08 完成后的位置：** Phase 5 计划 8/8 全绿，本阶段计划面已收口。05-08 闭合了三处错误契约偏差：写盘前缀统一为 `ERROR: write() error: ` + 页码 + 原始原因（WR-02）；`slide.validateAnimations()` / `pptx.validateAnimations()` 不再冒泡引擎异常，错误落进报告 `errors` 字段（WR-01）；册级报告补 `skipped` / `skipReason`，关闸门时显式写「已跳过」而不会读成「全部通过」（WR-03）；同时按 G-2 补齐 ROADMAP 的 Phase 3 完成标记（日期取 git log 有据的 2026-11-17）。证据：`npm test` 17 文件 / 0 失败、`node tests/animation-validation.test.cjs` 782 项 0 失败、`tsc --noEmit` 干净、类型双写比对一致。剩余：阶段级 UAT（放映观感 / WPS-Impress 兼容 / Phase 3 的 9 项人工验证）须 `/gsd-verify-work 5`，计划面不再有待办。
+
+**Phase 5 第二轮完成后的位置（2026-12-03，05-09…05-13 五个计划）：** 第二轮把首轮作废的基线刷成当前事实并把三道闸门修回能挡住问题。**现行实测基线（2026-12-03 实跑，非抄旧数）：** 库容 **103 条模板 / 103 个实例键**（entr 56 / emph 22 / exit 24 / path 1，来自 104 页真实 WPS/Office 语料）；demo 基线 **108 页 / 111 效果**（读共享基线模块 `demos/node/demo_animation_baseline.cjs`）；回归套件 `node tests/run-all.cjs` **17 文件 / 0 失败**；`tests/animation-validation.test.cjs` **837 项检查 / 0 失败**；`tests/animation-phase05-audit.test.cjs` **53 项检查 / 0 失败**；`tests/animation-regression.test.cjs` **61 checks**；`node scripts/gen-animation-templates.cjs --check` 退出码 0（103 模板断言 entr=56,emph=22,exit=24,path=1）；COM 套件不设 `PPTX_TEST_COM_RUN` 时确定性 SKIP（退出码 0）。五个计划各自做了什么：05-09 demo 基线单一真相源（共享 CJS 模块）+ 按模板能力取时长 + fail fast；05-10 摘除 `ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 两个门控 + 零链回归断言落 `tests/animation-validation.test.cjs`；05-11 三条 code review warning（WR-01 / WR-02 / WR-03）闭合 + deferred-items 收口；05-12 COM 族判定改读产物 XML 的 `presetClass`（D5-16）、accel/decel 期望值按实测重生（D5-15）、`--full` 基线改读共享常量（D5-14）；05-13 四份活规划文档基线刷新 + Phase 3 的 9 项 pending UAT 逐条重判定 + 6 条人工 UAT 项登记带验收步骤。**首轮 05-01…05-08 的 168 / 117 / 122 / 134 基线一律作废**，不得被当作当前事实引用。
 
 **Phase 5 阶段验证已通过（32/33 must-haves，2026-11-20）：** `05-VERIFICATION.md` 状态 `passed`，回归闸门 17 个测试文件 / 0 失败，COM 真机 206 断言 0 失败。v1.1 的计划面到此全部收口（4 个阶段 / 22 个计划），剩下的是阶段级 UAT 与里程碑归档：`/gsd-verify-work 5` → `/gsd-complete-milestone v1.1`。
 
@@ -153,12 +155,12 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 - 媒体（音 / 视频）不支持自定义 ID（`@id` 锁定在预览图 `rId`）→ 媒体元素暂无法作为动画目标
 - 表格 `<p:cNvPr @id>` 与形状 `idx + 2` 方案冲突（既有问题）
 - `types/index.d.ts` 的 `ObjectOptions` 存在既有 TS2320
-- 样本只覆盖入场 52 + 强调 30：其余 87 条（退场 42 / 变体入场 30 / fx 7 / 强调 7 / 路径 1）都是按传入文档派生或新写的推导件 —— COM 已实测覆盖库内 109/168 条模板（其余 59 条为方向变体，只过静态闸门），但放映观感 / 退场终态隐藏时机 / flipInX·flipInY 近似 / WPS-Impress 兼容性仍是人工 UAT 项
+- ~~样本只覆盖入场 52 + 强调 30：其余 87 条（退场 42 / 变体入场 30 / fx 7 / 强调 7 / 路径 1）都是按传入文档派生或新写的推导件 —— COM 已实测覆盖库内 109/168 条模板（其余 59 条为方向变体，只过静态闸门）~~ —— **该条是首轮历史记录，已作废**（2026-11 语料重建：库内不再区分「样本 / 派生」，103 个实例键全部来自 104 页真实 WPS/Office 语料，方向变体已折进实例键名，COM 的 demo deck 覆盖全部 103 条）；放映观感 / 退场终态隐藏时机 / flipInX·flipInY 近似 / WPS-Impress 兼容性仍是人工 UAT 项
 - ⚠️ [Phase 5] 写盘前校验的整页渲染异常都被改写成「动画时序渲染失败」（非动画原因如非法超链接也会套用这条文案）—— code review 第 2 轮 WR-01，已登记 deferred-items.md，未修
 - ⚠️ [Phase 5] 关闸门时的预检报告在渲染失败时仍记 ok=true，与写盘时的抛错不一致 —— code review 第 2 轮 WR-02，已登记 deferred-items.md，未修
 - ⚠️ [Phase 5] 预检上下文未套用引擎的方向落地（DIRECTION_LANDINGS），与实际渲染的方向变体可能不一致 —— code review 第 2 轮 WR-03，已登记 deferred-items.md，未修
-- ⚠️ [Phase 4 / COM 实测] PowerPoint COM 回读 `$timing.Accelerate` / `$timing.Decelerate` 得 0，而产物 XML 里确有 `accel="50000"`（`entrance_fade` 等）—— accel/decel 写入路径 Phase 3 落地即如此（baseline 与 HEAD 逐字相同），非 Phase 04 回归；`expected.json` 只给部分页设了 `accelerateMachineVerifiable: false`，剩余页期望值与实测不符（Phase 4 UAT 实跑 175 条断言 / 10 条失败，已归因）
-- ⚠️ [Phase 4 / COM 实测] `com-verify.ps1` 的族判定按 `EffectType` 数值区间启发式（0..51 → in / 52..99 → attention），`emphasis_blink`（presetID=35）被判 `in`，而库内 `presetClass='emph'` → `attention` —— harness 启发式与库内族口径冲突，待收口
+- ⚠️ [Phase 5 第二轮 / COM 实测] **COM 只读得出效果级 cTn 上的曲线；cBhvr 层的曲线读回恒为 0** —— 这是 COM 的**读回限制**，不是引擎缺陷（引擎落层与真实 PowerPoint 语料逐条一致）。期望值已按实测重生（行为级 cBhvr 层读回 0、效果级 `path_right` 读回 0.5），读不回来的项**标机器不可验证并转人工 UAT**（D5-15，05-12 实测落地；引擎零改动）
+- ⚠️ [Phase 5 第二轮 / COM 实测] ~~`com-verify.ps1` 的族判定按 `EffectType` 数值区间启发式（0..51 → in / 52..99 → attention）~~ —— **该启发式已退役**：族判定改由 harness 自己解被测 pptx、读 `slideN.xml` 的 `presetClass`（D5-16，05-12 实测落地；4 项 class→族名换算与 `registry.ts` 的 `FAMILY_BY_CLASS` 逐项一致）
 
 ## 关键技术债
 
@@ -171,18 +173,18 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 13 of 13 (05-12 done; 05-13 next — Wave 12)
+Plan: 13 of 13 (05-13 done — Wave 12 complete)
 Total Plans in Phase: 13
-Status: Ready to execute
-Last activity: 2026-12-03 — 05-12 complete (COM 族判定改读产物 XML；accel/decel 期望值按实测重生；--full 基线改读共享常量)
-Last Activity Description: 05-12 delivered — D5-16 族判定改由 harness 自己解被测 pptx 读 slideN.xml 的 presetClass（EffectType 数值区间表整条退役；4 项 class→族名换算与 registry.ts 的 FAMILY_BY_CLASS 逐项一致）；D5-15 accel/decel 期望值按 COM 实测重生（行为级 cBhvr 层读回 0 且标机器不可验证、效果级 path_right 读回 0.5；引擎零改动）；D5-14 --full 的页数/效果数改读共享基线模块、triggerType 分布改由产物 XML 与 COM 两侧统计比对；D5-13 门控语义复核未动；实测 175 条断言 / 10 条失败 ⇒ 186 条 / 0 条失败（--full 192 条 / 0 条失败）；全量 17 文件 0 失败；gen:animations:check exit 0；无残留 POWERPNT.EXE
+Status: All 13 plans executed — pending phase verification / UAT sign-off
+Last activity: 2026-12-03 — 05-13 complete (四份活规划文档基线刷新 + Phase 3 九项 pending UAT 逐条重判定 + 6 条人工 UAT 项登记带验收步骤)
+Last Activity Description: 05-13 delivered — D5-01 库容口径刷成 103 条模板 / 103 个实例键 / 104 页语料（PROJECT / ROADMAP / REQUIREMENTS / STATE 四份活文档逐行刷，首轮 168 与 demo 122/134 逐条标注已作废）；D5-02 117 保留为外部文档 animation-format.md 的效果名数、标注不作回归基准；D5-03 demo 基线刷成 108 页 / 111 效果并注明来自共享基线模块；D5-15 / D5-16 两条被本轮实测改写的旧结论在 STATE.md 已知限制段更正（COM 只读得出效果级 cTn 上的曲线、族判定改读产物 XML 的 presetClass）；D5-17 Phase 3 的 9 项 pending UAT 逐条重判定（6 项机器化 / 2 项 retired / 人眼部分转人工 UAT），6 条人工 UAT 项在 05-VALIDATION.md 各带 1)/2)/3) 三个编号验收步骤；本轮只改 .planning/** 下的文档，零代码改动；全量 17 文件 0 失败；gen:animations:check exit 0；tsc --noEmit 退出码 0
 
 Progress: [█████████████████████░░] 28/29 plans ([██████████] 97%)
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 12 的 05-13（四份活规划文档基线刷新 + Phase 3 九项 UAT 逐条重判定 + 人工 UAT 登记）
-- `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 2 个计划
+- `/gsd-verify-work 5` — **当前下一步**：Phase 5 第二轮 13/13 计划已执行完，阶段验证报告需刷新；6 条人工 UAT 项已在 `05-VALIDATION.md` 登记（带 1)/2)/3) 验收步骤），待人眼签核
+- `/gsd-complete-milestone v1.1` — Phase 2-5 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮 13/13 计划已执行完
 - `/gsd-verify-work 5` — Phase 5 阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
 - `/gsd-execute-phase 3` — Phase 3 已于 2026-11-30 完成（6/6 计划），无需再跑
 - `/gsd-execute-phase 4` — 已完成（4/4 计划、UAT 28/28、验证 passed），无需再跑
@@ -275,7 +277,7 @@ Progress: [█████████████████████░░
 - [Phase 02]: 用 hasGrpId 替代 hasAnimBg：<p:bldP> 住在 slide 级 <p:bldLst>、在 82 个 <p:par> 之外，且 grpId 已占位符化成 __GRPID__，库内数据还原不出「有没有 animBg」；<p:bldLst> 的再生留给 Phase 3。
 - [Phase 02]: 公开类型双写只守「五个动画名两处都在 + 两侧都没有 addAnimation（D-16）」，不做整文件 diff（两文件本就有历史差异）；registry.ts 仍是唯一权威，src/animations/index.ts 是零逻辑 barrel（D-15）。
 - [Phase 02]: tests/run-all.cjs 用 spawnSync(stdio:'inherit') 逐文件跑并聚合退出码，status===null（被信号杀掉）计为 1，绝不吞失败；头注释写明 npm test 依赖 npm run build（tests/custom-id.test.cjs 装载 dist/pptxgen.cjs.js，而 dist/ 被 gitignore）。
-- [Phase 02]: 02-06：三份规划文档与库内产物同源 —— 117 个效果名 / 82 个容器 / 81 条入库样本 / 87 条新写 / 168 条总数；02-VALIDATION 收口为 validated + nyquist_compliant + wave_0_complete，签核可 grep
+- [Phase 02]: 02-06：三份规划文档与库内产物同源 —— 117 个效果名 / 82 个容器 / 81 条入库样本 / 87 条新写 / 168 条总数（**历史口径，已作废**；现行 103 条 / 104 页）；02-VALIDATION 收口为 validated + nyquist_compliant + wave_0_complete，签核可 grep
 - [Phase 03]: D3-24 收窄：扫描侧只匹配非空字符串 options.id —— 图片路径恒定写入 id: opt.id || ''，把 '' 当有效 ID 会让任意一张没有自定义 ID 的图片命中；调用方把 '' 作为 elId 传入时仍按无效 ID 抛错。
 - [Phase 03]: 空配置 / effect 与 presetKey 双给 / 两者都不给，三种意图不明确的情况一律抛错，不返回空壳 <p:timing>（与 TPL-06「不静默」同精神）。
 - [Phase 03]: 节点定位规则：唯一带 presetID= 的那个最内层 <p:cTn>，定位方式是找 presetID= 所在的那一段，绝不用「第一个 cTn」（外层 cTn 在最前面）。
@@ -338,12 +340,12 @@ Progress: [█████████████████████░░
 - [Phase 05]: 门控原则落地（D5-13）：只依赖仓内夹具的断言段一律进 npm test 常态，只依赖外部环境的才门控 —— 审计测试的组 1 / 组 2 之二 / 组 4 与验证测试的 42 页语料段全部无条件执行（`ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 两个环境变量从代码里彻底删掉）；唯一保留门控的是 COM 套件（`PPTX_TEST_COM_RUN` / `PPTX_TEST_COM_REQUIRED` 语义一字未动）。摘门控只改「哪一段什么时候跑」：42 页语料段的规则分布与既有断言条数一字未改（审计 31 → 53 项、验证 209 → 806 项）。
 - [Phase 05]: 零链「按能力取时长」的回归断言落 tests/animation-validation.test.cjs（不新开测试文件，D5-12）：零链模板从四张模板表按 `chainLength === 0` 读出（不写死效果名、不读 MANIFEST.json），断言「非 1ms duration ⇒ 报错且点名该效果」与「1ms duration ⇒ 通过」两侧；引擎零改动（D5-10），零链只接受 1ms 是正确行为。
 - [Phase 05]: D-89 之后 prepareEffects 的 prepared 黄金指纹重基线（渲染 xml 指纹逐字节未变 —— 本体修好、渲染兜底没被绕过）。
-- [Phase 05]: 基线断言写进 demo 脚本而非文档：页数 === 122、效果总数 === 134，模板漂移即非零退出（D-36 / D-37）
+- [Phase 05]: 基线断言写进 demo 脚本而非文档：页数 === 122、效果总数 === 134，模板漂移即非零退出（D-36 / D-37）—— **该口径已作废**：现行基线由共享基线模块 `demos/node/demo_animation_baseline.cjs` 导出（页数 === 108、效果总数 === 111），demo 与 CJS 测试都从它读（D5-03 / D5-09）
 - [Phase 05]: 只改被推翻的那一条规则：PROJECT.md 仅动 grpId 硬规则两处（:190 / :152），历史原文与 :64 需求行、:106 决策表行全部保留（D-91 / T-5-12）
 - [Phase 05]: 回写一律新增 Phase 5 实测修订小节、不改写旧口径原文；旧 121/132 与 82 行为/80 条 bldP 明确作废（D-85 / D-86 / D-87）
 - [Phase 05]: 机器判不了的项一律留 UAT：放映观感、加减速节奏、行为级 autoRev 倒放、WPS / Impress 兼容性（D-88）
 - [Phase 05]: VLD-01 / VLD-02 / VLD-03 在 05-06 标记完成：这三个 ID 到本计划才同时 ready（05-04 刻意不动）
-- [Phase 05]: 05-07 之后库内 168 条模板全部带 `grpId="__GRPID__"` ⇒ 用到强调模板的页面会产出 `<p:bldP animBg="1"/>`，与真实语料（42 页 / 0 条 bldP）形态不同；差异与强调族段落构建观感留人工 UAT，R2 判据一字未动（05-07）
+- [Phase 05]: 05-07 之后库内 **103 条**模板全部带 `grpId="__GRPID__"`（首轮记的是 168 条，**历史口径，已作废**）⇒ 用到强调模板的页面会产出 `<p:bldP animBg="1"/>`，与真实语料（42 页 / 0 条 bldP）形态不同；差异与强调族段落构建观感留人工 UAT，R2 判据一字未动（05-07）
 - [Phase 05]: 生成物只由 `npm run gen:animations` 产出、`gen:animations:check` 逐字节幂等兜底；`src/animations/MANIFEST.json` 是一次性导出产物、仓内无生成入口，其 `hasGrpId` 需随生成结果手工同步（05-07）
 - [Phase 02]: hasGrpId 只记语料事实：extractTemplates 里改为 const hasGrpId = meta.hasGrpId，注入动作不再参与该布尔值；两条互斥 throw 把「95 条语料自带 + 8 条注入」锁死，名单与语料事实对不上时报出键名（02-05 / GAP-2 / T-02-44）
 - [Phase 02]: 守卫生效范围 = 它实际读取的那一层：注入守卫（injectGrpIdPlaceholder）只看匹配到的内层 p:cTn 开标签，断言守卫（assertTemplate）只看内层 p:cTn 的属性表，整段 frag.indexOf 判定全部删除（02-05 / T-02-46）

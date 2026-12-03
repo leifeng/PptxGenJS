@@ -21,7 +21,7 @@
 **Milestone Goal:** 让 PptxGenJS 能把元素动画配置渲染成合法的 `<p:timing>`，直接产出带动画的 `.pptx`。
 配置进、XML 出 —— 中间没有需要调用方自己拼 OOXML 的环节。
 
-- [x] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 81 条占位符化模板（样本共 82 个容器，其中 `entr:24:0` 因那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），并为传入参数说明文档的 117 个效果名各建一条映射（效果名 ↔ presetKey ↔ 模板） (completed 2026-11-16)
+- [x] **Phase 2: 动画模板库与效果命名映射** - 从真实 PowerPoint 产物拆出 81 条占位符化模板（样本共 82 个容器，其中 `entr:24:0` 因那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 排除），并为传入参数说明文档的 117 个效果名各建一条映射（效果名 ↔ presetKey ↔ 模板） (completed 2026-11-16；**口径作废注** —— 该条是首轮历史表述：现行库容为 **103 条实例键 / 104 页语料**，117 是外部文档的效果名数、不作回归基准，见 `02-CONTEXT.md`)
 - [x] **Phase 3: XML 拼接引擎与触发时序** - 把动画配置拼成结构合法的 `<p:timing>`：元素 ID 解析、三种触发嵌套、全局编号与 `grpId` 页内唯一（`<p:bldLst>` 默认不输出，见 D3-33 / D3-34）（2026-11-17 的 4 计划轮已作废归档；2026-11-27 按 104 页 WPS 语料重建口径重规划为 6 个计划，待执行 / 待阶段验证） (completed 2026-11-30)
 - [x] **Phase 4: 幻灯片动画 API、写盘注入与扩展参数** - `slide.addAnimation` 把 `<p:timing>` 写进 `slideX.xml`，方向（折进效果名）/ 重复 / 倒放 / 加减速等扩展参数一并渲染；上游 `pptist-react` 的 103 个规范键与库内实例键一一对应，上游动画契约可原样传入 (completed 2026-11-18；2026-12-01 按上游契约简化重讨论；**2026-12-02 复验完成** —— 4/4 计划、UAT 28/28 通过、阶段验证翻为 passed)
 - [x] **Phase 5: 静态校验、PowerPoint 实测与回归测试** - 静态校验清单、真实 PowerPoint 打开并回读 `MainSequence` 计数、`npm test` 回归 (completed 2026-11-20)
@@ -43,12 +43,12 @@
 ## Phase Details
 
 ### Phase 2: 动画模板库与效果命名映射
-**Goal**: 开发者能查到「任意传入效果名（`E:\test\ppt\analysis\传入参数说明文档` 的 117 个）或 PowerPoint presetKey 对应哪段占位符化的 `<p:par>` 模板」，库内备齐可直接用于拼接的模板资产。
+**Goal**: 开发者能查到「任意传入效果名（`E:\test\ppt\analysis\传入参数说明文档` 的 117 个）或 PowerPoint presetKey 对应哪段占位符化的 `<p:par>` 模板」，库内备齐可直接用于拼接的模板资产。（117 是**外部文档口径**、不作回归基准；库内容量以现行 103 条实例键为准。）
 **Depends on**: Phase 1（v1.0 交付的字符串自定义 ID 是动画目标的定位前提）
 **Requirements**: TPL-01, TPL-02, TPL-03, TPL-04, TPL-05
 **Success Criteria** (what must be TRUE):
-  1. 开发者从 `动画示例.xml`（**82 个顶层 `<p:par>` 容器**）拆出 **81 条**占位符化效果模板 —— 82 是容器数、81 是入库条数：`entr:24:0` 那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 不入库；81 条按 presetClass 分文件落在 `src/animations/`，再加 87 条新写模板后入库总数 **168 条**；每条模板内的 `cTn@id` / `spTgt@spid` / `cTn@grpId` / `cTn@nodeType` / `dur` / `cond@delay` 均已占位符化，行为树本体原样保留（含 `<p:iterate type="lt">`）
-  2. 传入参数说明文档里的 117 个效果名（入场 58 / 退场 46 / 强调 12 / 路径 1）全部可查：命中样本模板的直接指向，缺样本的（退场 46、路径 1 及未命中形态）由同族入场模板派生或新写后入库 —— 新写共 **87 条**，其中 46 个退场效果名由 **42 条**派生退场模板覆盖（4 个 `backOut*` 是 combo，共享伙伴模板）；口径见 `02-CONTEXT.md` D-19
+  1. 开发者从 `动画示例.xml`（**82 个顶层 `<p:par>` 容器**）拆出 **81 条**占位符化效果模板 —— 82 是容器数、81 是入库条数：`entr:24:0` 那条 `<p:anim>` 的 `<p:attrName/>` 为空、不指名任何可动画属性，按产物断言 ⑤-b 不入库；81 条按 presetClass 分文件落在 `src/animations/`，再加 87 条新写模板后入库总数 **168 条**（**历史口径，已作废**；现行口径见 `02-CONTEXT.md`：103 条 / 104 页）；每条模板内的 `cTn@id` / `spTgt@spid` / `cTn@grpId` / `cTn@nodeType` / `dur` / `cond@delay` 均已占位符化，行为树本体原样保留（含 `<p:iterate type="lt">`）
+  2. 传入参数说明文档里的 117 个效果名（入场 58 / 退场 46 / 强调 12 / 路径 1）全部可查：命中样本模板的直接指向，缺样本的（退场 46、路径 1 及未命中形态）由同族入场模板派生或新写后入库 —— 新写共 **87 条**，其中 46 个退场效果名由 **42 条**派生退场模板覆盖（4 个 `backOut*` 是 combo，共享伙伴模板）；口径见 `02-CONTEXT.md` D-19 —— **该口径已作废**（首轮决策记录，原样保留）；现行口径见 `02-CONTEXT.md`（2026-11-24 整体重写）：**103 条**实例键 / 104 页语料
   3. 入库模板由生成脚本产出并通过产物断言 —— 公式引用带 `#` 前缀、命名空间前缀统一为 `p:`（无内联 `xmlns:p`）、`nodeType` 与 `spid` 已参数化、三层 par 骨架完整、标签闭合；库中不残留硬编码的 `spid` 或非 `p:` 前缀；入库产物与生成器输出逐字节一致，由 `node scripts/gen-animation-templates.cjs --check` 证明
   4. 每条退场模板都通过特征校验（`presetClass="exit"` 且满足 *visibility→hidden* ∣ *transition="out"* ∣ *反向运动* 之一）；未通过的已从同族入场模板派生，派生结果同样通过该校验 —— 42 条退场模板全部由同族入场模板派生，并登记在 `src/animations/MANIFEST.json`
   5. 开发者用传入效果名（如 `fadeIn`、`zoomIn`、`fxWipeIn`）能查到对应 presetKey 与模板；用 PowerPoint presetKey（如 `entr:10:0`）命中同一条模板，两条路径指向一致；映射不到时抛错并列出可用名
@@ -143,11 +143,13 @@
 **Success Criteria** (what must be TRUE):
   1. 开发者可以对拼接结果跑一次静态校验，返回清单覆盖：`cTn@id` 唯一、`grpId` ↔ `bldLst` 双向覆盖（`<p:bldLst>` 可缺省；形状级动画无 bldLst 时不校验一一对应）、`spid` 指向真实存在的元素、`nodeType` 合法、首个效果非 `afterEffect`、`presetClass` 与内部行为树匹配；任一项不满足时校验不通过并指出具体项
   2. 生成的 `.pptx` 能被真实 PowerPoint（COM 自动化）打开，且 `Slide.TimeLine.MainSequence` 的效果数量与配置的效果数量一致
-  3. `npm test` 跑通回归测试，覆盖模板库完整性（168 条模板 + 新增模板逐条齐备、117 条效果映射全部可查）、三种触发方式的拼接结构、编号唯一性
+  3. `npm test` 跑通回归测试，覆盖模板库完整性（**103 条模板 + 103 个实例键全部可查**）、三种触发方式的拼接结构、编号唯一性 —— 外部文档的 117 个效果名是**另一套口径**（`animation-format.md` 的效果名数），不作回归基准（D5-02）；首轮的「168 条模板 + 117 条效果映射」表述**已作废**
   4. 回归断言是非空洞的 —— 模板库缺一条、触发结构写错、编号出现重复，`npm test` 都会失败（沿用 v1.0 「非空洞验证」的做法）
 **Plans**: 8/8 executed（第一轮）+ 5 个新计划待执行（第二轮 · 2026-12-02 重规划）
 
 > 第二轮缘起：Phase 04 于 2026-12-01/02 重做后模板库从 168 条重建为 103 条、方向面与 `type` 透传退役，Phase 5 的 CONTEXT / 研究 / 审计测试 / COM 期望清单未同步，实测复现多处红（审计 5/50 失败、COM 10/175 失败、demo exit 1）。第一轮 05-01…05-08 已交付，其 168 / 117 / 122 / 134 基线**已作废**；第二轮新计划把三道已交付的闸门修回真的能挡住问题。
+>
+> **2026-12-03 现行口径（05-13 刷定）：** 库容 **103 条模板 / 103 个实例键**（entr 56 / emph 22 / exit 24 / path 1）、语料 **104 页**；demo 基线 **108 页 / 111 效果**（读共享基线模块 `demos/node/demo_animation_baseline.cjs`）。117 保留为外部文档 `animation-format.md` 的效果名数，**不作回归基准**。
 
 **Wave 1**
 - [x] 05-01-PLAN.md — 静态校验器 validateAnimationTiming（R1–R7 规则表 + 自写 XML 扫描器，永不抛错）
@@ -184,12 +186,12 @@
 - [x] 05-12-PLAN.md — COM 族判定改读产物 XML `presetClass` + accel/decel 期望值按实测重生 + `--full` 基线
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 05-13-PLAN.md — 四份活规划文档基线刷新 + Phase 3 九项 UAT 逐条重判定 + 人工 UAT 登记
+- [x] 05-13-PLAN.md — 四份活规划文档基线刷新 + Phase 3 九项 UAT 逐条重判定 + 人工 UAT 登记
 
 **Cross-cutting constraints:** <!-- gsd:generated -->
 - VLD-01：拼接结果可跑一次静态校验并返回清单 —— 清单恒含 ROADMAP SC1 的 6 条规则（cTn@id 唯一 / grpId↔bldLst 双向覆盖 / spid 指向真实存在的元素 / nodeType 合法 / 首个效果非 afterEffect / presetClass 与内部行为树匹配）+ 第 7 条（配置效果数 == 渲染行为段数），每条一行 status（pass|fail|na）与具体违规项；任一项不满足即判不通过并指出具体项。证据：tests/animation-validation.test.cjs 全绿 + 42 页真实语料自检全绿（语料在 05-03 落地）。
-- VLD-02：生成的 .pptx 能被本机真实 PowerPoint（COM，Office 15，POWERPNT.EXE 位于 C:/Program Files/Microsoft Office/Office15/）无窗口打开，且 Slide.TimeLine.MainSequence 的效果条数与配置的效果条数一致（逐条属性按 D-69..D-74 比对：Duration ±0.05 s、TriggerDelayTime ±0.05 s、RepeatCount / AutoReverse / trigger 类别精确相等）。证据：tests/com-animation.test.cjs 绿 + npm run test:com 全量复测基线 122 页 / 134 效果 / triggerType 1:123、2:11、3:0。
-- VLD-03：模板库完整性（168 条模板 = 入场 88 + 强调 37 + 退场 42 + 路径 1；117 个效果名全部可查，分族计数按需求文档 .planning/PROJECT.md:124 = 入场 58 / 退场 46 / 强调 12 / 路径 1）、三种触发方式的拼接结构、编号唯一性进入 npm test 回归套件，且断言非空洞（少一条模板 / 触发结构写错 / 编号出现重复 ⇒ npm test 必须失败）。证据：npm test 全绿 + tests/animation-regression.test.cjs 的注入式反例全绿。
+- VLD-02：生成的 .pptx 能被本机真实 PowerPoint（COM，Office 15，POWERPNT.EXE 位于 C:/Program Files/Microsoft Office/Office15/）无窗口打开，且 Slide.TimeLine.MainSequence 的效果条数与配置的效果条数一致（逐条属性按 D-69..D-74 比对：Duration ±0.05 s、TriggerDelayTime ±0.05 s、RepeatCount / AutoReverse / trigger 类别精确相等）。证据：tests/com-animation.test.cjs 绿 + npm run test:com 全量复测基线 **108 页 / 111 效果**（页数与效果总数读共享基线模块；triggerType 分布由产物 XML 与 COM 两侧统计比对，不写死数）。
+- VLD-03：模板库完整性（**103 条模板 = 入场 56 + 强调 22 + 退场 24 + 路径 1；103 个实例键全部可查**）、三种触发方式的拼接结构、编号唯一性进入 npm test 回归套件，且断言非空洞（少一条模板 / 触发结构写错 / 编号出现重复 ⇒ npm test 必须失败）。外部文档的 117 个效果名是**另一套口径**、不作回归基准（D5-02）；首轮的「168 条模板 = 入场 88 + 强调 37 + 退场 42 + 路径 1；117 个效果名全部可查」**已作废**。证据：npm test 全绿 + tests/animation-regression.test.cjs 的注入式反例全绿。
 
 ## Progress
 
@@ -201,7 +203,7 @@
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete | 2026-11-26 |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 6/6 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | In Progress |  |
-| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 12/13 | In Progress（第二轮 2026-12-02 重规划） | - |
+| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 13/13 | In Progress（第二轮 2026-12-02 重规划；05-13 已执行，待阶段验证） | - |
 
 ---
 
@@ -229,7 +231,7 @@
 
 ### v1.1 补充决策
 
-- **模板库以样本 82 个容器为基线（81 条入库），其余按需派生 / 新写** —— 样本是真实 PowerPoint 产物（入场 52 + 强调 30）；退场 46、路径 1 与未命中形态由同族入场模板派生或新写，**新增条数已在计划阶段固化为 87 条，库内模板总数 168 条**
+- **模板库以样本 82 个容器为基线（81 条入库），其余按需派生 / 新写** —— 样本是真实 PowerPoint 产物（入场 52 + 强调 30）；退场 46、路径 1 与未命中形态由同族入场模板派生或新写，**新增条数已在计划阶段固化为 87 条，库内模板总数 168 条**（历史基线，已作废；现行口径见 02-CONTEXT.md：103 条 / 104 页）
 - **退场模板 = 同族入场模板派生 + 特征校验** —— 退场模板由同族入场模板派生（行为体反转 + 终态隐藏 `style.visibility`）；派生结果同样须通过特征校验（presetClass=exit 且满足 visibility→hidden ∣ transition=out ∣ 反向运动 之一）
 - **效果命名以传入参数说明文档的 117 个效果名 + presetKey 直通** —— 传入 JSON 直接给效果名（`E:\test\ppt\analysis\传入参数说明文档`）；presetKey 直通覆盖 PowerPoint 侧预设
 - **元素 id 用字符串自定义 ID，库内查表解析为数字 `spid`** —— 与上游 JSON 的 `elId` 直接对齐；v1.0 交付的锚点成为库自身的查表键
@@ -239,4 +241,4 @@
 
 ---
 
-*Last updated: 2026-11-04 via new-milestone roadmap（v1.1 库内动画支持，Phase 2-5）；v1.0 归档记录原样保留；2026-11-16 动画来源口径修订（117 个效果名 / 82 条模板基线，见 `phases/02-animation-template-library/02-CONTEXT.md` D-18 / D-19）*
+*Last updated: 2026-11-04 via new-milestone roadmap（v1.1 库内动画支持，Phase 2-5）；v1.0 归档记录原样保留；2026-11-16 动画来源口径修订（117 个效果名 / 82 条模板基线，见 `phases/02-animation-template-library/02-CONTEXT.md` D-18 / D-19）；2026-12-03 Phase 5 第二轮基线刷新（103 条模板 / 103 个实例键 / 104 页语料、demo 108 页 / 111 效果、117 保留为外部口径不作回归基准；首轮 168 / 122 / 134 标注已作废）*
