@@ -81,26 +81,69 @@ node demo_animation_minimal.js
 ```
 
 Output: `PptxGenJS_Animation_Minimal.pptx`. The console prints the injected
-`<p:timing>` facts (exactly one `<p:timing>`, `nodeType="clickEffect"`, one
-`<p:bldP spid="3" grpId="0" animBg="1"/>`).
+`<p:timing>` facts (exactly one `<p:timing>`, `nodeType="clickEffect"`) and the
+engine's static-validation result.
+
+`demo_animation_minimal.cjs` is the same case in CommonJS, loading the built
+`dist/pptxgen.cjs.js` instead of the TypeScript source — run it after
+`npm run build` to check the published bundle:
+
+```bash
+node demo_animation_minimal.cjs
+```
+
+> `<p:bldP>` is **not** emitted by default (D3-33 / D3-34): real PowerPoint
+> shape-level animations carry no `<p:bldLst>` on any of the 104 corpus pages,
+> so the engine only writes one behind an internal switch.
 
 ## Basic Animation Demo (no direction variants)
 
 `demo_animation_basic.js` generates one page per **basic (directionless)**
-effect — the registry effects whose key carries no direction token
-(`entrance_fade`, `entrance_zoom_in`, `entrance_box_in`,
-`emphasis_teeter`, …). Directional variants (`entrance_fly_left`,
-`entrance_wipe_bottom`, `exit_zoom_out_bottom`, …) are excluded.
+effect. Direction is decided by the corpus header, not by a registry field:
+the script reads every `specs/wps-office-animation/动画XML配置/*.xml`,
+keeps the keys whose `方向/变体` field is `无`, and animates exactly those.
 
-> The direction/params selection predicates in that script were written against
-> the pre-corpus registry (`direction` / `directionEncoding` fields, which are
-> now retired). Verify its filter against the current `registry.ts` before
-> trusting the page count.
+That yields 12 effects: `entrance_appear`, `entrance_fade`,
+`entrance_dissolve`, `entrance_bounce`, `entrance_spinner`, `entrance_ascend`,
+`entrance_descend`, `entrance_fadedswivel`, `exit_fade`, `path_right`,
+`emphasis_teeter`, `emphasis_blink`. Every directional variant
+(`entrance_fly_left`, `entrance_wipe_bottom`, `exit_zoom_out_bottom`, …) is
+excluded.
+
+> Direction lives in the **corpus header**, not in `registry.ts`. The
+> `direction` / `directionEncoding` registry fields are retired: every entry
+> carries `direction: undefined` and `directionEncoding: 'none'`, so filtering
+> on them silently selects all 103 effects instead of the 12 directionless ones.
+
+Duration comes from template capability: zero-chain templates
+(`chainLength === 0`, e.g. `entrance_appear`) only accept the native 1 ms,
+everything else gets 500 ms.
 
 ```bash
 node demo_animation_basic.js
 ```
 
-Output: `PptxGenJS_Animation_Basic.pptx` (38 pages). Open in PowerPoint and press
+Output: `PptxGenJS_Animation_Basic.pptx` (12 pages). Open in PowerPoint and press
 `F5` to step through them.
+
+## Two Elements, Two Animations
+
+`demo_two_texts.js` animates two text boxes on one page, each with its own
+effect, and demonstrates that the library merges them into a single
+`<p:timing>`:
+
+```bash
+node demo_two_texts.js
+```
+
+`text-a` gets `entrance_fade` (500 ms) and `text-b` gets `entrance_fly_bottom`
+(700 ms), both on `click` — so `F5` needs two clicks. Each `addAnimation()`
+accumulates into the page's entry list; the library assigns unique `cTn id`s
+and per-effect `grpId`s and injects one `<p:timing>` at write time. Nothing
+post-processes the `.pptx`.
+
+Output: `PptxGenJS_Two_Texts.pptx`. The console re-reads the written
+`slide1.xml` and self-checks there is exactly one `<p:timing>`, two effect
+segments, two click groups, unique `cTn id`s, unique `grpId`s, and two distinct
+`spid` targets that exist on the page.
 
