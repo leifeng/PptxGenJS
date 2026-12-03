@@ -9,9 +9,9 @@
  *     不依赖任何外部语料 —— 正常页 / 坏 XML 的规则状态、`ok` 与 `skipped` 的组合、
  *     公开类型镜像的字段级一致、逐条非空洞注入（每条规则各一个必然违规的最小场景）。
  *     这段是 `npm test` 里对 validate.ts 的**唯一**行为证据。
- *   - **Phase-5 语料段（环境变量门控）**：42 页真实整页 XML + 42 份行为片段的
- *     逐份自检，需要 Phase 5 的夹具目录；默认不跑，只在显式设
- *     `ANIMATION_VALIDATION_CORPUS=1` 时进入，语料目录不在盘上时按 na 记。
+ *   - **42 页真实语料段（无条件执行）**：42 页真实整页 XML + 42 份行为片段的
+ *     逐份自检。按 D5-13（只依赖仓内夹具的断言一律进 `npm test` 常态），
+ *     84 份夹具已在仓内 ⇒ 这一段默认就进断言计数；语料目录不在盘上时按 na 记。
  *
  * 覆盖四件事：
  *
@@ -24,7 +24,7 @@
  * 所有注入都在内存里的字符串副本上做，不碰仓库里的任何文件。
  *
  * Run with: `node tests/animation-validation.test.cjs`
- * 语料段：`ANIMATION_VALIDATION_CORPUS=1 node tests/animation-validation.test.cjs`
+ * （直接跑即覆盖含 42 页真实语料段在内的全部段落，不设任何环境变量。）
  */
 
 const path = require('path');
@@ -32,13 +32,6 @@ const { loadTsModule } = require(path.join(__dirname, 'load-animation-module.cjs
 
 const { validateAnimationTiming } = loadTsModule('src/animations/validate.ts');
 const engine = loadTsModule('src/animations/engine.ts');
-
-/**
- * Phase-5 语料段的开关（与 COM 套件 `PPTX_TEST_COM_RUN` 同一套做法）。
- *
- * 不设（或不是 '1'）时，依赖 42 页真实语料的那一段整体跳过 —— 不算断言、不算失败。
- */
-const CORPUS_GATE = process.env.ANIMATION_VALIDATION_CORPUS === '1';
 
 let failures = 0;
 let checks = 0;
@@ -903,6 +896,85 @@ function runRealCorpusChecks() {
   );
 }
 
+/**
+ * 零链模板按能力取时长（D5-12）。
+ *
+ * D5-10：零链模板（模板记录 `chainLength === 0`）只有一段 1ms 的显隐 set，
+ * 没有任何可缩放的段落 ⇒ 引擎**只接受原生 1ms**，给别的时长就报错并点名该效果。
+ * 那是引擎的**正确行为**，本段只钉住它，一个字都不改引擎（D5-10）。
+ *
+ * D5-12 要补的是「按模板能力取时长」这一层：判定**按模板记录的 chainLength === 0**，
+ * 不写死效果名 —— 新增零链模板时这条断言照样成立。
+ *
+ * 期望值不抄：`chainLength` 从**模板记录**读（四张模板表），不读 MANIFEST.json
+ * （它是审计快照，不是运行期数据源）。
+ */
+function runZeroChainDurationChecks() {
+  console.log('— 场景九之二：零链模板按能力取时长（D5-12）—');
+
+  /** 四张模板表合并后的全部模板记录（按实例键索引）。 */
+  const templateRecords = {};
+  const templateTables = [
+    loadTsModule('src/animations/entrance.ts').entranceTemplates,
+    loadTsModule('src/animations/emphasis.ts').emphasisTemplates,
+    loadTsModule('src/animations/exit.ts').exitTemplates,
+    loadTsModule('src/animations/path.ts').pathTemplates,
+  ];
+  for (const table of templateTables) {
+    for (const key of Object.keys(table)) {
+      templateRecords[key] = table[key];
+    }
+  }
+
+  /** 零链模板：模板记录里 chainLength === 0 的那些（判定不写死效果名）。 */
+  const zeroChainKeys = Object.keys(templateRecords)
+    .filter((key) => templateRecords[key].chainLength === 0)
+    .sort();
+
+  checkTrue(
+    '零链模板至少有一条（否则本段断言是空的，钉不住任何东西）',
+    zeroChainKeys.length > 0,
+    'count=' + zeroChainKeys.length
+  );
+
+  /** 用引擎渲染一页：抛出就返回错误，不抛就返回渲染结果。 */
+  function renderZeroChainPage(effect, duration) {
+    const host = { _slideObjects: [{ _type: 'shape', options: { id: 'shape1' } }] };
+    const entries = [{ elId: 'shape1', config: { effect, duration, trigger: 'click' } }];
+    try {
+      const prepared = engine.preparePageEffects(host, entries);
+      const segments = engine.renderEffectSegments(prepared, { next: 3 });
+      return { error: null, xml: engine.renderTimingEnvelope(segments, [], true) };
+    } catch (error) {
+      return { error: error, xml: '' };
+    }
+  }
+
+  for (const key of zeroChainKeys) {
+    // (a) 非 1ms duration ⇒ 报错，且错误消息**点名该效果**。
+    const scaled = renderZeroChainPage(key, 500);
+    checkTrue(
+      '零链模板用非 1ms duration 抛错并点名该效果：' + key,
+      scaled.error !== null && scaled.error.message.indexOf(key) !== -1,
+      scaled.error ? scaled.error.message : '没有抛错'
+    );
+    checkTrue(
+      '零链模板用非 1ms duration 的错误文案说明「只接受原生 1ms」：' + key,
+      scaled.error !== null && scaled.error.message.indexOf('只接受原生 1ms') !== -1,
+      scaled.error ? scaled.error.message : '没有抛错'
+    );
+
+    // (b) 1ms duration ⇒ 通过（不抛错，且真的产出带 presetID 的行为节点）。
+    const native = renderZeroChainPage(key, 1);
+    checkTrue('零链模板用 1ms 通过：' + key, native.error === null, native.error ? native.error.message : '');
+    checkTrue(
+      '零链模板用 1ms 渲染出带 presetID 的行为节点：' + key,
+      native.error === null && native.xml.indexOf('presetID=') !== -1,
+      native.error ? native.error.message : '渲染结果里没有 presetID'
+    );
+  }
+}
+
 /** 逐规则非空洞注入（05-03 Task 3，D-34）：七条规则各一个必然违规的最小场景。 */
 function runRuleInjectionChecks() {
   // D-34：每条规则各造一个**必然违规**的最小场景，断言该规则 fail、其余六条仍然 pass。
@@ -1187,17 +1259,10 @@ runGateSection()
     console.log('FAIL  场景八抛出异常：' + (error && error.message ? error.message : String(error)));
   })
   .then(() => {
-    // 真实语料自检（05-03 Task 2）需要 Phase 5 的 42 页夹具：默认门控跳过，
-    // 显式设 ANIMATION_VALIDATION_CORPUS=1 才进这一段（与 COM 套件同一套做法）。
-    if (CORPUS_GATE) {
-      runRealCorpusChecks();
-    } else {
-      console.log(
-        'SKIP  场景八：42 页 + 42 片段真实语料自检 —— 需要 Phase 5 夹具；' +
-          '设 ANIMATION_VALIDATION_CORPUS=1 才跑（语料段不计入本套件的断言数）。'
-      );
-    }
+    // 真实语料自检（05-03 Task 2）：84 份夹具已在仓内，按 D5-13 无条件执行。
+    runRealCorpusChecks();
     runRuleInjectionChecks();
+    runZeroChainDurationChecks();
     console.log('');
     console.log('合计 ' + checks + ' 项检查，失败 ' + failures + ' 项。');
     process.exit(failures === 0 ? 0 : 1);
