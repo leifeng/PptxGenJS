@@ -5,17 +5,17 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-10-PLAN.md
-last_updated: "2026-12-03T03:02:00.000Z"
+stopped_at: Completed 05-11-PLAN.md
+last_updated: "2026-12-03T03:57:43.509Z"
 last_activity: 2026-12-03
-last_activity_desc: "Phase 05 plan 05-10 complete — env-var gates retired, corpus + zero-chain assertions now always run"
-state_head: 1edf4fa141935db8adeed64d9fc413c40f15d65c
+last_activity_desc: Phase 05 plan 05-10 complete — env-var gates retired, corpus + zero-chain assertions now always run
+state_head: bee6dd5d0043e0e5b76f8b93f8b3087b5f707f27
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 29
-  completed_plans: 26
-  percent: 90
+  completed_plans: 27
+  percent: 93
 ---
 
 # 项目状态
@@ -171,26 +171,26 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 10 of 13 (05-10 done; 05-11 next — Wave 10)
+Plan: 11 of 13 (05-11 done; 05-12 next — Wave 11)
 Total Plans in Phase: 13
-Status: Executing Phase 05
-Last activity: 2026-12-03 — 05-10 complete (gates retired; corpus + zero-chain assertions always run)
-Last Activity Description: 05-10 delivered — ANIMATION_VALIDATION_PHASE05 / ANIMATION_VALIDATION_CORPUS 门控退役；审计 53 项 / 验证 806 项 / 全量 17 文件 0 失败；COM 门控语义不变
+Status: Ready to execute
+Last activity: 2026-12-03 — 05-11 complete (WR-01 / WR-02 / WR-03 closed; deferred-items 收口)
+Last Activity Description: 05-11 delivered — WR-01 非动画渲染失败按来源分流（不再被套「动画时序渲染失败」）；WR-02 关闸门时渲染失败 ok=false + 册级 summary 带错误计数；WR-03 注释与当前口径一致 + 方向面/参数面退役被三条断言钉住；deferred-items 三条 WR closed、两条 eslint 债计数更新为实测值；验证 837 项 0 失败 / 全量 17 文件 0 失败 / tsc 干净 / eslint 仍 exit 1（本轮明确不修）
 
-Progress: [█████████████████████░░] 26/29 plans ([█████████░] 90%)
+Progress: [█████████████████████░░] 27/29 plans ([█████████░] 93%)
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 10 的 05-11（WR-01 / WR-02 / WR-03 三条 code review warning 闭合 + deferred-items 收口），之后 05-12 / 05-13
-- `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 3 个计划
+- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 11 的 05-12（COM 族判定改读产物 XML `presetClass` + accel/decel 期望值按实测重生 + `--full` 基线），之后 05-13
+- `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 2 个计划
 - `/gsd-verify-work 5` — Phase 5 阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
 - `/gsd-execute-phase 3` — Phase 3 已于 2026-11-30 完成（6/6 计划），无需再跑
 - `/gsd-execute-phase 4` — 已完成（4/4 计划、UAT 28/28、验证 passed），无需再跑
 
 ## Session
 
-**Last session:** 2026-12-03T03:02:00.000Z
-**Stopped at:** Completed 05-10-PLAN.md
+**Last session:** 2026-12-03T03:57:36.448Z
+**Stopped at:** Completed 05-11-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -225,6 +225,7 @@ Progress: [█████████████████████░░
 | Phase 03-xml P05 | 1h 9m | 2 tasks | 8 files |
 | Phase 03 P06 | 8 min | 2 tasks | 6 files |
 | Phase 05 P10 | 22 min | 3 tasks | 3 files |
+| Phase 05 P11 | 52min | 3 tasks | 4 files |
 
 ## Decisions
 
@@ -374,3 +375,8 @@ Progress: [█████████████████████░░
 - [Phase 03]: COM fixture 缓动只走 accelerate/decelerate 的 0–1 分数面，不用 CSS 字符串也不用 easing 千分比面
 - [Phase 03]: 组合体退役：页 8/12/13 的 segments:2 拆成单段，expected.json 三页 effectCount 2→1、总效果 19→16
 - [Phase 03]: PPTX_TEST_COM_RUN 未设即确定性 SKIP，短路点在 probeCom() 之前，主验收门不依赖本机 Office
+- [Phase 05]: WR-01 用错误来源标记分流（动画渲染路径抛出的错误带可判别标记），catch 保留原位不挪动 —— buildSlideValidationReport() 只做校验不渲染，挪过去接不到任何动画错误
+- [Phase 05]: WR-02 的 skipped 与 ok 是两个独立维度：skipped 回答「有没有执行规则」，ok 回答「有没有渲染失败」；册级 summary 的跳过分支也带渲染错误计数
+- [Phase 05]: WR-03 的修法是改正注释 + 断言退役，不是恢复方向落地（方向面已在 Phase 4 物理退役）；三条退役断言钉行为不钉注释
+- [Phase 05]: 公开类型双写保持原样（src/core-interfaces.ts 与 types/index.d.ts 逐字一致），本轮不改语义注释
+- [Phase 05]: 两条 eslint 存量债本轮明确不修（属另一个计划；Object.hasOwn 一族与仓库 tsconfig 的 lib 冲突，属架构级决定），计数更新为实测值 58 problems / 17 errors / 41 warnings
