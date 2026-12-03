@@ -98,3 +98,25 @@
   registry(direction) is E-ANIM-104, params is E-ANIM-105」。
   **注意：** 这三条断言钉的是**行为**（退役契约），**不是注释** —— 注释更正靠人工审阅保证，
   断言无法验证注释本身。
+
+---
+
+## 2026-12-02 第二轮收口（2026-12-03 由 05-13 补入）
+
+> 本段只登记本轮的收口结果，**不改写上面五条登记项的原始记录**（含它们的 `What:` / `为什么没修:` 段落）。
+
+### 当前登记状态
+
+| 登记项 | 状态 | 关闭 / 保留的依据 |
+|---|---|---|
+| **WR-01**（写盘 catch 把整页渲染异常改写成「动画时序渲染失败」） | **closed** | 05-11 / D5-18 闭合：catch 保留原位、改按错误**来源**分流（动画渲染路径的错误带可判别标记）。兜住它的断言：`tests/animation-validation.test.cjs` 场景八第 8 条（非动画：消息不含「动画时序渲染失败」、仍以 `ERROR: write() error: ` 开头、仍带 `第 1 页`、仍含 `hyperlink`）+ 第 9 条（动画对照：四层全留）。 |
+| **WR-02**（闸门关闭时渲染失败被折算成 `ok=true`） | **closed** | 05-11 / D5-18 闭合：页级 `ok` 改为「errors 非空的反值」，`skipped` 与 `ok` 保持两个独立维度，册级 summary 的跳过分支也带上渲染错误计数。兜住它的断言：场景八第 10 条（关闸门 + 渲染失败 ⇒ ok=false / skipped=true / skipReason 含「已跳过」/ errors 非空）、第 11 条（关闸门 + 渲染成功 ⇒ ok 仍为 true，不回归）、第 12 条（册级 summary 含「渲染错误」与计数）、第 13 条（无渲染错误时文案不漂移）。 |
+| **WR-03**（校验上下文未套用引擎的方向落地） | **closed** | 05-11 / D5-18 闭合：方向面在 Phase 4 已**物理退役** ⇒ 修法是「改正注释 + 断言退役」，**不是**恢复方向落地；判定逻辑一个字未改。兜住它的断言：场景八第 14 条的三条退役断言（A `addAnimation(..., { direction: 'left' })` 抛错且消息含「方向已折进动画键名」、B `registry.resolveEffect` 抛 `E-ANIM-104`、C `params` 抛 `E-ANIM-105`）。 |
+| **eslint 存量债（`src/animations/registry.ts`）** | **open** | 属另一个计划的范围（D5-18 明确排除）；`Object.hasOwn` 一族与仓库 tsconfig 的 `lib`（es2015 / es2017.object）冲突，要批量改须先动 tsconfig，属**架构级决定**。**本轮实测计数（2026-12-03）：13 problems（10 errors, 3 warnings）**。 |
+| **eslint 存量债（`src/gen-xml.ts` + `src/slide.ts`）** | **open** | 同上。**本轮实测计数（2026-12-03）：45 problems（7 errors, 38 warnings）**；三文件合计 **58 problems（17 errors, 41 warnings）**，eslint 命令仍以 exit 1 结束 —— 与 05-11 改动前完全一致（05-11 新增的代码自身零新增 error）。 |
+
+### 本轮关掉了几条、留了几条、留的理由
+
+- **关掉 3 条**：WR-01 / WR-02 / WR-03（05-11 / D5-18 闭合，各自带处置结论与兜住它的断言）。**Phase 5 第二轮结束时不留任何 open 的 WR 条目。**
+- **留下 2 条**：两条 eslint 存量债。留的理由是**范围之外 + 架构级决定**：它们既不属于任何一条 must-have 的依赖链，又需要先动 tsconfig 的 `lib` 才能批量改 —— 属另一个计划的范围。
+- **本轮（05-13）未改任何运行时代码**，只改了 `.planning/**` 下的文档 ⇒ **eslint 计数不受本轮影响**，仍是 58 problems / 17 errors / 41 warnings（2026-12-03 实测复核，与 05-11 记录一致）。

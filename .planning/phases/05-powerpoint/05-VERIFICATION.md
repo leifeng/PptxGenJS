@@ -197,6 +197,32 @@ advisory:
 
 # Phase 05 验证报告（05-powerpoint，第 2 轮）
 
+## 2026-12-02 第二轮刷新（本节由 05-13 补入）
+
+> **本节只刷新口径，不改写下面的历史结论。** 下面那份 2026-11-20 的验证报告是首轮（05-01…05-08）的历史脉络记录，其中出现的全部基线数字 —— **122 页 / 134 效果 / 168 条模板 / 117 个效果名 / 31 项审计 / 209 项验证 / 50 项 / 801 项 / 175 条断言 / 206 条断言** —— **一律已作废**（历史基线，已作废），保留原文是为了留下脉络，**不得被当作当前事实引用**。
+>
+> **本轮实测基线（2026-12-03 实跑输出，非抄旧数）：**
+>
+> | 项 | 实测值 | 取数命令 |
+> |---|---|---|
+> | 库容 | **103 条模板 / 103 个实例键**（entr 56 / emph 22 / exit 24 / path 1） | `node -e "const m=require('./scripts/gen-animation-templates.cjs');console.log(JSON.stringify({counts:m.LIBRARY_COUNTS,total:m.EXPECTED_LIBRARY_TOTAL,pages:m.EXPECTED_CORPUS_PAGES}))"` ⇒ `{"counts":{"entr":56,"emph":22,"exit":24,"path":1},"total":103,"pages":104}` |
+> | demo 基线 | **108 页 / 111 效果**（页数与效果总数读共享基线模块） | `node -e "const b=require('./demos/node/demo_animation_baseline.cjs');console.log(JSON.stringify(b))"` ⇒ `{"EFFECT_COUNT":103,"SCENARIO_PAGE_COUNT":5,"SCENARIO_EFFECT_COUNT":8,"EXPECTED_PAGE_COUNT":108,"EXPECTED_EFFECT_TOTAL":111}` |
+> | demo 实跑 | 108 页 / 111 效果 / 0 条规则未通过 | `node demos/node/demo_animation.js <仓外临时路径>` ⇒ 「共 108 页，0 条规则未通过，共 111 个动画效果」 |
+> | 全量回归 | **17 files / 0 failed** | `node tests/run-all.cjs` |
+> | 审计文件 | **53 项检查，失败 0 项** | `node tests/animation-phase05-audit.test.cjs` |
+> | 验证文件 | **837 项检查，失败 0 项** | `node tests/animation-validation.test.cjs` |
+> | 回归套件 | **61 checks** | `node tests/animation-regression.test.cjs` |
+> | 库闸门 | 103 模板断言 entr=56,emph=22,exit=24,path=1；`--check wrote nothing` | `node scripts/gen-animation-templates.cjs --check` ⇒ exit 0 |
+> | COM 套件 | 见 `05-VALIDATION.md` 的「本轮可直接复用的验证命令」表（不设 `PPTX_TEST_COM_RUN` 时确定性 SKIP，退出码 0） | `PPTX_TEST_COM_RUN=1 node tests/com-animation.test.cjs` |
+>
+> **117 的口径：** 117 是外部权威文档 `E:\test\ppt\analysis\传入参数说明文档\animation-format.md` 的**效果名数**，与库内 103 个实例键**不是一套口径**，因此**不作回归基准**（D5-02）；其外部出处不删。
+>
+> **本轮（05-09…05-13 五个计划）做了什么：** 05-09 demo 基线单一真相源（共享 CJS 模块 `demos/node/demo_animation_baseline.cjs`）+ 按模板能力取时长 + fail fast 不写产物；05-10 摘除 `ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 两个门控 + 零链回归断言落 `tests/animation-validation.test.cjs`；05-11 三条 code review warning（WR-01 / WR-02 / WR-03）闭合 + deferred-items 收口；05-12 COM 族判定改读产物 XML 的 `presetClass`（D5-16）、accel/decel 期望值按实测重生（D5-15）、`--full` 基线改读共享常量（D5-14）；05-13 四份活规划文档基线刷新 + Phase 3 的 9 项 pending UAT 逐条重判定 + 6 条人工 UAT 项登记带验收步骤。
+>
+> **两条被本轮实测改写的旧口径（详见 `.planning/STATE.md` 的「已知限制」段）：** accel/decel 的「COM 读回限制」现表述为「COM **只读得出效果级 cTn 上的曲线**；cBhvr 层的曲线读回恒为 0 —— 是 COM 的读回限制，不是引擎缺陷」；harness 的「族判定来源」现表述为「已退役数值区间启发式，改为按产物 XML 的 `presetClass` 读族（D5-16）」。
+>
+> **本报告 32/33 must-haves 的结论本身未改** —— 改的是它所依据的基线数字，不是它的判定。
+
 > 验证者：gsd-verifier（gap-closure 复验轮）｜ 验证时间：2026-11-20T08:41:00Z ｜ 仓库：E:\git\PptxGenJS
 > 基线提交：f7a580c8d7c2071ea6f667bcfe7c3f6ace7f41df ｜ 上一轮报告：05-VERIFICATION.md（verified 2026-11-20T02:53:06Z，status gaps_found，13/15）
 > 判定口径：**只做验证，不改源码与测试**；每条结论都能追到 file:line、我自己写的探针输出，或真实工具链输出。

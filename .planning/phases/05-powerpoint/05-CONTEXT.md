@@ -212,7 +212,44 @@ Phase 5 于 2026-11-20 收口（8/8 计划、阶段验证 passed）。但 **Phas
 - **COM 退出码陷阱**：`npm run test:com` 在**不设** `PPTX_TEST_COM_RUN=1` 时打印 SKIPPED 并 exit 0 —— 也就是说 `npm run test:com` **默认什么都不会验**。要真跑必须 `PPTX_TEST_COM_RUN=1 npm run test:com`。
 - **`--full` 模式**：`tests/com-animation.test.cjs --full` 硬编码 122 页 / 134 效果 / triggerType 1:123、2:11、3:0 —— 同样过时。
 
-### 首轮 Phase 5 留下、**仍然有效**的口径（不在本轮修订范围）
+## 2026-12-02 第二轮落地结果（2026-12-03 由 05-13 补入）
+
+> **本节只记录本轮的落点索引与实测结果，不改上面的 Implementation Decisions（D5-01…D5-18）与首轮正文。** 上面的决策内容一字未改。
+
+### D5-01 … D5-18 逐条落点
+
+| 决策 | 落点（计划 / 任务 / 文件） | 落地结果（2026-12-03 实测） |
+|---|---|---|
+| **D5-01** 库容口径全刷成 103 | 05-13 Task 1 —— `.planning/PROJECT.md`、`.planning/ROADMAP.md`、`.planning/REQUIREMENTS.md`、`.planning/STATE.md` | 103 条模板 / 103 个实例键（entr 56 / emph 22 / exit 24 / path 1）、语料 104 页；首轮的 168 逐条标注「已作废」 |
+| **D5-02** 117 作废为回归基准（外部出处保留） | 05-13 Task 1 —— 同上四份文档 + `.planning/REQUIREMENTS.md` 的 VLD-03 | VLD-03 表述改成「103 个实例键全部可查」；117 保留为外部文档 `animation-format.md` 的效果名数并逐处标注「不作回归基准」 |
+| **D5-03** 单一真相源 | 05-09 Task 1 —— `demos/node/demo_animation_baseline.cjs`（新建共享 CJS 模块）；05-13 Task 1 —— 四份文档的 demo 基线 | demo 基线 **108 页 / 111 效果**；文档里的 demo 基线均注明「读自共享基线模块」 |
+| **D5-04** 两份语料分别标注 | 05-03 / 05-04 已落地；05-13 Task 3 —— `05-VALIDATION.md` | 42 页（`tests/fixtures/real-samples/`）与 104 页（`specs/wps-office-animation/动画XML配置/`）在验证策略里分别标注 |
+| **D5-05** 审计组 4 从 demo 读基线常量 | 05-09 —— `tests/animation-phase05-audit.test.cjs` 组 4 | 组 4 不再硬编码页数 / 效果数 |
+| **D5-06** 组 4 进 `npm test` 常态 | 05-10 Task 1 | 审计文件常态 **53 项 / 0 失败**，组 1 / 组 2 之二 / 组 4 全部计入 |
+| **D5-07** demo fail fast | 05-09 —— `demos/node/demo_animation.js` | 失败时打印 `DEMO-GENERATE-FAIL` 且**不写产物**、非零退出 |
+| **D5-08** demo 按模板能力给 duration | 05-09 —— 同上 | 零链模板给 1ms、其余 500ms；无例外名单 |
+| **D5-09** demo 导出基线常量 | 05-09 —— `demos/node/demo_animation_baseline.cjs` | `EXPECTED_PAGE_COUNT = 108` / `EXPECTED_EFFECT_TOTAL = 111`（与脚本内部算式同源导出） |
+| **D5-10 / D5-11** 零链口径不动、只从 MANIFEST / 注册表读 | 05-09 —— demo 侧 | 引擎零改动；`entrance_appear` 仍只接受 1ms |
+| **D5-12** 零链回归断言 | 05-10 Task 3 —— `tests/animation-validation.test.cjs` | 零链「非 1ms 报错点名」/「1ms 通过」两侧断言都在 |
+| **D5-13** 门控原则（仓内可跑的进常态） | 05-10 Task 1 / Task 2 | `ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` **从代码里彻底删除**；COM 套件的 `PPTX_TEST_COM_RUN` 门控语义一字未动 |
+| **D5-14** COM 的 10 条失败全修 | 05-12 Task 3 —— `tests/com-animation.test.cjs` 的 `--full` | `--full` ⇒ **192 条断言 / 0 失败**；页数 108 / 效果数 111 / triggerType `{click:109, with:2, after:0}`（XML 与 COM 两侧统计一致） |
+| **D5-15** accel/decel = COM 读回限制 | 05-12 Task 2 —— `tests/fixtures/com/expected.json` + `generate-fixture.cjs` | 期望值按实测重生；行为级 cBhvr 层读回 0 且标**机器不可验证**、效果级 `path_right` 读回 0.5；引擎零改动 |
+| **D5-16** 族判定改读产物 XML 的 `presetClass` | 05-12 Task 1 —— `scripts/com-verify.ps1` + `tests/com-animation.test.cjs` | `EffectType` 数值区间启发式**整条退役**；COM 套件 ⇒ **186 条断言 / 0 失败** |
+| **D5-17** 阶段收口 + 9 项 UAT 逐条重判 | 05-13 Task 2 —— `.planning/phases/03-xml/03-UAT.md` + `.planning/phases/05-powerpoint/05-VALIDATION.md` | 9 项全部有归属（3 machine-verified / 4 machine-verifiable / 2 retired），`result: [pending]` 字面 **0 次**、Summary `pending: 0`、`[retired]` 恰好 2 次；6 条人工 UAT 项各带 `1)` / `2)` / `3)` 三个编号验收步骤，**保持未完成状态** |
+| **D5-18** 三条 code review warning 本轮修 | 05-11 —— `src/gen-xml.ts` / `src/pptxgen.ts` / `tests/animation-validation.test.cjs` / `.planning/phases/05-powerpoint/deferred-items.md` | WR-01 / WR-02 / WR-03 三条**已闭合**；两条 eslint 存量债保持 open（实测计数 58 problems / 17 errors / 41 warnings） |
+
+### 两条被本轮实测改写的口径（旧表述 → 现表述）
+
+| 项 | 旧表述（首轮遗留） | 现表述（本轮实测改写） |
+|---|---|---|
+| **accel/decel 的读回** | 「PowerPoint COM 回读 `$timing.Accelerate` / `$timing.Decelerate` 得 0，而产物 XML 里确有 `accel="50000"`」—— 读起来像引擎缺陷 | 「**COM 只读得出效果级 cTn 上的曲线；cBhvr 层的曲线读回恒为 0** —— 是 COM 的**读回限制**，不是引擎缺陷（引擎落层与真实 PowerPoint 语料逐条一致）；期望值已按实测重生，机器不可验证的项转人工 UAT」（D5-15） |
+| **harness 的族判定来源** | 「`com-verify.ps1` 的族判定按 `EffectType` 数值区间启发式（0..51 → in / 52..99 → attention）」 | 「**已退役数值区间启发式，改为按产物 XML 的 `presetClass` 读族**（D5-16）」（harness 自己解被测 pptx 读 `ppt/slides/slideN.xml`，4 项 class→族名换算与 `registry.ts` 的 `FAMILY_BY_CLASS` 逐项一致） |
+
+> 这两条旧表述原先写在 `.planning/STATE.md` 的「已知限制」段 —— **已按本表更正**（05-13 Task 1 第五步）。本文件首轮的 `Specific Ideas` 段记的是**规划轮当时的观测事实**（审计 50 项失败 5 项、COM 175 条失败 10 条、demo exit 1），**那些问题本轮全部修掉了**；保留原文是为了留下「为什么有这一轮」的脉络。
+
+### 首轮 05-01…05-08 的基线一律作废
+
+首轮计划 05-01…05-08 的 SUMMARY / VERIFICATION 里写的 **122 页 / 134 效果 / 168 条模板 / 117 个效果名 / 31 项审计 / 209 项验证 / 50 项 / 801 项 / 175 条断言 / 206 条断言** —— 全部属**历史基线，已作废**，**不得被当作当前事实引用**。现行口径见本文件上面的「2026-12-02 第二轮落地结果」表与 `05-VALIDATION.md` 的「本轮可直接复用的验证命令」表（2026-12-03 实跑值）。### 首轮 Phase 5 留下、**仍然有效**的口径（不在本轮修订范围）
 
 - 静态校验器：纯函数 `validateAnimationTiming(slideXml, ctx)`、永不抛错、零第三方依赖、不反向依赖引擎。
 - 7 条规则：cTn@id 唯一 / grpId↔bldLst 双向覆盖（无 bldLst 判 N/A）/ spid 存在 / nodeType 合法 / 首个效果非 afterEffect / presetClass 与 registry 对齐（无配置上下文判 N/A）/ 配置效果数 == 渲染行为段数。
