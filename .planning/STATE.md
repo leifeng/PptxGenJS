@@ -112,7 +112,7 @@ Phase 3 的阶段复选框仍未打勾：工具闸门只认 `verification.status
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-02)
+See: .planning/PROJECT.md (updated 2026-12-03)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
@@ -185,7 +185,7 @@ Status: All phases complete
 Last activity: 2026-12-03 — Phase 05 complete
 Last Activity Description: Phase 05 complete
 
-Progress: [████████████████████████] 29/29 plans ([██████████] 100%)
+Progress: [████████████████████] 29/29 plans (100%)
 
 ## Operator Next Steps
 
