@@ -2136,9 +2136,13 @@ function readAnimationValidationSwitch(slide: PresSlide): boolean {
 /**
  * 把一条动画配置解析成校验上下文里的一项。
  *
- * 查表口径与引擎一致（`src/animations/engine.ts` 的 `resolveEffectConfig()`）：
- *   - **效果名入口** → 注册表 `resolveEffect()`；命中多张模板的组合体按 **2 段**算；
- *   - **presetKey 入口** → 注册表 `getTemplateByPresetKey()`；恒为 **1 段**。
+ * **当前口径**（05-11 WR-03 更正；旧注释声称「与引擎的方向落下一致」并按
+ * 「组合体按 2 段算」计数，两条都已随 Phase 4 退役）：
+ *   - **效果名入口** → 注册表 `resolveEffect()`；**无方向落地** —— 方向面已在
+ *     Phase 4 物理退役，方向折进效果名本身（`entrance_fly_bottom` 等），
+ *     这里不做也不需要任何方向换算；
+ *   - **presetKey 入口** → 注册表 `getTemplateByPresetKey()`；
+ *   - **段数**：组合体（命中多张模板）已退役 ⇒ 一条实例键恒落 **1 段**。
  *
  * 解析不出来（未知效果名 / 未知 presetKey）时返回 `null` —— **不抛错**。
  */

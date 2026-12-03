@@ -1376,6 +1376,77 @@ async function runErrorContractSection() {
       report.summary
     );
   }
+
+  // --- 14. 方向面 / 参数面已退役（05-11 WR-03） ---
+  // 三条断言走**两条不同的路径**，错误码的落点也不同 —— 不要混：
+  //   A. addAnimation(direction) → 调用期抛错，消息点名「方向已折进动画键名」，
+  //      **不挂 error.code**（引擎的 engineError() 只拼文案）；
+  //   B. registry.resolveEffect(direction) → error.code 是 **E-ANIM-104**
+  //      （这是 E-ANIM-104 唯一会出现的位置）；
+  //   C. addAnimation(params) → 走**注册表**通道，error.code 是 **E-ANIM-105**。
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('退役断言载体', { id: 'retired-body', x: 1, y: 1, w: 2, h: 1 });
+
+    // A. addAnimation 路径（方向）：抛错 + 消息点名 + 不带 error.code
+    let dirError = null;
+    try {
+      slide.addAnimation('retired-body', { effect: 'entrance_fade', duration: 500, direction: 'left' });
+    } catch (error) {
+      dirError = error;
+    }
+    checkTrue('addAnimation(direction) 在调用期抛错', dirError !== null, '没有抛错');
+    checkTrue(
+      'addAnimation(direction) 的消息点名「方向已折进动画键名」',
+      dirError !== null &&
+        String(dirError.message).indexOf('方向已折进动画键名') !== -1,
+      dirError ? String(dirError.message) : '（没有抛错）'
+    );
+    checkTrue(
+      'addAnimation(direction) 不带 error.code（引擎路径恒不带）',
+      dirError !== null && dirError.code === undefined,
+      dirError ? 'code=' + String(dirError.code) : '（没有抛错）'
+    );
+
+    // B. 注册表路径（方向）：E-ANIM-104 只在这里出现
+    let regError = null;
+    try {
+      registry.resolveEffect('entrance_fade', { direction: 'left' });
+    } catch (error) {
+      regError = error;
+    }
+    checkTrue('registry.resolveEffect(direction) 抛错', regError !== null, '没有抛错');
+    checkTrue(
+      'registry.resolveEffect(direction) 的 error.code 是 E-ANIM-104',
+      regError !== null && regError.code === 'E-ANIM-104',
+      regError ? 'code=' + String(regError.code) : '（没有抛错）'
+    );
+    checkTrue(
+      'registry.resolveEffect(direction) 的消息带 [E-ANIM-104] 标记',
+      regError !== null && String(regError.message).indexOf('E-ANIM-104') !== -1,
+      regError ? String(regError.message) : '（没有抛错）'
+    );
+
+    // C. addAnimation 路径（参数）：走注册表通道 ⇒ E-ANIM-105
+    let parError = null;
+    try {
+      slide.addAnimation('retired-body', { effect: 'entrance_fade', duration: 500, params: { foo: 'bar' } });
+    } catch (error) {
+      parError = error;
+    }
+    checkTrue('addAnimation(params) 抛错', parError !== null, '没有抛错');
+    checkTrue(
+      'addAnimation(params) 的 error.code 是 E-ANIM-105',
+      parError !== null && parError.code === 'E-ANIM-105',
+      parError ? 'code=' + String(parError.code) : '（没有抛错）'
+    );
+    checkTrue(
+      'addAnimation(params) 的消息带 E-ANIM-105',
+      parError !== null && String(parError.message).indexOf('E-ANIM-105') !== -1,
+      parError ? String(parError.message) : '（没有抛错）'
+    );
+  }
 }
 runGateSection()
   .catch((error) => {

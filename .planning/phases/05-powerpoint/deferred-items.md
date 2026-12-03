@@ -4,6 +4,8 @@
 
 - src/animations/registry.ts 存在 22 处 eslint 报错（HEAD 上就有的存量债，不是 05-01 引入的）
   status: open
+  **实测计数（2026-12-03 更新）：** `node node_modules/eslint/bin/eslint.js src/animations/registry.ts`
+  ⇒ **13 problems（10 errors, 3 warnings）**（登记里写的 22 处是更早一轮的计数）。
   **What:** `node node_modules/eslint/bin/eslint.js src/animations/registry.ts` 报 22 个 error：
   35 行 `PRESET_CLASS` 导入未使用、102 行 `T[]` 复杂类型写法、1487/1685/1686 行
   `indexOf(...)=0` 应改 `startsWith`、1493/2356/2371 行 `Object.assign` 应改对象展开、
@@ -19,6 +21,9 @@
 
 - src/gen-xml.ts 与 src/slide.ts 存在 7 处 eslint 报错（HEAD 上就有的存量债，不是 05-02 引入的）
   status: open
+  **实测计数（2026-12-03 更新）：** `node node_modules/eslint/bin/eslint.js src/gen-xml.ts src/slide.ts`
+  ⇒ **45 problems（7 errors, 38 warnings）**；三文件合计 ⇒ **58 problems（17 errors, 41 warnings）**
+  （登记里写的 22 处 / 7 处是更早一轮的计数）。
   **What:** `node node_modules/eslint/bin/eslint.js src/gen-xml.ts src/slide.ts` 报 7 个 error：
   gen-xml.ts 1969 行 `indexOf(...) !== -1` 应改 `includes()`（在 `buildSlideTimingXml()` 里，与 05-02 新增的闸门代码无关）；
   slide.ts 368 行 `getAnimationWarnings()` 里的 `indexOf`、408 行 `validateAnimationEntries` 未使用 `this`、
@@ -26,29 +31,70 @@
   **为什么没修：** 这些行都不是 05-02 改的；顺手 `--fix` 会把整份文件重排，
   与 05-01 在 `src/animations/registry.ts` 上遇到的情况一样（当时已回退并登记）。
   **注意：** 05-02 新增的代码本身 eslint 零 error（仓库 lint 闸门在 05-02 之前就是红的）。
+  **本轮（05-11）明确不修这两条 eslint 存量债：** 属另一个计划的范围（D5-18）；且
+  `Object.hasOwn` 一族与仓库 tsconfig 的 `lib`（es2015/es2017.object，没有 es2022.object）冲突，
+  要批量改这一族得先动 tsconfig 的 lib —— 属**架构级决定**，不在本计划范围内。
+  05-11 实测：三文件合计仍是 **58 problems（17 errors, 41 warnings）**、eslint 命令**仍以 exit 1 结束**，
+  与本计划改动前**完全一致**（05-11 新增的代码自身零新增 error）。
 
 - 第二轮代码评审的 WR-01：05-08 新增的写盘 catch 把**整页渲染**的异常都改写成「动画时序渲染失败」
-  status: open
+  status: closed
   **What:** `src/gen-xml.ts:2291-2301` 的 catch 覆盖整页渲染，与动画无关的失败也会被写成
   「ERROR: write() error: 第 1 页动画时序渲染失败：…」，并配一条只谈 `addAnimation()` 的 fixHint。
   实测：非法超链接 ⇒ 「第 1 页动画时序渲染失败：ERROR: 'hyperlink requires either ...'」。
-  **为什么没修：** 这是 05-08 闭合上一轮 WR-02（写盘前缀统一为 `ERROR: write() error:`）时引入的
-  副作用；本阶段的目标要求已达成、验证已 passed，改它属于新一轮修复工作（建议 `/gsd-code-review 05 --fix`）。
-  **注意：** 原始原因仍完整出现在错误消息里，不会丢失；默认闸门开启时该路径仍然照常抛错。
+  **处置结论（05-11 / D5-18 闭合）：** catch **保留原位**，改成按错误的**来源**分流 ——
+  动画渲染路径（`buildSlideTimingXml()` 内调用 `buildPageAnimationTiming()` 的那一处）抛出的
+  错误被打上可判别标记（错误对象上的 `__pptxgenAnimationRenderFailure`），写盘 catch 按标记分流：
+  有标记 ⇒ 「写盘前缀 + 页码 + 动画时序渲染失败 + 原始原因」四层全留；
+  无标记 ⇒ 「写盘前缀 + 页码 + 原始原因」三层，**去掉**「动画时序渲染失败」那半句。
+  **改在哪个文件：** `src/gen-xml.ts`（`buildSlideTimingXml()` + `markAnimationRenderFailure()` /
+  `isAnimationRenderFailure()` + `makeXmlSlide()` 的 catch）。**src/animations/ 一个字未改**。
+  **哪条断言兜住：** `tests/animation-validation.test.cjs` 场景八第 8 条（非动画：消息不含
+  「动画时序渲染失败」、仍以 `ERROR: write() error: ` 开头、仍带 `第 1 页`、仍含 `hyperlink`）
+  + 第 9 条（动画对照：四层全留）。改前实测第 8 条翻红，探针 exit 1。
+  **实测结果（2026-12-03）：** 非法超链接 ⇒ 「ERROR: write() error: 第 1 页：ERROR: text
+  `hyperlink` option should be an object…」；动画目标 ID 不存在 ⇒ 四层全留。
 
 - 第二轮代码评审的 WR-02：闸门关闭时渲染失败被折算成 `ok=true`，与公开类型契约相反
-  status: open
+  status: closed
   **What:** `src/gen-xml.ts:2222-2239`；公开契约要求「渲染失败时 `ok` 恒为 false」
   （`src/animations/validate.ts:129-134`、`src/core-interfaces.ts:2313-2316`、`types/index.d.ts:3131-3134`），
   但 `pptx.options.validateAnimations === false` 时渲染失败会落成 `ok=true`，summary 也不报错误计数，
   而 `write()` 依然抛错 ⇒ 预检结论与写盘结论相反。
-  **为什么没修：** 同上，属 05-08 引入的边界问题；闸门默认开启时 `ok=false` 行为正确。
-  **注意：** 只影响「显式关闭校验 + 渲染失败」这一条组合路径。
+  **处置结论（05-11 / D5-18 闭合）：** 页级 `ok` 改为「errors 非空的反值」
+  （`const hasRenderError = report.errors.length > 0;` ⇒ `ok: !hasRenderError`）；
+  `skipped` 与 `ok` 保持**两个独立维度**（`skipped` = 没执行规则，`ok` = 没有渲染失败）；
+  册级 `summary` 的「跳过」分支也带上渲染错误计数（与「正常执行」分支同一措辞），
+  `errors.length` 为 0 时文案不漂移。
+  **改在哪个文件：** `src/gen-xml.ts`（`applyAnimationValidation()`）+ `src/pptxgen.ts`
+  （`validateAnimations()` 的 summary 拼接）。**公开类型键集合未变**
+  （ok / skipped / skipReason / pages / failedRules / errors / summary 一个不少一个不多）；
+  公开类型的语义注释**未改**（`src/core-interfaces.ts` 与 `types/index.d.ts` 两处逐字一致，保持原样）。
+  **哪条断言兜住：** `tests/animation-validation.test.cjs` 场景八第 10 条（关闸门 + 渲染失败 ⇒
+  ok=false / skipped=true / skipReason 含「已跳过」/ errors 非空）、第 11 条（关闸门 + 渲染成功 ⇒
+  ok 仍为 true，不回归）、第 12 条（册级 summary 含「渲染错误」与计数）、第 13 条（无渲染错误时
+  文案不漂移）。改前实测第 10 / 12 条翻红（共 4 项失败）。
+  **实测结果（2026-12-03）：** `node tests/animation-validation.test.cjs` ⇒ 合计 837 项检查，失败 0 项。
 
 - 第二轮代码评审的 WR-03：校验上下文不做引擎的方向落地，R6/R7 对照的不是实际渲染的那张模板
-  status: open
+  status: closed
   **What:** `src/gen-xml.ts:2145-2163` 未调用引擎的方向落地（如 `applyDirectionPreset`），
   因此 `src/gen-xml.ts:2119-2121` 的「与引擎一致」注释不成立：实测 `fxWipeIn` + `--ppt-wipe-left`
   渲染出 `entr:29:0`，而校验上下文里仍是 `entr:22:4`。
-  **为什么没修：** 两个 presetKey 都在注册表内，R6 判定仍然正确，不会误杀；属于口径与注释层面的偏差。
-  **注意：** 若将来让 R6 比较「实际渲染的模板」，必须先补方向落地，否则会误判。
+  **处置结论（05-11 / D5-18 闭合）：** **方向面在 Phase 4 已物理退役**（原复现路径已不存在）
+  ⇒ 修法是「改正注释 + 断言退役」，**不是**恢复方向落地（复活方向面属架构级决定，本轮明确不做）。
+  `resolveAnimationContextEffect()` 的 JSDoc 已改写成描述**当前**口径：效果名入口走注册表
+  `resolveEffect()`、presetKey 入口走 `getTemplateByPresetKey()`、**无方向落地**（方向折进效果名本身）、
+  组合体已退役 ⇒ 一条实例键恒落 1 段、解析不出来返回 null 不抛错。**判定逻辑一个字未改。**
+  **改在哪个文件：** `src/gen-xml.ts`（仅 `resolveAnimationContextEffect()` 的 JSDoc 注释）。
+  **哪条断言兜住：** `tests/animation-validation.test.cjs` 场景八第 14 条的三条退役断言：
+  A —— `addAnimation(..., { direction: 'left' })` 调用期抛错且消息含「方向已折进动画键名」，
+  **且不带 `error.code`**（引擎路径恒不带，权威依据 `src/core-interfaces.ts` 的方向面退役契约）；
+  B —— `registry.resolveEffect('entrance_fade', { direction: 'left' })` 抛错且
+  `error.code === 'E-ANIM-104'`（E-ANIM-104 只在这一条路径上出现）；
+  C —— `addAnimation(..., { params: { foo: 'bar' } })` 抛错且 `error.code === 'E-ANIM-105'`。
+  **实测结果（2026-12-03）：** 计划里那条「退役契约」node -e 探针改前 exit 1（4 个断言锚点全缺），
+  改后 exit 0，打印「OK retirement contract: addAnimation(direction) throws without error.code,
+  registry(direction) is E-ANIM-104, params is E-ANIM-105」。
+  **注意：** 这三条断言钉的是**行为**（退役契约），**不是注释** —— 注释更正靠人工审阅保证，
+  断言无法验证注释本身。
