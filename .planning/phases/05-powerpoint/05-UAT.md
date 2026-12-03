@@ -55,7 +55,7 @@ note: 用户签核「pass」（2026-12-03）。**登记口径与产物形态的�
 (a) 产物形态 —— demo deck 108 页里 <p:bldP> 命中 0 页；引擎默认不输出 <p:bldLst> / <p:bldP>（D3-33 / D3-34），「真页：默认不写 <p:bldP>」由 tests/animation-regression.test.cjs 守着（61 checks 全绿）；真实语料 动画示例.xml 里有 1 处 <p:bldLst>（spid="4" 的 20 条 <p:bldP>，grpId 0..19），而 42 份 tests/fixtures/real-samples/ 夹具里 0 处 bldP / 0 处 txEl ⇒ 「缺省即不输出」是语料事实，不是退化。
 (b) 观测对象 —— demo 第 6 页起每页只挂**一个矩形**（id=fx-N），强调族效果挂在这个矩形上，不挂任何文本框（demos/node/demo_animation.js:258-264）；因此「文本按段落逐段构建」这一层在该 deck 上**根本没有观测对象** —— 没有被动画驱动的多段文本。
 (c) 结论 —— 本项按「观感可接受」签核通过；「段落逐段构建」这一更强口径在当前公开 API 下不可达（<p:bldLst> 开关是引擎内部布尔 emitBuildList，src/animations/engine.ts:2176，无公开入口）。这是**登记口径与可观测面的落差**，不是行为回归：与 05-13 登记该项时写明的「库内模板带 grpId ⇒ 产出 <p:bldP animBg="1"/>，与真实语料形态不同 ⇒ 观感需人眼」对照，05-13 那句描述的是 05-07 时期（库容 168）的形态，库容刷到 103 条后 emphasis 模板仍带 grpId（22/22），但引擎侧默认不写 bldLst，故产物形态与那句描述已不同步。
-登记口径的订正已作为 deferred 记录进 05-VALIDATION.md 的待办（见本轮 ## Deferred Follow-Ups），不作为阻塞缺口。
+登记口径的订正已登记到本阶段的 deferred-items.md（2026-12-03 UAT 轮补入节：「05-VALIDATION.md 的『Manual-Only Verifications』第 6 行（强调族段落构建观感）的登记口径与可观测面已不同步」，status: open），不作为阻塞缺口。
 
 ### 8. [coverage] 模板库的只读查询 getEffectByPreset(presetClass, presetID)：命中与否、presetKey 清单、是否组合体、是否路径类、模板张数；查不到就是查不到，从不抛错
 expected: 模板库的只读查询 getEffectByPreset(presetClass, presetID)：命中与否、presetKey 清单、是否组合体、是否路径类、模板张数；查不到就是查不到，从不抛错

@@ -120,3 +120,16 @@
 - **关掉 3 条**：WR-01 / WR-02 / WR-03（05-11 / D5-18 闭合，各自带处置结论与兜住它的断言）。**Phase 5 第二轮结束时不留任何 open 的 WR 条目。**
 - **留下 2 条**：两条 eslint 存量债。留的理由是**范围之外 + 架构级决定**：它们既不属于任何一条 must-have 的依赖链，又需要先动 tsconfig 的 `lib` 才能批量改 —— 属另一个计划的范围。
 - **本轮（05-13）未改任何运行时代码**，只改了 `.planning/**` 下的文档 ⇒ **eslint 计数不受本轮影响**，仍是 58 problems / 17 errors / 41 warnings（2026-12-03 实测复核，与 05-11 记录一致）。
+
+---
+
+## 2026-12-03 UAT 轮（/gsd-verify-work 05）补入
+
+> 本段由本轮 UAT 签核补入，只登记、不修；**不改写上面各段的原始记录**。
+
+- 05-VALIDATION.md 的「Manual-Only Verifications」第 6 行（强调族段落构建观感）的**登记口径与可观测面已不同步**
+  status: open
+  **What:** 登记口径写的是「文本**按段落逐段构建**出现」（观察对象：文本），但本轮实测：(a) 产物形态 —— demo deck 108 页里 `<p:bldP>` 命中 **0** 页，引擎默认不输出 `<p:bldLst>` / `<p:bldP>`（D3-33 / D3-34），「真页：默认不写 `<p:bldP>`」由 `tests/animation-regression.test.cjs` 守着（61 checks 全绿）；(b) 观测对象 —— demo 第 6 页起每页只挂**一个矩形**（`id=fx-N`），强调族效果挂在矩形上、不挂任何文本框（`demos/node/demo_animation.js:258-264`）⇒ 「文本按段落逐段构建」在该 deck 上**根本没有观测对象**；(c) 可达性 —— `<p:bldLst>` 的开关是引擎内部布尔 `emitBuildList`（`src/animations/engine.ts:2176`），**无公开入口**。
+  **为什么没修：** 改登记口径属规划文档范围（05-VALIDATION.md），改公开 API 属另一个计划的范围；本轮 UAT 的 owner 是签核，不是改实现。05-13 登记该项时写的那句「库内模板带 `grpId` ⇒ 产出 `<p:bldP animBg="1"/>`」描述的是 05-07 时期（库容 168）的形态 —— 库容刷到 103 条后 emphasis 模板仍带 `grpId`（22/22），但引擎侧默认不写 `bldLst`，故产物形态与那句描述已不同步。
+  **影响：** 本项在 2026-12-03 的 UAT 里按「观感可接受」签核通过（用户签核「pass」），**不作为阻塞缺口**；但「段落逐段构建」这一更强口径在当前公开 API 下不可达，后续若要兑现需另开计划（暴露 `<p:bldLst>` 开关 + 让 demo 给强调族效果挂多段文本）。
+  **实测依据（2026-12-03）：** `grep -c '<p:bldP' 动画示例.xml` ⇒ 1（语料里确有 1 处 `<p:bldLst>`，spid="4" 的 20 条 `<p:bldP>`，grpId 0..19）；`grep -l bldP tests/fixtures/real-samples/*.xml | wc -l` ⇒ 0；`grep -l txEl tests/fixtures/real-samples/*.xml | wc -l` ⇒ 0。
