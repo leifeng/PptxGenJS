@@ -4,18 +4,18 @@ milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
-status: completed
+status: executing
 stopped_at: Phase 05 context gathered (revised 2026-12-02)
-last_updated: "2026-12-02T11:12:08.789Z"
-last_activity: 2026-12-02
-last_activity_desc: Phase 05 planning complete — 13 plans ready
-state_head: 5078a78ae41a8d005b28d0cd0c005be3f019207c
+last_updated: "2026-12-03T02:53:00.000Z"
+last_activity: 2026-12-03
+last_activity_desc: "Phase 05 plan 05-09 complete — demo baseline single source of truth, duration by template capability, fail fast"
+state_head: 2debb0b1a717f8abb2cf85d4ed5c25c32ea3c342
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 29
-  completed_plans: 24
-  percent: 83
+  completed_plans: 25
+  percent: 86
 ---
 
 # 项目状态
@@ -108,7 +108,7 @@ See: .planning/PROJECT.md (updated 2026-12-02)
 Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 **Core value:** 让用户用配置描述动画，库直接产出能放映的 `<p:timing>`。
-**Current focus:** v1.1 里程碑收尾 —— Phase 2-5 全部完成，待 `/gsd-complete-milestone v1.1`
+**Current focus:** Phase 05 — 静态校验、PowerPoint 实测与回归测试
 
 ---
 
@@ -170,19 +170,20 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 05 (静态校验、PowerPoint 实测与回归测试) — READY TO EXECUTE
-Plan: 4/4 完成
+Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
+Plan: 9 of 13 (05-09 done; 05-10 next — Wave 9)
 Total Plans in Phase: 13
-Status: All phases complete
-Last activity: 2026-12-02 — Phase 04 complete
-Last Activity Description: Phase 05 planning complete — 13 plans ready
+Status: Executing Phase 05
+Last activity: 2026-12-03 — 05-09 complete (demo baseline single source of truth)
+Last Activity Description: 05-09 delivered — shared baseline module + duration by template capability + fail fast; audit group 4 green (53 checks / 0 failed)
 
-Progress: [████████████████████] 24/24 plans ([████████░░] 83%)
+Progress: [████████████████████] 25/29 plans ([████████░░] 86%)
 
 ## Operator Next Steps
 
-- `/gsd-complete-milestone v1.1` — **当前下一步**：Phase 2-5 全部完成、Phase 4 UAT 28/28 通过并翻为 passed，归档里程碑并准备下一个版本
-- `/gsd-verify-work 5` — Phase 5 计划已 8/8 完成，阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
+- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 9 的 05-10（摘除 `ANIMATION_VALIDATION_PHASE05` 门控 + 清掉审计测试注释里的旧基线数字 + 零链回归断言），之后 05-11 / 05-12 / 05-13
+- `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 4 个计划
+- `/gsd-verify-work 5` — Phase 5 阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
 - `/gsd-execute-phase 3` — Phase 3 已于 2026-11-30 完成（6/6 计划），无需再跑
 - `/gsd-execute-phase 4` — 已完成（4/4 计划、UAT 28/28、验证 passed），无需再跑
 
@@ -263,6 +264,10 @@ Progress: [████████████████████] 24/24 p
 - [Phase 05]: 册级 `skipped` 的判定是「每一页都 skipped」，不是「有任意一页 skipped」；部分页未校验时用 summary 的「其中 K 页已跳过校验」如实标注，不让「部分未校验」读成「整册都在跑」。
 - [Phase 05]: 「未执行任何规则」写在 summary 而不是 `skipReason`：两种跳过原因（关闸门 / 无 `<p:timing>`）复用同一句，`skipReason` 只描述原因，不重复措辞。
 - [Phase 05]: 渲染 / 配置失败一律转成报告里的 `errors` 项（复用已有 `AnimationValidationViolation`，不新增公共类型），只在写盘出口抛，前缀 `ERROR: write() error: ` + 页码 + 剥掉引擎内部前缀后的原因。
+- [Phase 05]: demo 基线数字只有一个来源：新建共享 CJS 模块 demos/node/demo_animation_baseline.cjs，EFFECT_COUNT 由 listEffects().length 自己算出；ESM demo 与 CJS 测试都从它读（CJS 是唯一交集），两边各自算出的结果必须相等（05-09）
+- [Phase 05]: 「原生时长」只认库内模板记录的 chainLength === 0（零链 ⇒ 1ms，其余 500ms）—— 不读 MANIFEST.json（审计快照）、不读 defaultDuration（整链总长）、不建效果名例外名单；零链只接受 1ms 是引擎的正确行为，demo 迁就引擎、引擎零改动（05-09）
+- [Phase 05]: demo 失败即停：打印固定前缀 DEMO-GENERATE-FAIL + 非零退出，且退出发生在 await pptx.writeFile() 之前 ⇒ 失败时磁盘上不产生演示 deck；失败注入走 demo 的测试专用环境变量通道 DEMO_INJECT_FAIL_EFFECT（走真实失败分支，不复制 demo 副本）（05-09）
+- [Phase 05]: 回归断言的 stdout 期望串必须按被测程序真实打印的行形拼出（demo 打印的是「页数：108（基线 5 + 103 = 108）」这种算式，不是「（基线 108）」简写）—— 形状写错 ⇒ indexOf 恒 -1 ⇒ 断言永远红、什么也证明不了（05-09 / T-5-45）
 - [Phase 02]: 清单的 easing 从模板 XML 的 accel/decel 推导（OOXML 十万分比 ÷100000 落到 0–1），115 条模板没有 accel/decel 记 null 而不是编 0；本阶段不开放缓动覆盖（D-23），清单只如实记录样本里已有的值。
 - [Phase 02]: 用 hasGrpId 替代 hasAnimBg：<p:bldP> 住在 slide 级 <p:bldLst>、在 82 个 <p:par> 之外，且 grpId 已占位符化成 __GRPID__，库内数据还原不出「有没有 animBg」；<p:bldLst> 的再生留给 Phase 3。
 - [Phase 02]: 公开类型双写只守「五个动画名两处都在 + 两侧都没有 addAnimation（D-16）」，不做整文件 diff（两文件本就有历史差异）；registry.ts 仍是唯一权威，src/animations/index.ts 是零逻辑 barrel（D-15）。
