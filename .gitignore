@@ -13,6 +13,20 @@ demo
 ### Local artifacts
 *.stackdump
 gui-sock-*
+*.log
+
+### Generated demo output (demo 产物；每次运行都会重写)
+demos/node/*.pptx
+demos/node/PptxGenJS_Demo_Node/
+demos/node/_tmp_*.pptx
+
+### Scratch files
+a.json
+probe-com.ps1
+.planning.7z
+
+### Alternate package manager lockfile (本仓库用 npm；见 package-lock.json)
+yarn.lock
 
 ### docusaurus
 .docusaurus
