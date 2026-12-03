@@ -18,7 +18,8 @@
  *
  * 运行方式：
  *   node tests/com-animation.test.cjs          # fixture 小样（npm test 会跑到）
- *   node tests/com-animation.test.cjs --full   # 加跑整份 demo（122 页 / 134 效果）
+ *   node tests/com-animation.test.cjs --full   # 加跑整份 demo（页数 / 效果数基线读
+ *                                            # demos/node/demo_animation_baseline.cjs）
  *
  * Phase 3（03-06）：不设 PPTX_TEST_COM_RUN=1 时本套件是确定性 SKIP —— 即使本机装了
  * Office，也打印 SKIPPED 并退出 0，不起 PowerPoint 进程、不读回 .pptx、不比对期望清单。
@@ -38,10 +39,16 @@ const REPO_ROOT = path.join(__dirname, '..');
 const PS1_PATH = path.join(REPO_ROOT, 'scripts', 'com-verify.ps1');
 const EXPECTED_PATH = path.join(REPO_ROOT, 'tests', 'fixtures', 'com', 'expected.json');
 const GENERATOR = require(path.join(REPO_ROOT, 'tests', 'fixtures', 'com', 'generate-fixture.cjs'));
+// 共享基线模块（D5-03 / D5-09）：--full 的页数 / 效果数期望值的**单一真相源**。
+// 期望值只来自被测系统之外的常量 —— 这里不再抄第二份数字。
+const {
+  EXPECTED_PAGE_COUNT,
+  EXPECTED_EFFECT_TOTAL,
+} = require(path.join(REPO_ROOT, 'demos', 'node', 'demo_animation_baseline.cjs'));
 
 /** fixture 小样的超时：Windows 上首次起 PowerPoint 约 3–6s，给足余量（D-57）。 */
 const FIXTURE_TIMEOUT_MS = 120000;
-/** 整份 demo（122 页）的读数超时（D-45 / D-57）。 */
+/** 整份 demo 的读数超时（D-45 / D-57）。超时值与页数基线无关，不随基线变。 */
 const FULL_TIMEOUT_MS = 600000;
 
 // ── 断言层（沿用仓内其它 *.test.cjs 的写法：累计 failures + 退出码） ──────
@@ -365,6 +372,49 @@ async function dumpSlideXml(deckPath, pageNumber, outDir) {
   }
 }
 
+/**
+ * 统计一份 deck 的**产物 XML** 里的触发分布（D5-14）。
+ *
+ * 口径：逐页取 `ppt/slides/slideN.xml`，按**文档序**扫出带 presetID 的行为节点，
+ * 取其 `nodeType` 属性。XML 的 clickEffect / withEffect / afterEffect 与 COM 的
+ * trigger 1 / 2 / 3 是同一分类的两套命名 —— 两边统计出来的计数应当相等。
+ *
+ * @param {string} deckPath 被测 .pptx
+ * @returns {{click: number, with: number, after: number}} 触发分布
+ */
+async function countXmlTriggers(deckPath) {
+  const counts = { click: 0, with: 0, after: 0 };
+  try {
+    const JSZip = require('jszip');
+    const zip = await JSZip.loadAsync(fs.readFileSync(deckPath));
+    const slideNames = Object.keys(zip.files)
+      .filter((name) => /^ppt\/slides\/slide[0-9]+[.]xml$/.test(name))
+      .sort((a, b) => {
+        const na = Number(a.match(/slide([0-9]+)[.]xml$/)[1]);
+        const nb = Number(b.match(/slide([0-9]+)[.]xml$/)[1]);
+        return na - nb;
+      });
+    for (const name of slideNames) {
+      const entry = zip.file(name);
+      if (!entry) continue;
+      const xml = await entry.async('string');
+      // 行为节点 = 带 presetID 的 cTn（与 MainSequence 里的效果一一对应）。
+      const behaviorNodes = xml.match(/<p:cTn\b[^>]*presetID=[^>]*>/g) || [];
+      for (const node of behaviorNodes) {
+        const typeMatch = node.match(/nodeType="([^"]+)"/);
+        if (!typeMatch) continue;
+        const nodeType = typeMatch[1];
+        if (nodeType === 'clickEffect') counts.click += 1;
+        else if (nodeType === 'withEffect') counts.with += 1;
+        else if (nodeType === 'afterEffect') counts.after += 1;
+      }
+    }
+  } catch (error) {
+    console.error(`WARN: XML 触发分布统计失败：${error && error.message}`);
+  }
+  return counts;
+}
+
 // ── 三个场景 ──────────────────────────────────────────────────────────────
 
 /**
@@ -451,12 +501,13 @@ async function runNegativeCase(tempDir) {
 }
 
 /**
- * 场景四（--full）：整份 demo —— 122 页 / 134 效果 / 触发计数 1:123、2:11、3:0（D-83）。
+ * 场景四（--full）：整份 demo —— 页数 / 效果数基线读共享基线模块（D5-03 / D5-14），
+ * 触发计数分布从**产物 XML** 与 **COM 读数**两侧统计比对（D5-14：不再抄数字）。
  *
  * @param {string} tempDir 临时目录
- * @returns {void}
+ * @returns {Promise<void>}
  */
-function runFullCase(tempDir) {
+async function runFullCase(tempDir) {
   const deckPath = path.join(tempDir, 'PptxGenJS_Animation_Demo.pptx');
   const generated = spawnSync(process.execPath, [path.join(REPO_ROOT, 'demos', 'node', 'demo_animation.js'), deckPath], {
     encoding: 'utf8',
@@ -484,9 +535,14 @@ function runFullCase(tempDir) {
       if (Object.prototype.hasOwnProperty.call(triggers, effect.trigger)) triggers[effect.trigger] += 1;
     }
   }
-  check('full：总页数', got.json.slides.length, 122);
-  check('full：总效果数', effects, 134);
-  check('full：triggerType 分布（1:click / 2:with / 3:after）', triggers, { click: 123, with: 11, after: 0 });
+  // 页数 / 效果数：期望值来自共享基线模块（自己算 EFFECT_COUNT 的那一份）。
+  check('full：总页数', got.json.slides.length, EXPECTED_PAGE_COUNT);
+  check('full：总效果数', effects, EXPECTED_EFFECT_TOTAL);
+
+  // 触发分布：XML 侧统计出来的 nodeType 分布，与 COM 侧读回的 trigger 分布比对。
+  // XML 的 clickEffect / withEffect / afterEffect 与 COM 的 1 / 2 / 3 是同一分类。
+  const xmlTriggers = await countXmlTriggers(deckPath);
+  check('full：triggerType 分布（XML 与 COM 两侧统计一致）', triggers, xmlTriggers);
 }
 
 // ── 入口 ──────────────────────────────────────────────────────────────────
@@ -529,7 +585,7 @@ async function main() {
   try {
     await runFixtureCase(tempDir);
     await runNegativeCase(tempDir);
-    if (full) runFullCase(tempDir);
+    if (full) await runFullCase(tempDir);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
