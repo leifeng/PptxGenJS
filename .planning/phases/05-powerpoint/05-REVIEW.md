@@ -1,294 +1,244 @@
 ---
 status: issues_found
 phase: 05
-reviewed: 2026-11-20T09:31:51Z
+reviewed: 2026-12-03T06:33:53Z
 depth: standard
-files_reviewed: 30
+files_reviewed: 11
 files_reviewed_list:
-  - package.json
+  - demos/node/demo_animation.js
+  - demos/node/demo_animation_baseline.cjs
   - scripts/com-verify.ps1
-  - scripts/copy-real-samples.cjs
-  - scripts/derive-templates.cjs
-  - scripts/gen-animation-templates.cjs
-  - src/animations/MANIFEST.json
-  - src/animations/emphasis.ts
-  - src/animations/engine.ts
-  - src/animations/entrance.ts
-  - src/animations/exit.ts
-  - src/animations/index.ts
-  - src/animations/path.ts
-  - src/animations/registry.ts
   - src/animations/validate.ts
-  - src/core-interfaces.ts
   - src/gen-xml.ts
   - src/pptxgen.ts
-  - src/slide.ts
-  - types/index.d.ts
-  - tests/animation-api.test.cjs
-  - tests/animation-engine.test.cjs
   - tests/animation-phase05-audit.test.cjs
-  - tests/animation-regression.test.cjs
-  - tests/animation-templates.test.cjs
   - tests/animation-validation.test.cjs
   - tests/com-animation.test.cjs
   - tests/fixtures/com/expected.json
   - tests/fixtures/com/generate-fixture.cjs
-  - tests/load-animation-module.cjs
-  - tests/run-all.cjs
 findings:
   critical: 0
-  warning: 3
-  info: 7
-  total: 10
-  necessity: 2
+  warning: 2
+  info: 5
+  total: 7
+  necessity: 4
 ---
 
 # Phase 05: Code Review Report
 
-- **Reviewed**: 2026-11-20
-- **Reviewer**: Claude (gsd-code-reviewer)
-- **Depth**: standard
-- **Files Reviewed**: 30
-- **Status**: issues_found
+**Reviewed:** 2026-12-03T06:33:53Z
+**Depth:** standard
+**Files Reviewed:** 11
+**Status:** issues_found
 
 ## Summary
 
-本轮是 05-REVIEW.md 的**二次评审（原文件刷新）**。评审对象是 Phase 05 全部 8 个计划（05-01..05-08）落在分支 `chore/ts59-eslint9-toolchain-and-format` 上的源码改动，范围由 `git diff --name-only a88bb704..HEAD -- src scripts types package.json` 解析：19 个源码/脚本/类型文件 + 7 个测试文件 + 2 个 COM 夹具 + 2 个测试基础设施文件；另有 `tests/fixtures/real-samples/` 下 84 个真实样本 XML（42 slides + 42 fragments）按语料整体复核（逐字节复制比对 + 全绿语料测试），故未逐个列入清单。
+本轮是 05-REVIEW.md 的**第三轮评审（原文件重写）**。评审对象是 Phase 05 最近一轮改动（计划 05-09..05-13，提交区间 `8e4e2e84..c70a95a0`）落在分支 `feat/wps-corpus-animation-library` 上的 11 个源码 / 脚本 / 测试文件：
 
-方法：逐文件读实现，把每条结论都落到可复现的探针上（脚本一律写在仓库外的 `C:/Users/zcl/AppData/Local/Temp/gsd05-probe*.cjs`，经 `tests/load-animation-module.cjs` 直接加载 TS 源，或用 `src/bld/pptxgen.cjs.js` 走公开 API），未改动仓库内任何被评审文件；必要性判定按 `~/.claude/gsd-core/references/necessity-review.md` 的分类逐条比对。
+- 05-09：`demos/node/demo_animation_baseline.cjs`（新增，基线常量的单一真相源）、`demos/node/demo_animation.js`（按模板能力取时长 + fail fast + 测试用失败注入通道）、`tests/animation-phase05-audit.test.cjs`；
+- 05-10：`tests/animation-phase05-audit.test.cjs` / `tests/animation-validation.test.cjs` 的两道环境变量门控退役（组 1 / 组 2 之二 / 组 4 / 42 页语料段改为无条件执行），`src/animations/validate.ts` 仅一条过期注释；
+- 05-11：`src/gen-xml.ts`（WR-01 错误来源分流、WR-02 关闸门时 `ok` 不再恒真、WR-03 注释更正）、`src/pptxgen.ts`（跳过分支补渲染错误计数）、`tests/animation-validation.test.cjs`；
+- 05-12：`scripts/com-verify.ps1`（族判定改读产物 XML 的 `presetClass`）、`tests/com-animation.test.cjs`、`tests/fixtures/com/generate-fixture.cjs`、`tests/fixtures/com/expected.json`（accel/decel 期望值按实测重生）；
+- 05-13：只改 `.planning/**` 文档（按 D-03 排除在评审范围外）。
 
-**上一轮 8 条问题的复验结论：**
+方法：逐文件读改动与周边实现，把每条结论落到可复现的探针上（探针一律在仓库外用 `node -e` + `tests/load-animation-module.cjs` 直接加载 TS 源），未改动仓库内任何被评审文件；必要性判定按 `~/.claude/gsd-core/references/necessity-review.md` 的分类逐条比对。
+
+**本轮独立复跑的证据（全部在 `E:/git/PptxGenJS`，按顺序串行跑，COM 不并发）：**
+
+| 验证项 | 命令 | 结果 |
+| --- | --- | --- |
+| 静态回归 | `npm test` | 17 files / 0 failed；`animation-validation` 套件 837 项检查失败 0 |
+| 类型 | `npx tsc --noEmit` | 退出码 0，无输出 |
+| COM 小样 | `PPTX_TEST_COM_RUN=1 node tests/com-animation.test.cjs` | 186 条断言 / 0 条失败；无残留 POWERPNT.EXE |
+| COM 全量 | `PPTX_TEST_COM_RUN=1 node tests/com-animation.test.cjs --full` | 192 条断言 / 0 条失败；108 页 / 111 效果；XML 与 COM 两侧触发分布同为 `{click:109,with:2,after:0}` |
+
+**上一轮（第二轮）10 条 + 更早 1 条的复验结论：**
 
 | 上一轮编号 | 结论 | 证据 |
 | --- | --- | --- |
-| CR-01（Critical） | **已修复** | 05-07 按 D-35 用生成器给 `emph:1:2` / `emph:7:2` 补 `grpId="__GRPID__"`；实测 168/168 条库内模板逐条过真实写盘闸门，0 失败（`PROBE17 {"total":168,"failCount":0,"fails":[]}`） |
-| WR-01 | **已修复** | `slide.validateAnimations()` / `pptx.validateAnimations()` 不再抛异常，渲染失败落进 `errors[]` |
-| WR-02 | **已修复** | 写盘异常前缀已是 `ERROR: write() error:`，引擎内部 `ERROR: addAnimation() error:` 被剥掉 |
-| WR-03 | **已修复** | 关闭闸门时演示级报告 `skipped=true` + `skipReason` + summary 写明「未执行任何规则」 |
-| IN-01 | 仍成立 | `AnimationValidationContextEffect.trigger` 至今没有任何规则读取 |
-| IN-02 | 仍成立 | R6 仍只对照 combo 效果的第 1 张模板 |
-| IN-03 | 仍成立 | 校验「通过」仍写进 `slide._animationWarnings` |
-| IN-04 | 仍成立 | `getTemplateByPresetKey()` 的返回值仍被丢弃 |
+| CR-01（已 fixed） | 仍为已修复 | 168 条模板闸门回归（`tests/animation-regression.test.cjs` 第 7 节）随 `npm test` 全绿 |
+| WR-01 | **部分修复** | **写盘路径**已按错误来源分流（`src/gen-xml.ts:2339-2343`）；**页级报告路径**仍是旧文案（`src/gen-xml.ts:2092-2111`）⇒ 本轮 **WR-01** 收窄后继续跟踪 |
+| WR-02 | 已修复 | `src/gen-xml.ts:2249-2273`（`ok: !hasRenderError`）+ `src/pptxgen.ts:855-860`（跳过分支带错误计数）；探针与 `tests/animation-validation.test.cjs` 第 10–13 条一致：关闸门 + 渲染失败 ⇒ `ok=false / skipped=true / errors 非空`，关闸门 + 渲染成功 ⇒ `ok=true` |
+| WR-03 | 已修复（注释 + 事实核对） | 方向面确已物理退役：`src/animations/registry.ts:568-576` 对 `direction` 直接抛错，`resolveEffect()` 不再做方向落地；`src/gen-xml.ts:2136-2148` 的注释已改成当前口径。探针：`listEffects()` 的 103 个效果**全部** 1:1 命中一张模板（combo 数 0），旧注释所称「组合体按 2 段算」与「方向落地」都已是过去式 |
+| IN-01 | 仍成立 | 本轮 **IN-01** |
+| IN-02 | 已失效 | 组合体已退役（103/103 一条实例键一张模板）⇒「R6 只对照 combo 第 1 张模板」这个缺口不再存在 |
+| IN-03 | 仍成立 | 本轮 **IN-03** |
+| IN-04 | 已修复 | `src/gen-xml.ts:2155-2166` 已改用 `getRegistryEntry()` 的元数据判定，`getTemplateByPresetKey()` 只借抛错且注释写明（该修复由 `88d0f93..8e4e2e84` 之间的 Phase 3/4 提交完成，不在本轮 05-09..05-13 的改动范围内；本表按当前 HEAD 复核） |
+| IN-05 | 仍成立 | 本轮 **IN-05** |
+| IN-06 | 已修复 | `src/animations/engine.ts:55-66` 现在写的是「103 条模板 / 103 个实例键 / 一条实例键恒定命中一张模板」，旧那段自相矛盾的 `emph:1:2` 断言已删除 |
+| IN-07 | 已修复 | `scripts/gen-animation-templates.cjs:1015,1081` 现在**生成** `src/animations/MANIFEST.json`，`gen:animations:check` 逐字节比对；`scripts/assert-animation-templates.cjs` 另加探针五核对形状与分表顺序 |
 
-CR-01 的修复不是「改注释了事」：05-07 走的是 D-35 的生成器路线（`scripts/gen-animation-templates.cjs` 新增 `GRPID_INJECTION_KEYS` + `injectGrpIdPlaceholder()`，模板由 `npm run gen:animations` 重生成，`npm run gen:animations:check` 仍逐字节幂等），并且补上了上一轮缺失的回归覆盖——`tests/animation-regression.test.cjs` 第 7 节把 168 条库内模板逐条铺页过**真实写盘闸门**（`genXml.makeXmlSlide(slide)`），再注入两条反例（丢掉 `__GRPID__` / 写死 `grpId=999`）确认同一检查会变红。我独立重跑了同样的探针，结果一致：`emph:1:2` 的 `<p:bldLst>` 为 `<p:bldP spid="2" grpId="0" animBg="1"/>`，行为节点带 `grpId="0"`，闸门判 pass。
+结论：**没有 Critical**。两轮修复合计把上一轮的 WR-02 / WR-03 处理干净，WR-01 只修了三个表面中的一个（写盘路径），**页级报告路径仍在把与动画无关的渲染失败说成「动画时序渲染失败」**——这是本轮唯一仍会实际误导使用者的缺陷。另一条 Warning 落在 05-12 新写的 PowerShell 族判定上：它把「产物 XML 的 `presetClass` 序列」按**位置**映射到 COM 的 `MainSequence`，却只校验两侧**条数相等**、不校验**顺序一致**。Info 一组是四条 necessity（`trigger` 仍无人读、R6 仍恒为 pass、`segmentCount` 多模板分支不可达、`markAnimationRenderFailure()` 的非 Error 分支不可达）加一条老问题（「校验通过」仍写进告警通道）。
 
-结论：**没有 Critical**。剩余 3 项 Warning、7 项 Info，集中在 05-08 新增的错误处理路径与校验上下文口径上；没有一条属于「合法配置必然出错」级别。复核期间还实测跑通了 PowerPoint COM 台（206 条断言 0 失败、122 页 / 134 个效果、无文件被改写、无残留 `POWERPNT.EXE`）、`npm test`（17 files / 0 failed）、`tsc --noEmit`（clean）、`gen:animations:check`（4 个生成文件一致）、真实样本语料逐字节复制（42 + 42）。
+本轮改动的质量判断：基线常量的单一真相源（`demo_animation_baseline.cjs`）与「门控退役」两条方向是对的，且都做到了「不抄第二份数字」——demo / 审计测试 / COM `--full` 三处读同一份导出，实测 108 页 / 111 效果与基线自算值一致；`--full` 的触发分布也从「抄死数字 1:123」改成「XML 侧与 COM 侧各数一遍再比」，这是本轮最实质的测试改进。05-11 的错误来源分流用了「在错误对象上打标记」而不是「把 catch 挪小」，方向正确（catch 仍要包住整页渲染，否则写盘前缀契约就断了），只是没有把同一个分流规则用到页级报告那条出口上。
 
 ## Narrative Findings (AI reviewer)
 
-整体看，05-07 与 05-08 把上一轮的四条问题都处理对了，而且处理方式符合阶段决策：D-35 要求的「修模板、不手改」落到了生成器上，D-13 要求的「闸门关闭要写明已跳过」在页级与演示级都补齐了，05-08 把「校验不抛错」和「写盘前缀可区分阶段」两条契约也兑现了。写盘闸门本身的口径仍然是这一阶段最扎实的一块：规则判定、库内模板、引擎渲染三者在真实数据上是对齐的（168 条模板 + 117 个效果名逐条过闸门，0 失败）。
+三条 Warning 级候选里，我只保留了两条：`tests/animation-phase05-audit.test.cjs` 组 4 现在无条件跑两次 demo（一次成功、一次失败注入），耗时明显变长，但「性能」在 v1 范围外，且这两次 spawn 都指向 `os.tmpdir()`、不落仓内，故不作为发现。`tests/fixtures/com/expected.json` 里被改成「实测值」的那些 `accelerate/decelerate` 在 `machineVerifiable: false` 时根本不参与比对（`compareDeck()` 对每个属性先看 `*MachineVerifiable`），也就是说那些 0 只是给人工 UAT 看的记录值——这与 `generate-fixture.cjs` 新注释的自我说明一致，属于**有意的数据口径**，故也不作为发现。
 
-本轮的问题集中在**新引入的错误处理**上。05-08 为了把渲染异常折算成报告，给 `makeXmlSlide()` 套了一个覆盖整段渲染的 try/catch（`src/gen-xml.ts:2288-2308`），代价是：任何渲染期异常——包括与动画毫无关系的超链接参数错误——都被改写成「第 N 页动画时序渲染失败」，并挂上一条只谈 `addAnimation()` 的修复建议；同一个 catch 还让「闸门关闭」这种状态下渲染失败被折算成 `ok=true`，而 `write()` 依然会抛错，于是「预检通过、写盘失败」这种自相矛盾的组合变得可达。第三条 Warning 是更早留下、至今未被发现的口径裂缝：校验上下文解析效果名时不做引擎那一套方向落地，于是 R6 校验的模板与实际渲染的模板可能不是同一张，`gen-xml.ts:2119-2121` 那句「查表口径与引擎一致」的注释因此并不成立。
-
-Info 一组是上一轮遗留、复验后确认仍成立的四条（`trigger` 字段从未被消费、R6 只对照 combo 的第 1 张模板、校验「成功」也进警告通道、`getTemplateByPresetKey()` 返回值被丢弃），加三条新的：引擎不变式注释在 05-07 之后已过期、`MANIFEST.json` 被手改且仓内没有任何生成/校验入口、R6 在公开 API 路径上恒为 pass（不可能状态守卫）。
+剩下的两条 Warning 与五条 Info 见下。所有行号以当前工作树（HEAD=`7447c1bf`）为准。
 
 ## Warnings
 
-### WR-01: 05-08 新增的写盘 catch 把**所有**渲染异常（含与动画无关的）改写成「动画时序渲染失败」，并配一条只谈 `addAnimation()` 的修复建议
+### WR-01: 页级报告路径仍把**任何**渲染失败都说成「动画时序渲染失败」，并配一条只谈 `addAnimation()` 的修复建议——写盘路径已分流，两条出口对同一故障给出互相矛盾的解释
 
-**File:** src/gen-xml.ts:2288-2308, src/gen-xml.ts:1987-1999, src/gen-xml.ts:1290, src/gen-objects.ts:697, src/gen-xml.ts:2028-2029, src/animations/validate.ts:129-134
+**File:** src/gen-xml.ts:2092-2111, src/gen-xml.ts:2365-2375, src/gen-xml.ts:2339-2343, tests/animation-validation.test.cjs:1251-1275
 
-**Issue:** 05-08 为满足 WR-01/WR-02，在 `makeXmlSlide()` 外面套了 try/catch：
+**Issue:** 05-11 为上一轮 WR-01 引入的「错误来源分流」只落在**写盘**那一个 catch 上：
 
 ```ts
-// src/gen-xml.ts:2291-2301
+// src/gen-xml.ts:2339-2343（写盘路径，已修好）
+throw new Error(
+  isAnimationRenderFailure(error)
+    ? `ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`
+    : `ERROR: write() error: 第 ${pageNumber} 页：${animationRenderCause(error)}`
+);
+```
+
+但页级公开入口 `validateSlideAnimations()` 的 catch 没有走同一套分流，它直接把**任意**渲染异常塞进 `buildRenderFailureReport()`，而后者把文案和 `fixHint` 都写死成动画口径：
+
+```ts
+// src/gen-xml.ts:2365-2375
 try {
   slideXml = renderSlideXml(slide);
 } catch (error) {
-  throw new Error(
-    `ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`
+  return applyAnimationValidation(slide, buildRenderFailureReport(slide, animationRenderCause(error)), enabled);
+}
+// src/gen-xml.ts:2092-2110
+const message = `第 ${pageNumber} 页动画时序渲染失败：${cause}`;   // :2094 写死
+...
+errors: [{ message, fixHint: ANIMATION_RENDER_FAILURE_FIX_HINT }], // :2109 动画专用建议
+```
+
+实测（一页文本给了非法 `hyperlink` 选项，与动画毫无关系）：
+
+```text
+slide.validateAnimations() =>
+{ ok: false, skipped: false,
+  errors: [ { message: '第 1 页动画时序渲染失败：ERROR: text `hyperlink` option should be an object. Ex: `hyperlink:{url:...}` ',
+              fixHint: '检查本页动画配置：addAnimation 的目标 ID 必须对应页面上带相同 id 的元素，presetKey / effect 必须能在模板库里解析。' } ] }
+```
+
+同一个演示文稿走 `write()` 得到的却是（正确文案）：
+
+```text
+ERROR: write() error: 第 1 页：ERROR: text `hyperlink` option should be an object. ...
+```
+
+失败模式有两条：(1) 用户拿 `validateAnimations()` 当写盘前预检时，得到的诊断把矛头指向动画，真正的成因（`hyperlink` 选项形状）被降级成原因串里的一截，且 `fixHint` 完全对不上；(2) 同一份 deck 的两条出口对同一个故障给出**互相矛盾**的解释（一条说「渲染失败」、一条说「动画时序渲染失败」），而这正是上一轮 WR-01 要求消除的不一致——只修单侧，等于把不一致从「内部 vs 外部」换成了「报告 vs 写盘」。
+
+测试侧也印证这条没被覆盖：`tests/animation-validation.test.cjs` 新增的第 8 条只断言**写盘**消息不含「动画时序渲染失败」，第 10–13 条只断言 `ok/skipped/errors` 的取值，没有一条检查页级 `errors[0].message` / `fixHint` 的口径。
+
+**Fix:** 让两条出口共用同一套分流：给 `buildRenderFailureReport()` 加一个「是否动画渲染失败」的入参（或直接传入文案与 `fixHint`），并在 `validateSlideAnimations()` 的 catch 里用已有的 `isAnimationRenderFailure(error)` 判定：
+
+```ts
+// src/gen-xml.ts:2369-2373（示意）
+} catch (error) {
+  const isAnimation = isAnimationRenderFailure(error);
+  return applyAnimationValidation(
+    slide,
+    buildRenderFailureReport(slide, animationRenderCause(error), isAnimation),
+    enabled
   );
 }
 ```
+`buildRenderFailureReport()` 内按 `isAnimation` 选文案：动画 ⇒ 保留现文案与 `ANIMATION_RENDER_FAILURE_FIX_HINT`；其它 ⇒ 例如 `第 N 页渲染失败：<原因>` + 一条与动画无关的修复建议（「检查本页的形状 / 超链接 / 图表 / 媒体等非动画配置」）。并在 `tests/animation-validation.test.cjs` 的第 8 条旁补一条对称断言：非法 `hyperlink` 页的 `slide.validateAnimations().errors[0].message` 不含「动画时序渲染失败」、`fixHint` 不是动画那条。
 
-但 `renderSlideXml()`（`src/gen-xml.ts:1987-1999`）渲染的是**整页**：`slideObjectToXml(slide)` + `clrMapOvr` + 时序。也就是说，catch 捕获的不只是动画渲染失败。实测：给文本加了非法的 `hyperlink` 选项（`src/gen-xml.ts:1290`、`src/gen-objects.ts:697` 抛错），写盘得到的是
+### WR-04: `com-verify.ps1` 用**位置**把产物 XML 的 `presetClass` 序列配到 COM 的 `MainSequence`，但只校验条数相等、不校验顺序一致——顺序一旦不同，族会被静默配错
 
-```text
-ERROR: write() error: 第 1 页动画时序渲染失败：ERROR: 'hyperlink requires either `url` or `slide`'
+**File:** scripts/com-verify.ps1:223-250, scripts/com-verify.ps1:228-235, scripts/com-verify.ps1:94-154（含 :129-141 的页序回退）
+
+**Issue:** D5-16 把族判定从「EffectType 数值区间启发式」改成「读产物 XML 的 `presetClass`」，方向完全正确。新的映射是**按位置**做的：
+
+```powershell
+# scripts/com-verify.ps1:224-250
+$pageClasses = @($slideClasses[$i - 1].Classes)             # 该页 XML 的 presetClass 序列
+$familyMismatch = ($pageClasses.Count -ne $sequence.Count)  # 只比条数
+...
+$presetClass = [string]$pageClasses[$j - 1]                 # 第 j 个 COM 效果配第 j 个 XML class
 ```
 
-而 `slide.validateAnimations()` 报告里的 `errors[0].message` 同样以「第 1 页动画时序渲染失败：」开头，`fixHint` 是 `ANIMATION_RENDER_FAILURE_FIX_HINT`（`src/gen-xml.ts:2028-2029`）：「检查本页动画配置：addAnimation 的目标 ID 必须对应页面上带相同 id 的元素，presetKey / effect 必须能在模板库里解析。」——一条与超链接参数毫无关系的修复建议。
+位置对应关系只靠注释里的一句实测背书（`scripts/com-verify.ps1:117-121`：「MainSequence 的顺序与之逐项一致，2026-12-02 实测 14 页 fixture 14/14」），**没有任何运行时校验**。而位置错配的后果是静默的：条数相同、顺序不同时，`$familyMismatch` 为 false，每一条效果的 `family` 都会挂到**另一个效果**的 `presetClass` 上；由于 fixture 的期望族是按效果名写的，这种错配既可能造成莫名其妙的红，也可能在「同页两个效果族恰好相同」时造成假绿。
 
-失败模式：用户拿到的是「动画时序渲染失败」，排查方向被直接带偏，而真正的成因（`hyperlink` 选项形状不对）被降级成错误串里的一截。这是 05-08 **新引入**的行为：`git show acb0418d^:src/gen-xml.ts` 里的 `makeXmlSlide()` 没有任何 try/catch，原始消息是直接冒泡到调用方的。对照 05-08 提交说明里写的契约「引擎内部的 `ERROR: addAnimation() error: …` 只留在 `addAnimation()` 本身」——现在的写法把前缀统一了，却把**范围**扩大到了与动画无关的错误。
+第二处同源风险在页序回退：`scripts/com-verify.ps1:129-141` 在 `ppt/presentation.xml` / `ppt/_rels/presentation.xml.rels` 读不出时，退回「按 `slideN.xml` 的文件编号升序」。PowerPoint 的 `Slides.Item(i)` 用的是**演示顺序**，文件编号只是写入顺序；两者不一致时（重排过页序的 deck），整份 deck 的族会被错位挂到相邻页上，而回退这件事本身是静默的（`:190-198` 只在**读取失败**时报错，回退不进 `$errors`）。
 
-**Fix:** 只给动画渲染段加保护，而不是整页渲染：
+失败模式：这是**验证工具**，它的输出直接决定 `tests/com-animation.test.cjs` 的 family 断言是真还是假；一个静默的位置错配，会让「族判定正确」这件事本身变得无法验证——恰好是这轮想解决的那类问题（用更好的数据源替代启发式）留下的尾巴。
 
-```ts
-// src/gen-xml.ts（示意）
-const slideXml = renderSlideXml(slide);           // 非动画错误保持原样冒泡
-let report: AnimationValidationReport;
-try {
-  report = buildSlideValidationReport(slide, slideXml);
-} catch (error) {
-  throw new Error(`ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`);
+**Fix:** 两侧其实都已经有可直接比对的第二维度，补一次逐位置的一致性校验即可：
+
+```powershell
+# scripts/com-verify.ps1:246-250 附近（示意）
+if (-not $familyMismatch) {
+  # XML 侧的 nodeType（clickEffect / withEffect / afterEffect）与 COM 侧的 trigger 必须逐位置一致
+  $xmlNodeType = Get-NodeTypeAt $pageClassesXml $j
+  if ((Convert-NodeTypeToTrigger $xmlNodeType) -ne $trigger) {
+    $message = ('family-order-mismatch: page ' + $i + ' effect ' + $j)
+    $pageErrors += $message; $errors += $message
+    $familyMismatch = $true   # 该页整体退化为 unknown，绝不按位置硬配
+  }
 }
 ```
-
-若坚持在整页渲染外兜底，则需按错误来源分流：动画路径的错误用「动画时序渲染失败」措辞与动画 `fixHint`，其余错误保留原始消息，并另配与超链接/图形相关的修复建议。
-
-### WR-02: 闸门关闭时渲染失败被折算成 `ok=true`，summary 也不报错误计数，而 `write()` 仍会抛错——预检结论与写盘结果相反
-
-**File:** src/gen-xml.ts:2222-2240, src/gen-xml.ts:2042-2047, src/animations/validate.ts:129-134, src/core-interfaces.ts:2313-2316, types/index.d.ts:3131-3134, src/pptxgen.ts:844-860
-
-**Issue:** `applyAnimationValidation()` 的「开关关闭」分支把报告改写成「跳过」形态：
-
-```ts
-// src/gen-xml.ts:2222-2239
-if (!enabled) {
-  const skipMessage = `动画静态校验已跳过：第 ${pageNumber} 页（pptx.options.validateAnimations = false）`;
-  pushAnimationValidationWarning(slide, skipMessage);
-  return {
-    ok: true,                 // <-- 渲染失败时也是 true
-    pageNumber,
-    skipped: true,
-    skipReason: skipMessage,
-    rules: report.rules.map(...status: 'na'...),
-    effects: [],
-    errors: report.errors,    // <-- 渲染错误仍然留在 errors 里
-  };
-}
-```
-
-实测（两页演示文稿，第 1 页动画指向不存在的目标 `ghost`，闸门关闭）：
-
-```text
-slide.validateAnimations() => { ok: true, skipped: true, skipReason: '动画静态校验已跳过：第 1 页（pptx.options.validateAnimations = false）', errors: [ { message: '第 1 页动画时序渲染失败：页面上找不到自定义 ID "ghost" 对应的对象。' } ] }
-pptx.validateAnimations()  => { ok: true, skipped: true, errorCount: 1, summary: '动画静态校验已跳过：共 2 页（pptx.options.validateAnimations = false），未执行任何规则，共 0 个动画效果。' }
-```
-
-三条问题叠在一起：
-
-1. **与公开类型的契约相反。** `src/animations/validate.ts:129-134`（以及双写的 `src/core-interfaces.ts:2313-2316`、`types/index.d.ts:3131-3134`）写明：「渲染根本没跑起来时（例如动画目标 ID 在页面上找不到），原因记在这里，`ok` 恒为 `false`。」关闭闸门时 `ok` 被写成 `true`。
-2. **summary 吞掉错误计数。** `src/pptxgen.ts:844-860` 的「全部跳过」分支只拼 `skipReason` + 「未执行任何规则，共 N 个动画效果。」，不带错误条数；而「正常执行」分支才有「，Y 项渲染错误」。
-3. **预检与写盘结论相反。** 同一份演示文稿在闸门关闭时，`validateAnimations()` 说 `ok=true`，`write()` 却抛错：`ERROR: write() error: 第 1 页动画时序渲染失败：页面上找不到自定义 ID "ghost" 对应的对象。`（catch 在 `makeXmlSlide()` 里，与开关无关）。
-
-失败模式：把 `validateAnimations()` 当写盘前预检的调用方（这正是 05-08 把它改成「不抛错」之后最自然的用法）会拿到一个「全部通过」的结论，然后在 `write()` 上炸掉；而且错误信息只在 `errors[]` 里，`summary` 一句都不提。
-
-**Fix:** 关闭闸门时仍要区分「规则没跑」与「渲染炸了」：
-
-```ts
-// src/gen-xml.ts:2222-2239（示意）
-if (!enabled) {
-  const hasRenderError = report.errors.length > 0;
-  return {
-    ok: !hasRenderError,        // 渲染失败时 ok 仍为 false
-    pageNumber,
-    skipped: true,
-    skipReason: skipMessage,
-    rules: ...,
-    effects: [],
-    errors: report.errors,
-  };
-}
-```
-
-并在 `src/pptxgen.ts:844-860` 的「全部跳过」分支里也带上错误计数（例如「……，未执行任何规则，1 项渲染错误，共 N 个动画效果。」）。
-
-### WR-03: 校验上下文与引擎渲染口径不一致：方向参数（写法 B）下 R6/R7 对照的不是实际渲染的那张模板，`gen-xml.ts:2119-2121` 的「与引擎一致」注释不成立
-
-**File:** src/gen-xml.ts:2116-2169（注释 :2119-2121，effect 分支 :2145-2163）, src/animations/engine.ts:1013-1057, src/animations/engine.ts:1230-1234, src/animations/registry.ts:2297-2405
-
-**Issue:** 引擎解析效果名时，方向参数会**换掉模板**（写法 B）：`src/animations/engine.ts:1230-1234` 的 `resolveEffectConfig()` 先 `resolveEffect()`，再调 `applyDirectionPreset()`（`engine.ts:1013-1057`），后者按 `DIRECTION_PRESET_MAP` 把 `resolved.presetKeys[0]` 改写成方向专属模板。
-
-校验上下文这一侧没有这一步：`src/gen-xml.ts:2145-2163` 的 effect 分支只有
-
-```ts
-const resolved = resolveEffect(config.effect, {
-  type: config.type,
-  params: config.params,
-  direction: readAnimationDirection(config),
-});
-const presetKey = resolved.presetKeys[0];   // :2150
-```
-
-`resolveEffect()` 自身**不**做方向落地（实测：`resolveEffect('fxWipeIn', { params: { '--ppt-wipe-left': '100%' } }).presetKeys === ['entr:22:4']`），落地只发生在 `applyDirectionPreset()` 里。而 `gen-xml.ts:2119-2121` 的注释却写着「查表口径与引擎一致（`src/animations/engine.ts` 的 `resolveEffectConfig()`）」。
-
-实测对照（同一个配置走真实写盘，再解包 `ppt/slides/slide1.xml`）：
-
-- 带方向参数：`{ effect: 'fxWipeIn', params: { '--ppt-wipe-left': '100%' } }` → 渲染出的行为节点是 `presetID="29" presetClass="entr" presetSubtype="0"`（即 `entr:29:0`）；而 ctx 里仍是 `entr:22:4`。
-- 不带参数：`{ effect: 'fxWipeIn' }` → 渲染 `entr:22:4`，ctx 也是 `entr:22:4`（一致）。
-
-失败模式：R6「配置里的 `presetClass/presetID` 要在模板库里查得到」校验的是**没被渲染**的那张模板；R7 的段数虽然不受影响（方向落地不改变模板张数），但一旦方向映射表指向一张库里缺失的模板，引擎会降级渲染 + warning，而校验层完全看不见（它查的是默认模板）。这不构成当下的活 bug（两张模板都在库里），但它把一条规则的有效性建立在「两张模板恰好都在库里」这种偶然上。
-
-**Fix:** 让上下文与渲染同源——在 effect 分支复用引擎的方向落地逻辑（例如把 `applyDirectionPreset()` 导出，或让注册表提供「带方向落地」的解析入口），并把 `gen-xml.ts:2119-2121` 的注释改成实际口径。
+即：读 XML 时同时取回 `nodeType`（`tests/com-animation.test.cjs` 的 `countXmlTriggers()` 已经在这么做），逐位置与 COM 的 `trigger` 比一次，不一致就把该页判为 unknown 并记一条 `family-order-mismatch`。页序回退那条也一样：回退到文件编号时，至少在结果 JSON 里加一条 `slide-order-fallback` 诊断（进 `$errors`），让「顺序来自哪里」在报告里可见，而不是只写在注释里。
 
 ## Info
 
-### IN-01: 校验上下文里的 `trigger` 字段从不读取（generality without instantiation）
+### IN-01: 校验上下文里的 `trigger` 字段仍然没有任何消费者（generality without instantiation）
 
-**File:** src/animations/validate.ts:60, src/gen-xml.ts:2140, src/gen-xml.ts:2161, src/animations/validate.ts:875-905, src/animations/validate.ts:914-945
-
-**Issue:** `AnimationValidationContextEffect.trigger`（`src/animations/validate.ts:60`）在 `src/gen-xml.ts:2140` / :2161 被填成 `'click' | 'meantime' | 'auto'`，但 7 条规则没有一条读它：R6（`validate.ts:875-905`）只用 `presetClass` / `presetID`，R7（:914-945）只用 `segmentCount`，R1–R5 只看 XML。全文 `trigger` 只有四处命中：:60（类型定义）、:108（`AnimationValidationEffect.trigger`，另一条来自 XML 的路径）、:576 `triggerOf()`、:972（`buildEffects` 里由 XML 推导）。→ 预留了但从未被消费的通用字段。
+**File:** src/animations/validate.ts:56-62, src/gen-xml.ts:2164, src/gen-xml.ts:2188, src/animations/validate.ts:1067
 
 **Category:** necessity
 
-**Fix:** 若短期不会使用，删除该字段与 `src/gen-xml.ts:2140` / :2161 的赋值；若确实要留给后续规则（如触发器一致性规则），在类型注释里注明「当前 7 条规则不读取」。
+**Issue:** `AnimationValidationContextEffect.trigger`（`src/animations/validate.ts:56-62`）在两个 effect 入口被填成 `'click' | 'meantime' | 'auto'`（`src/gen-xml.ts:2164` / `:2188`），但七条规则里没有一条读它：R6（`validate.ts:970-1000`）只用 `presetClass` / `presetID`，R7（`:1009` 起）只用 `segmentCount`，R1–R5 只看 XML。全文与 `trigger` 相关的读取只有「从 XML 的 `nodeType` 推导出 `AnimationValidationEffect.trigger`」（`validate.ts:1067`）这条**独立**路径。也就是说配置侧的这个字段从 05-08 引入至今，是一条没有任何规则消费的通用字段。
 
-### IN-02: R6 只拿 combo 效果的第 1 张模板做模板库对照
+**Fix:** 若短期不打算加「触发器一致性」规则，删掉该字段与 `src/gen-xml.ts:2164` / `:2188` 的赋值；若确实要留给后续规则，在类型注释里注明「当前 7 条规则不读取」。
 
-**File:** src/gen-xml.ts:2145-2154, src/animations/registry.ts:2200-2211
+### IN-03: 校验「通过」仍然写进告警通道，整份通过时会灌满 `getAnimationWarnings()`
 
-**Issue:** effect 形态的动画展开成多张模板时，`resolved.presetKeys[0]`（`src/gen-xml.ts:2150`）被用作唯一一条上下文条目，R6 因此只核对第 1 张模板的 `(presetClass, presetID)`；第 2 张及以后的模板从不与库对照。库内 9 个 combo（`exit:2:0` + `exit:26:0`、`exit:29:0` + `exit:26:0`、`exit:29:1` + `exit:26:0`、`exit:38:0` + `exit:26:0`、`entr:2:7` + `entr:54:0`、`entr:2:5` + `entr:54:0`、`entr:2:6` + `entr:54:0`、`entr:2:4` + `entr:54:0`、`emph:6:0` + `emph:32:0`）都只登记了第一张。当前库内模板齐全，因此这不是活 bug，但规则覆盖面比 D-24 描述的「每条效果」窄。
+**File:** src/gen-xml.ts:2294-2297, src/gen-xml.ts:2114-2121, src/slide.ts（`getAnimationWarnings()`）
 
-**Fix:** 在 `src/gen-xml.ts:2145-2163` 把 `resolved.presetKeys` 全量映射成多条上下文条目（每张模板一条），或让 R6 接受一组 `(presetClass, presetID)` 做逐项查表。
+**Issue:** `applyAnimationValidation()` 在全部规则通过时也 `pushAnimationValidationWarning()` 一条「动画静态校验通过：第 N 页 7 条规则全绿（效果 X 个）」（`src/gen-xml.ts:2294-2297`）。该通道的语义是「弃用 / 告警提示」，混入成功回执后，真正需要被看见的告警会被成功日志淹没（本轮 `--full` 的 demo 是 108 页且全部通过 ⇒ 108 条「通过」进同一个数组）。这不是违反阶段决策（D-13 / D-16 要求报告进通道），而是**通道语义混用**：同一个数组里既有成功也有失败，调用方无法按通道区分严重级别。
 
-### IN-03: 校验「成功」也写进警告通道
+**Fix:** 成功信息不进告警通道，只在报告里体现（`report.ok === true`）；若确需回执，另开通道（如 `getAnimationValidationMessages()`）承载，或在通道条目上加级别前缀（`[ok]` / `[warn]`）并在 `types/index.d.ts` 里写明。
 
-**File:** src/gen-xml.ts:2244-2250, src/slide.ts:380-382
+### IN-05: R6 在公开 API 路径上仍然恒为 pass（不可能状态守卫）
 
-**Issue:** `applyAnimationValidation()` 在 `report.ok` 为真时也 push 一条「动画静态校验通过：第 N 页 7 条规则全绿（效果 X 个）」到 `slide._animationWarnings`（实测：`warnings = ["动画静态校验通过：第 1 页 7 条规则全绿（效果 1 个）"]`）。该通道在 D3-22 的语义是弃用/告警提示，混入成功日志后，122 页的演示文稿会让 `slide.getAnimationWarnings()` 返回 122 条「通过」，真正的告警被淹没。
-
-需要说明的是：D-13 / D-16 确实要求「报告要进警告通道」，所以这条不是违反阶段决策，而是**通道语义混用**——同一个数组里既有成功回执也有失败告警，调用方无法按通道区分严重级别。
-
-**Fix:** 成功信息不进警告通道，只在报告里体现（`report.ok === true`）；若确实需要回执，另开一个通道（如 `getAnimationValidationMessages()`）承载，或在通道条目上加级别前缀。
-
-### IN-04: `getTemplateByPresetKey()` 的返回值被丢弃，查表结果不参与判定
-
-**File:** src/gen-xml.ts:2131-2142, src/animations/registry.ts:2231-2275
-
-**Issue:** `getTemplateByPresetKey(config.presetKey)`（`src/gen-xml.ts:2132`）的返回值没有被接收，`presetClass` / `presetID` 改由 `config.presetKey.split(':')` 得出（:2133）。该调用目前只是「借抛错」识别未知 `presetKey`（注册表对未知 key 抛 `resolverError`），函数名与实际用途不匹配，容易被后人误读成「模板查到了但没用上」，也解释了为什么 IN-02 会出现「只对照第一张模板」的偏差。
-
-补一条本轮的实测：168/168 条库内模板的 `presetKey.split(':')` 结果与模板元数据（`presetClass` / `presetId` / `presetSubtype`）以及 XML 属性**逐条一致**（错配计数 0），所以今天这条没有造成误判。
-
-**Fix:** 写成 `void getTemplateByPresetKey(config.presetKey);` 并加注释说明「仅使用其抛错行为」；或直接改用 `getEffectByPreset(presetClass, presetID)` 的只读查询结果（`src/animations/validate.ts` 内已在用）替代。
-
-### IN-05: R6 在公开 API 路径上恒为 pass（不可能状态守卫）
-
-**File:** src/gen-xml.ts:2131-2163, src/animations/validate.ts:875-905, src/slide.ts:316-329, tests/animation-validation.test.cjs:716-724
+**File:** src/gen-xml.ts:2155-2190, src/animations/validate.ts:970-1000, tests/animation-validation.test.cjs（逐条非空洞注入段）
 
 **Category:** necessity
 
-**Issue:** R6 的语义是「配置里的 `presetClass/presetID` 要在模板库里查得到」，但它要查的这两个值**本身就来自模板库**：
+**Issue:** R6 的语义是「配置里的 `presetClass/presetID` 要在模板库里查得到」，但这两个值**本身就取自模板库**：presetKey 入口取 `getRegistryEntry()` 的元数据（`src/gen-xml.ts:2157-2163`），effect 入口取 `resolveEffect()` 返回的 `presetKeys[0]` 再查 `getRegistryEntry()`（`:2174-2187`）。R6 随后用 `getEffectByPreset(entry.presetClass, entry.presetID)`（`validate.ts:979`）查**同一份**注册表。再加上未知 `presetKey` 在 `addAnimation()` 调用期就会抛错（`:2156` 的 `getTemplateByPresetKey()`），能走到 ctx 的键必然是已知键。⇒ R6 只能靠直接注入 ctx 才变红，公开 API 上没有让它失败的输入。真正兜住「库里缺件」的是渲染期（引擎查不到模板就抛错）。
 
-- effect 入口：`src/gen-xml.ts:2145-2154` 的 `presetClass` / `presetID` 直接取自 `resolveEffect()` 的返回值（注册表自己给的 key），必然在库内；
-- presetKey 入口：未知 key 在 `addAnimation()` 调用期就被拒（实测：`ERROR: getTemplateByPresetKey() error: 未知 presetKey "entr:999:9"`），而上下文分支要求那次调用成功（:2132）；换句话说，**能走到 ctx 的 presetKey 必然是已知 key**。
+**Fix:** 保留规则没问题，但请在规则定义或注释里写清它的覆盖边界（「只对注入的 ctx 生效；公开 API 路径上由渲染期兜底」），避免后续把它当成有效的库一致性闸门。
 
-因此 R6 通过公开 API 无法失败；实测库里 117 个效果名逐条走真实写盘闸门，R6 无一例 fail。R6 变红只能靠直接注入 ctx（`tests/animation-validation.test.cjs:716-724`）。这条守的是「不可能发生状态」——真正会兜住「库里缺件」的是渲染期（引擎查不到模板就抛错），不是 R6。
+### IN-08: `segmentCount` 仍按「可能命中多张模板」计算，而组合体已退役——该分支不可达，且与 05-11 新写的注释自相矛盾
 
-**Fix:** 若保留 R6，应让它校验「引擎将要渲染的那张模板」（与 WR-03 同源），否则在规则表里注明它的覆盖边界；并考虑让 R6 对「库中不存在该 `(class,id)`」之外的情形（如方向映射后的目标）也有意义。
+**File:** src/gen-xml.ts:2189, src/gen-xml.ts:2136-2148, src/animations/registry.ts:554
 
-### IN-06: `engine.ts` 的不变式注释在 05-07 之后已过期，与同文件后续注释矛盾
+**Category:** necessity
 
-**File:** src/animations/engine.ts:64-71, src/animations/engine.ts:1561-1565, src/animations/emphasis.ts:18-19, src/animations/emphasis.ts:35
+**Issue:** 05-11 把这段注释改成了「段数：组合体（命中多张模板）已退役 ⇒ 一条实例键恒落 **1 段**」（`src/gen-xml.ts:2145`），但代码仍然是：
 
-**Issue:** `src/animations/engine.ts:70-71` 仍写着：「模板自己没写 `__GRPID__` 占位符（如 `emph:1:2`）时，引擎**不注入** grpId 属性，但 `<p:bldLst>` 里仍有它那一条。」——这正是上一轮 CR-01 的成因描述。05-07 之后 `emph:1:2` 已带占位符（`src/animations/emphasis.ts:35`：`presetID="1" presetClass="emph" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"`），实测 168/168 条库内模板现在都带 `grpId="__GRPID__"`；同文件 `:1561-1565` 也已经写明「库内 168 条模板现在都带这个占位符（`emph:1:2` / `emph:7:2` 由生成器按 D-35 补齐）」。两段注释自相矛盾。
+```ts
+// src/gen-xml.ts:2189
+segmentCount: resolved.templates.length > 0 ? resolved.templates.length : 1,
+```
 
-失败模式：这段注释是「引擎不改写模板结构」这条不变式的唯一书面依据，上一轮的 CR-01 正是沿着它去找出「模板没有 grpId」的模板；留着过期注释，下一次排查会再被它带偏。
+而 `resolved.templates` 就是 `entry.presetKeys.map(...)`（`registry.ts:582`）。实测 `listEffects()` 的 103 个效果**全部**只有 1 个 `presetKey`（combo 数 0），注册表自己的注释也写着「语料重建后没有降级映射、没有组合体、没有参数面：命中就是 1:1」（`registry.ts:554`）。⇒ `> 1` 永远不成立，这个三元式现在只起字面量 1 的作用，但它让读者以为多段仍然存在，与同一函数上方刚改好的注释直接打架。
 
-**Fix:** 把 `engine.ts:70-71` 改成当前事实（例如：「模板写 `__GRPID__` 时引擎替换成段级 grpId；模板没写时引擎不注入——库内 168 条模板现在都写了占位符」）。
+**Fix:** 直接写 `segmentCount: 1`，并在注释里说明「组合体已退役，一条实例键恒落 1 段」；若想保留对未来的适应性，就抽一个 `segmentCountOf(resolved)` 并让注释说清「当前恒 1」。
 
-### IN-07: `MANIFEST.json` 在 05-07 被手改，与自身「never hand-edit」的抬头冲突，且仓内没有任何生成/校验入口
+### IN-09: `markAnimationRenderFailure()` 对「非 Error 抛出物」的分支在仓内不可达
 
-**File:** src/animations/MANIFEST.json:3, src/animations/MANIFEST.json:241, src/animations/MANIFEST.json:954, src/animations/index.ts:23
+**File:** src/gen-xml.ts:2063-2070, src/gen-xml.ts:1958-1971
 
-**Issue:** `src/animations/MANIFEST.json:3` 的抬头写着「one-shot export from `src/animations/{entrance,emphasis,exit,path}.ts`（plan 02-05 Task 1）；re-run to reproduce, **never hand-edit**」，但 05-07 的提交（`0fca4622`）把 `emph:1:2`（:241）与 `emph:7:2`（:954）两条 `hasGrpId` 从 `false` 手改成 `true`，提交说明自认「仓内无生成入口，按计划列入 files_modified 手改」。而仓库内检索 `MANIFEST` 只命中 `src/animations/index.ts:23` 的一句注释（「MANIFEST.json 不会被库代码在运行时读取」），**没有任何脚本或测试读取、再生成或核对它**。
+**Category:** necessity
 
-失败模式：这是一份派生数据，却既没有生成入口也没有校验入口，还带着「禁止手改」的抬头；模板本体再变（例如下一轮再加一条 D-35 补齐），`MANIFEST.json` 会静默漂移，且没有任何闸门会提醒。
+**Issue:** `markAnimationRenderFailure()` 的形参是 `unknown`，因此写了一个 `error instanceof Error ? error : new Error(animationRenderCause(error))` 的兜底（`:2067`）。但这条分支在仓库内不可能被走到：`buildPageAnimationTiming()` 的整条调用链上所有抛出点都抛 Error 对象（`src/animations/engine.ts` 的 35 处 `throw engineError(...)`，注册表为 `throw resolverError(...)` / `throw unknownEffectError(...)`，均为 Error 子类；在 `src/**/*.ts` 里检索不到 `throw '字符串'` 形式的非 Error 抛出）。
 
-**Fix:** 给 `MANIFEST.json` 补一个生成入口（可复用 `scripts/gen-animation-templates.cjs` 的抽取结果）与 `--check` 断言（可并入 `gen:animations:check`）；若短期不打算补，请在抬头注明「手工维护，`hasGrpId` 需人工核对」。
+**Fix:** 这不是缺陷，是一条「为类型而写、为运行时无意义」的分支。两种处理都可以：保留但在注释里点明它只是 `catch` 变量类型为 `unknown` 时的窄化装置（现在已写了理由，只需再补一句「仓内所有抛出点都抛 Error」）；或把窄化集中到一个 `asError(cause: unknown): Error` 帮助函数里，让 `markAnimationRenderFailure` 直接吃 `Error`。
 
 ---
 
-_Reviewed_ 2026-11-20
+_Reviewed: 2026-12-03_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
