@@ -175,7 +175,7 @@
 - [x] 05-09-PLAN.md — demo 基线单一真相源（新建共享 CJS 模块）+ 按模板能力取时长 + fail fast 不写产物
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 05-10-PLAN.md — 摘除 `ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 门控 + 零链回归断言
+- [x] 05-10-PLAN.md — 摘除 `ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 门控 + 零链回归断言
 
 **Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 05-11-PLAN.md — WR-01 / WR-02 / WR-03 三条 code review warning 闭合 + deferred-items 收口
@@ -201,7 +201,7 @@
 | 2. 动画模板库与效果命名映射 | v1.1 | 6/6 | Complete | 2026-11-26 |
 | 3. XML 拼接引擎与触发时序 | v1.1 | 6/6 | In Progress | - |
 | 4. 幻灯片动画 API、写盘注入与扩展参数 | v1.1 | 4/4 | In Progress |  |
-| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 9/13 | In Progress（第二轮 2026-12-02 重规划） | - |
+| 5. 静态校验、PowerPoint 实测与回归测试 | v1.1 | 10/13 | In Progress（第二轮 2026-12-02 重规划） | - |
 
 ---
 

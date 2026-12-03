@@ -5,17 +5,17 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Phase 05 context gathered (revised 2026-12-02)
-last_updated: "2026-12-03T02:53:00.000Z"
+stopped_at: Completed 05-10-PLAN.md
+last_updated: "2026-12-03T03:02:00.000Z"
 last_activity: 2026-12-03
-last_activity_desc: "Phase 05 plan 05-09 complete — demo baseline single source of truth, duration by template capability, fail fast"
-state_head: 2debb0b1a717f8abb2cf85d4ed5c25c32ea3c342
+last_activity_desc: "Phase 05 plan 05-10 complete — env-var gates retired, corpus + zero-chain assertions now always run"
+state_head: 1edf4fa141935db8adeed64d9fc413c40f15d65c
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 29
-  completed_plans: 25
-  percent: 86
+  completed_plans: 26
+  percent: 90
 ---
 
 # 项目状态
@@ -171,27 +171,27 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 9 of 13 (05-09 done; 05-10 next — Wave 9)
+Plan: 10 of 13 (05-10 done; 05-11 next — Wave 10)
 Total Plans in Phase: 13
 Status: Executing Phase 05
-Last activity: 2026-12-03 — 05-09 complete (demo baseline single source of truth)
-Last Activity Description: 05-09 delivered — shared baseline module + duration by template capability + fail fast; audit group 4 green (53 checks / 0 failed)
+Last activity: 2026-12-03 — 05-10 complete (gates retired; corpus + zero-chain assertions always run)
+Last Activity Description: 05-10 delivered — ANIMATION_VALIDATION_PHASE05 / ANIMATION_VALIDATION_CORPUS 门控退役；审计 53 项 / 验证 806 项 / 全量 17 文件 0 失败；COM 门控语义不变
 
-Progress: [████████████████████] 25/29 plans ([████████░░] 86%)
+Progress: [█████████████████████░░] 26/29 plans ([█████████░] 90%)
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 9 的 05-10（摘除 `ANIMATION_VALIDATION_PHASE05` 门控 + 清掉审计测试注释里的旧基线数字 + 零链回归断言），之后 05-11 / 05-12 / 05-13
-- `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 4 个计划
+- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 10 的 05-11（WR-01 / WR-02 / WR-03 三条 code review warning 闭合 + deferred-items 收口），之后 05-12 / 05-13
+- `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 3 个计划
 - `/gsd-verify-work 5` — Phase 5 阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
 - `/gsd-execute-phase 3` — Phase 3 已于 2026-11-30 完成（6/6 计划），无需再跑
 - `/gsd-execute-phase 4` — 已完成（4/4 计划、UAT 28/28、验证 passed），无需再跑
 
 ## Session
 
-**Last session:** 2026-12-02T03:55:18.463Z
-**Stopped at:** Phase 05 context gathered (revised 2026-12-02)
-**Resume file:** .planning/phases/05-powerpoint/05-CONTEXT.md
+**Last session:** 2026-12-03T03:02:00.000Z
+**Stopped at:** Completed 05-10-PLAN.md
+**Resume file:** None
 
 ## Performance Metrics
 
@@ -224,6 +224,7 @@ Progress: [████████████████████] 25/29 p
 | Phase 03 P04 | 38min | 3 tasks | 9 files |
 | Phase 03-xml P05 | 1h 9m | 2 tasks | 8 files |
 | Phase 03 P06 | 8 min | 2 tasks | 6 files |
+| Phase 05 P10 | 22 min | 3 tasks | 3 files |
 
 ## Decisions
 
@@ -332,6 +333,8 @@ Progress: [████████████████████] 25/29 p
 - [Phase 05]: 库容断言的真相源放进生成器导出（LIBRARY_COUNTS / EXPECTED_LIBRARY_TOTAL），测试不再抄第二份数字（D-19）。
 - [Phase 05]: 效果名分族期望取 .planning/PROJECT.md:124（入场 58 / 退场 46 / 强调 12 / 路径 1），不取 listEffects() 自身长度 —— 拿被测系统自己的输出当期望等于自证。
 - [Phase 05]: 回归非空洞用「检测器返回错误码 + 内存副本注入」：少一条模板 / 触发结构写错 / 编号重复三条反例都断言对应错误码出现，不写仓内文件、不改生成器。
+- [Phase 05]: 门控原则落地（D5-13）：只依赖仓内夹具的断言段一律进 npm test 常态，只依赖外部环境的才门控 —— 审计测试的组 1 / 组 2 之二 / 组 4 与验证测试的 42 页语料段全部无条件执行（`ANIMATION_VALIDATION_PHASE05` / `ANIMATION_VALIDATION_CORPUS` 两个环境变量从代码里彻底删掉）；唯一保留门控的是 COM 套件（`PPTX_TEST_COM_RUN` / `PPTX_TEST_COM_REQUIRED` 语义一字未动）。摘门控只改「哪一段什么时候跑」：42 页语料段的规则分布与既有断言条数一字未改（审计 31 → 53 项、验证 209 → 806 项）。
+- [Phase 05]: 零链「按能力取时长」的回归断言落 tests/animation-validation.test.cjs（不新开测试文件，D5-12）：零链模板从四张模板表按 `chainLength === 0` 读出（不写死效果名、不读 MANIFEST.json），断言「非 1ms duration ⇒ 报错且点名该效果」与「1ms duration ⇒ 通过」两侧；引擎零改动（D5-10），零链只接受 1ms 是正确行为。
 - [Phase 05]: D-89 之后 prepareEffects 的 prepared 黄金指纹重基线（渲染 xml 指纹逐字节未变 —— 本体修好、渲染兜底没被绕过）。
 - [Phase 05]: 基线断言写进 demo 脚本而非文档：页数 === 122、效果总数 === 134，模板漂移即非零退出（D-36 / D-37）
 - [Phase 05]: 只改被推翻的那一条规则：PROJECT.md 仅动 grpId 硬规则两处（:190 / :152），历史原文与 :64 需求行、:106 决策表行全部保留（D-91 / T-5-12）
