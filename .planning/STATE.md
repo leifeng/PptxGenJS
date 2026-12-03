@@ -3,13 +3,12 @@ gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: 库内动画支持
 current_phase: 05
-current_phase_name: 静态校验、PowerPoint 实测与回归测试
-status: executing
-stopped_at: Completed 05-13-PLAN.md
-last_updated: "2026-12-03T13:40:00.000Z"
+status: completed
+stopped_at: Phase 05 complete — all phases complete
+last_updated: "2026-12-03T09:07:34.391Z"
 last_activity: 2026-12-03
-last_activity_desc: Phase 05 plan 05-13 complete — planning-doc baselines refreshed to 103 templates / 108 pages / 111 effects; 9 pending UAT items re-judged; 6 manual UAT items registered with steps
-state_head: 8d6906d9
+last_activity_desc: Phase 05 complete
+state_head: 684d410d5964c5959fd8def948a005ada34f9643
 progress:
   total_phases: 4
   completed_phases: 4
@@ -38,7 +37,7 @@ progress:
 | v1.1 Phase 2 | ✅ 完成（2026-11-16，6/6 计划，验证 passed） |
 | v1.1 Phase 3 | 🚧 重规划完成，待执行（2026-11-27：按 104 页 WPS 语料重建口径重规划为 6 个计划 / 6 个 wave；2026-11-17 的 4 计划轮已作废并归档至 `.planning/archive/phase-03-2026-11-17/`；旧阶段验证报告 human_needed / stale，随新一轮重签） |
 | v1.1 Phase 4 | ✅ 完成（2026-11-18，4/4 计划，验证 passed 32/32 must-haves，SC1–SC5 全绿） |
-| v1.1 Phase 5 | ✅ 8/8 计划完成（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件 / 05-06 收口回写 / 05-07 G-1 闭合 / 05-08 错误契约与 G-2 回填，2026-11-20；阶段 UAT 待 `/gsd-verify-work 5`） |
+| v1.1 Phase 5 | ✅ 13/13 计划完成 + 阶段 UAT 通过（05-01 校验器 / 05-02 写盘闸门 / 05-03 真实语料 / 05-04 COM harness / 05-05 回归套件 / 05-06 收口回写 / 05-07 G-1 闭合 / 05-08 错误契约 / 05-09…05-13 第二轮基线刷新；`/gsd-verify-work 05` 69/69 通过、验证报告 `passed`，2026-12-03） |
 
 ## 阶段进度
 
@@ -48,7 +47,7 @@ progress:
 | 2 | 动画模板库与效果命名映射 | ✅ 已完成 · 验证通过（2026-11-26 缺口闭合后复验 22/22 must-haves） | 100% |
 | 3 | XML 拼接引擎与触发时序 | 🚧 重规划完成，待执行（2026-11-27：6 个计划 / 6 个 wave，03-01 生成层 → 03-06 收口主验收门；旧轮 4 计划已归档） | 0% |
 | 4 | 幻灯片动画 API、写盘注入与扩展参数 | ✅ 已完成 · 验证通过（2026-11-18，4/4 计划，32/32 must-haves） | 100% |
-| 5 | 静态校验、PowerPoint 实测与回归测试 | ✅ 8/8 计划完成（05-01 … 05-08，阶段 UAT 待 verify-work） | 100% |
+| 5 | 静态校验、PowerPoint 实测与回归测试 | ✅ 13/13 计划完成 · 阶段 UAT 通过（69/69，验证报告 `passed`，2026-12-03） | 100% |
 
 > 注：v1.0 期间曾列过 5 个占位阶段（入场/退场动画、强调动画、触发和计时、测试和文档），因当时范围收缩而取消；上表为 v1.1 的实际阶段结构。
 
@@ -90,8 +89,10 @@ progress:
 ## 下一步行动
 
 ```
-/gsd-execute-phase 3
+/gsd-complete-milestone v1.1
 ```
+
+**2026-12-03 Phase 5 阶段 UAT 已通过（69/69）：** `/gsd-verify-work 05` 完成 —— 6 条人工项全部由人签核通过（accel/decel 节奏观感 / WPS 兼容性「wps 中正常」/ 放映级播放观感 / 退场终态可见性 / autoRev 真实倒放 / 强调族段落构建观感），另加 1 条本轮新增的 **Cold Start Smoke Test**（清空 dist 后 `npm run build:node` → 新进程 require → 写出含动画的 .pptx 且 `validateAnimations()` ok=true）与 62 条 `source: automated` 的 coverage 行。机器面本轮全部实跑复核：`node tests/run-all.cjs` 17 文件 / 0 失败、COM 186 条断言 / 0 失败、COM `--full` 192 条 / 0 失败（108 页 / 111 效果 / triggerType {click:109,with:2,after:0}）、`gen:animations:check` 退出码 0、`tsc --noEmit` 退出码 0、审计 53 项 / 回归 61 checks / 退场可见性 23 项全绿。验证报告 `05-VERIFICATION.md` 已由 `human_needed` 规范化为 `passed`，`phase uat-passed --require-verification` ⇒ passed=true / 69 checks / 0 blockers。
 
 Phase 3「XML 拼接引擎与触发时序」已于 2026-11-27 按 104 页 WPS 语料重建口径重规划为 **6 个计划 / 6 个 wave**（03-01 生成层 → 03-02 拼装层 → 03-03 公开面 → 03-04 核心行为套件 → 03-05 退役面套件 → 03-06 主验收门），规划门已全绿（计划结构校验 6/6、决策覆盖 39/39、失败方向校验 15/15、需求覆盖 9/9、事后缺口分析 48/48）。下一步执行 `/gsd-execute-phase 3`；旧轮（2026-11-17 的 4 计划轮）已作废并归档至 `.planning/archive/phase-03-2026-11-17/`，其阶段验证报告 `human_needed` / `stale`，随新一轮重签。
 
@@ -177,12 +178,12 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 
 ## Current Position
 
-Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 13 of 13 (05-13 done — Wave 12 complete)
+Phase: 05
+Plan: Not started
 Total Plans in Phase: 13
-Status: All 13 plans executed — pending phase verification / UAT sign-off
-Last activity: 2026-12-03 — 05-13 complete (四份活规划文档基线刷新 + Phase 3 九项 pending UAT 逐条重判定 + 6 条人工 UAT 项登记带验收步骤)
-Last Activity Description: 05-13 delivered — D5-01 库容口径刷成 103 条模板 / 103 个实例键 / 104 页语料（PROJECT / ROADMAP / REQUIREMENTS / STATE 四份活文档逐行刷，首轮 168 与 demo 122/134 逐条标注已作废）；D5-02 117 保留为外部文档 animation-format.md 的效果名数、标注不作回归基准；D5-03 demo 基线刷成 108 页 / 111 效果并注明来自共享基线模块；D5-15 / D5-16 两条被本轮实测改写的旧结论在 STATE.md 已知限制段更正（COM 只读得出效果级 cTn 上的曲线、族判定改读产物 XML 的 presetClass）；D5-17 Phase 3 的 9 项 pending UAT 逐条重判定（6 项机器化 / 2 项 retired / 人眼部分转人工 UAT），6 条人工 UAT 项在 05-VALIDATION.md 各带 1)/2)/3) 三个编号验收步骤；本轮只改 .planning/** 下的文档，零代码改动；全量 17 文件 0 失败；gen:animations:check exit 0；tsc --noEmit 退出码 0
+Status: All phases complete
+Last activity: 2026-12-03 — Phase 05 complete
+Last Activity Description: Phase 05 complete
 
 Progress: [████████████████████████] 29/29 plans ([██████████] 100%)
 
@@ -197,7 +198,7 @@ Progress: [███████████████████████
 ## Session
 
 **Last session:** 2026-12-03T05:52:57.000Z
-**Stopped at:** Completed 05-13-PLAN.md
+**Stopped at:** Phase 05 complete — all phases complete
 **Resume file:** None
 
 ## Performance Metrics
