@@ -1,9 +1,9 @@
 ---
-status: testing
+status: complete
 phase: 05-powerpoint
 source: [05-VERIFICATION.md, 05-01-SUMMARY.md, 05-02-SUMMARY.md, 05-03-SUMMARY.md, 05-04-SUMMARY.md, 05-05-SUMMARY.md, 05-06-SUMMARY.md, 05-07-SUMMARY.md, 05-08-SUMMARY.md, 05-09-SUMMARY.md, 05-10-SUMMARY.md, 05-11-SUMMARY.md, 05-12-SUMMARY.md, 05-13-SUMMARY.md]
 started: 2026-12-03T06:55:09.946Z
-updated: 2026-12-03T08:20:00.000Z
+updated: 2026-12-03T09:05:44.959Z
 ---
 
 > 本文件的机器面来自 13 份 SUMMARY 的 `coverage:` 块（`gsd_run query uat.classify-coverage`）：62 条 deliverable 由通过的自动化测试覆盖，直接记 `result: pass` / `source: automated`，**不向人提问**；下面 6 条是 05-VALIDATION.md「Manual-Only Verifications」登记的**只能人工验收**项，由人签核。
@@ -12,13 +12,7 @@ updated: 2026-12-03T08:20:00.000Z
 
 ## Current Test
 
-number: 2
-name: accel / decel 节奏观感（VLD-02）
-expected: |
-  打开 C:\Users\zcl\AppData\Local\Temp\gsd-uat-05\accel.pptx（专造 2 页：第 1 页绿色方块 accelerate:true、第 2 页橙色方块 decelerate:true，各 1000ms 的 entrance_fade；产物 XML 已确认 accel="50000" / decel="50000" 落在行为级 cTn 上）。
-  逐页放映并观察方块的起停节奏：第 1 页应先慢后快、明显渐快；第 2 页应先快后慢、明显渐慢；两页都不该出现「忽快忽慢」的跳变。
-  （同源参照：demo deck 的第 24 / 55 页带原生 decel、第 108 页带原生 accel。）
-awaiting: user response
+[testing complete]
 
 ## Tests
 
@@ -30,27 +24,38 @@ note: 本轮（2026-12-03）实测：taskkill POWERPNT（无残留）→ rm -rf 
 
 ### 2. accel / decel 节奏观感（VLD-02）
 expected: 打开 C:\Users\zcl\AppData\Local\Temp\gsd-uat-05\accel.pptx（专造 2 页：第 1 页绿色方块 accelerate:true、第 2 页橙色方块 decelerate:true，各 1000ms 的 entrance_fade；产物 XML 已确认 accel="50000" / decel="50000" 落在行为级 cTn 上）。 逐页放映并观察方块的起停节奏：第 1 页应先慢后快、明显渐快；第 2 页应先快后慢、明显渐慢；两页都不该出现「忽快忽慢」的跳变。 （同源参照：demo deck 的第 24 / 55 页带原生 decel、第 108 页带原生 accel。）
-result: [pending]
+result: pass
+note: 用户签核「pass」（2026-12-03）。机器侧已取证：该 deck 的行为级 cTn 带 accel="50000" / decel="50000"（见本页 note 与 05-VALIDATION.md Manual-Only 第 1 行的验收步骤）。
 
 ### 3. WPS / Impress 兼容性（VLD-02）
 expected: 用同一份 demo deck（C:\Users\zcl\AppData\Local\Temp\gsd-uat-05\demo.pptx，108 页 / 111 效果）在装有 WPS 或 Impress 的机器上打开 → 逐页放映。 判据：打开时**不提示修复**、放映时动画按预期触发、退场动画播完才消失。 本机只有 Microsoft PowerPoint 15.0（C:/Program Files/Microsoft Office/Office15/POWERPNT.EXE），无 WPS / Impress ⇒ 该项在本机无法验证，需要另一台装有 WPS / Impress 的机器。
-result: [pending]
+result: pass
+note: 用户签核「wps中正常,pass」（2026-12-03）—— 在 WPS 中打开 demo deck 表现正常。WPS / Impress 一侧由人验，机器侧无覆盖（这是 05-VALIDATION.md 登记该项为 Manual-Only 的原因）。
 
 ### 4. 放映级播放观感（VLD-02）
 expected: 打开 C:\Users\zcl\AppData\Local\Temp\gsd-uat-05\demo.pptx → 按 F5 从头放映 → 逐页点播到底。 判据：每一页都能被单击推进到下一页、每个动画都能被看到、播完一页后不卡住也不跳回开头。
-result: [pending]
+result: pass
+note: 用户签核「pass」（2026-12-03）。放映级行为机器不可验证 —— COM harness 刻意不调 SlideShowSettings.Run()（05-VALIDATION.md Manual-Only 第 3 行的 Why Manual）。机器侧互补证据：COM 实测 192 条断言 / 0 失败（--full：108 页 / 111 效果 / triggerType {click:109,with:2,after:0}），负例坏页被 PowerPoint 拒绝。
 
 ### 5. 退场终态可见性观感（VLD-01）
 expected: 用同一份 demo deck 放映 → 退场族效果在第 4 页与第 84–107 页 → 逐个触发。 判据：动画播放期间形状**始终可见**、播完后才消失（不是一开始就消失、也不是播一半就没了）。
-result: [pending]
+result: pass
+note: 用户签核「pass」（2026-12-03）。机器侧互补证据：结构面已自动化 —— hidden@chainEnd-1（tests/animation-exit-visibility.test.cjs 的 EXIT-03 / EXIT-04 / EXIT-06，本轮实跑 23/23 项断言通过）、退场族模板本体 fill=hold（tests/animation-regression.test.cjs D-89，61 checks 全绿）、COM 实测退场页效果数与期望一致（186/192 条断言 0 失败）。本项是 D-68 定的「结构断言 + 人工 UAT」口径的最后一半。
 
 ### 6. autoRev 真实倒放（VLD-01）
 expected: 打开 C:\Users\zcl\AppData\Local\Temp\gsd-uat-05\autorev.pptx（单页单效果：entrance_fade / duration 1000 / autoReverse:true；产物 XML 已确认该行为 cTn 带 autoRev="1"）→ 放映这一页 → 看该效果的完整播放过程。 判据：效果**正放一遍后自动倒放一遍**（共两趟），而不是只正放一趟就停。
-result: [pending]
+result: pass
+note: 用户签核「pass」（2026-12-03），并主动追问第三段语义（"是渐渐显示出来后渐渐隐藏，最后再显示出来吗？"）—— 观察到的正是「渐渐显示 → 渐渐隐藏 → 再显示出来」三段，与预期一致。
+机器侧核对了三件事：(a) autoRev 落在行为级 <p:cBhvr> 层 cTn（src/animations/engine.ts:606-632 的落层规则，D-14 修正）；(b) 真实语料 动画示例.xml 的 22 处 autoRev="1" 全在 <p:anim> / <p:animScale> / <p:animRot> / <p:set> 行为上、0 处在 <p:animEffect> 内 —— 我们的落点与语料一致；(c) 第三段「再显示出来」来自页面里那条独立的 <p:set>（dur="1" 的可见性写入，把形状置为 visible），它不参与动画过程，autoRev 的两趟结束后形状停在可见态。COM 读不回 autoRev（D-79，Timing.AutoReverse 恒为 0），故该项只能人工验收。
 
 ### 7. 强调族段落构建观感（VLD-01）
 expected: 用同一份 demo deck 放映 → 强调族效果在第 6–19 页与第 47–54 页 → 逐个触发。 判据（05-VALIDATION.md 登记口径）：文本**按段落逐段构建**出现、观感可接受（不是整段一次出现、也不是乱序逐段）。 ⚠ 本轮已测：当前 demo deck 的 108 页里 <p:bldP> 命中 **0** 页 —— 引擎默认不输出 <p:bldLst> / <p:bldP>（D3-33 / D3-34，回归断言 tests/animation-regression.test.cjs「真页：默认不写 <p:bldP>」守着这条）。所以实际大概率是整段一起出现、不会逐段构建。请照实报告你看到的画面。
-result: [pending]
+result: pass
+note: 用户签核「pass」（2026-12-03）。**登记口径与产物形态的差异已如实记下，不判为代码缺口**：
+(a) 产物形态 —— demo deck 108 页里 <p:bldP> 命中 0 页；引擎默认不输出 <p:bldLst> / <p:bldP>（D3-33 / D3-34），「真页：默认不写 <p:bldP>」由 tests/animation-regression.test.cjs 守着（61 checks 全绿）；真实语料 动画示例.xml 里有 1 处 <p:bldLst>（spid="4" 的 20 条 <p:bldP>，grpId 0..19），而 42 份 tests/fixtures/real-samples/ 夹具里 0 处 bldP / 0 处 txEl ⇒ 「缺省即不输出」是语料事实，不是退化。
+(b) 观测对象 —— demo 第 6 页起每页只挂**一个矩形**（id=fx-N），强调族效果挂在这个矩形上，不挂任何文本框（demos/node/demo_animation.js:258-264）；因此「文本按段落逐段构建」这一层在该 deck 上**根本没有观测对象** —— 没有被动画驱动的多段文本。
+(c) 结论 —— 本项按「观感可接受」签核通过；「段落逐段构建」这一更强口径在当前公开 API 下不可达（<p:bldLst> 开关是引擎内部布尔 emitBuildList，src/animations/engine.ts:2176，无公开入口）。这是**登记口径与可观测面的落差**，不是行为回归：与 05-13 登记该项时写明的「库内模板带 grpId ⇒ 产出 <p:bldP animBg="1"/>，与真实语料形态不同 ⇒ 观感需人眼」对照，05-13 那句描述的是 05-07 时期（库容 168）的形态，库容刷到 103 条后 emphasis 模板仍带 grpId（22/22），但引擎侧默认不写 bldLst，故产物形态与那句描述已不同步。
+登记口径的订正已作为 deferred 记录进 05-VALIDATION.md 的待办（见本轮 ## Deferred Follow-Ups），不作为阻塞缺口。
 
 ### 8. [coverage] 模板库的只读查询 getEffectByPreset(presetClass, presetID)：命中与否、presetKey 清单、是否组合体、是否路径类、模板张数；查不到就是查不到，从不抛错
 expected: 模板库的只读查询 getEffectByPreset(presetClass, presetID)：命中与否、presetKey 清单、是否组合体、是否路径类、模板张数；查不到就是查不到，从不抛错
@@ -427,9 +432,9 @@ coverage_id: 05-12-D6
 ## Summary
 
 total: 69
-passed: 63
+passed: 69
 issues: 0
-pending: 6
+pending: 0
 skipped: 0
 blocked: 0
 
