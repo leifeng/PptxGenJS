@@ -241,6 +241,14 @@ function compareDeck(label, json, expected) {
       }
       check(`${where} trigger`, actual.trigger, expectedEffect.trigger);
       check(`${where} family`, actual.family, expectedEffect.family);
+      // D5-16（来源断言）：族必须来自**产物 XML** 的 presetClass，不是 EffectType
+      // 数值区间 ⇒ 每个 effect 条目都要带一个非空且合法的 presetClass。
+      checkTrue(
+        `${where} presetClass 来自产物 XML（取值合法）`,
+        typeof actual.presetClass === 'string' &&
+          ['entr', 'emph', 'exit', 'path'].indexOf(actual.presetClass) !== -1,
+        `presetClass=${JSON.stringify(actual.presetClass)}`
+      );
       checkTrue(`${where} targetShape 非空`, actual.targetShape === true, 'D-62：只判非空');
       if (expectedEffect.durationMachineVerifiable !== false && expectedEffect.durationMs !== null) {
         checkTrue(
@@ -279,6 +287,28 @@ function compareDeck(label, json, expected) {
     }
   }
   check(`${label}：总效果数与期望一致`, comEffects, expected.totalEffects);
+
+  // D5-16（鉴别力断言）：emphasis_blink 的族是 attention，而它的 EffectType 是 0
+  // —— 证明族**不是**由 EffectType 数值区间推出来的（0..51 的旧启发式会判成 in）。
+  const blinkPage = expected.pages.find((page) =>
+    page.effects.some((effect) => effect.effect === 'emphasis_blink')
+  );
+  const blinkExpected = blinkPage
+    ? blinkPage.effects.find((effect) => effect.effect === 'emphasis_blink')
+    : null;
+  if (blinkExpected) {
+    const blinkActual = json.slides[blinkPage.pageNumber - 1].effects[blinkExpected.index];
+    checkTrue(
+      `${label}：emphasis_blink 的族是 attention（不靠 EffectType 数值区间）`,
+      blinkActual.family === 'attention',
+      `family=${JSON.stringify(blinkActual.family)} presetClass=${JSON.stringify(blinkActual.presetClass)}`
+    );
+    check(
+      `${label}：emphasis_blink 的 effectType 读数是 0（族与它无关）`,
+      blinkActual.effectType,
+      0
+    );
+  }
 }
 
 /**

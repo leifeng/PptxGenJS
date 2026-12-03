@@ -13,7 +13,9 @@
 #      stderr），调用方只需 JSON.parse(stdout) 即可得到全部结构化结果；
 #   4. 不执行任何动态构造的命令串；外部输入（-PptxPath / -ReportPath）
 #      只作为参数与字面量使用；
-#   5. 不做放映（不调用 SlideShowSettings.Run），避免需要交互桌面。
+#   5. 不做放映（不调用 SlideShowSettings.Run），避免需要交互桌面；
+#   6. 族判定来自**产物 XML** 的 presetClass（自己解 pptx 读 slideN.xml），
+#      不用 EffectType 数值区间启发式（D5-16）。
 #
 # 用法（一整行写，不用行连续符）：
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/com-verify.ps1 -PptxPath <deck.pptx> [-ReportPath <report.json>] [-Quiet]
@@ -41,23 +43,114 @@ function Write-Diag {
 }
 
 <#
-  msoAnimEffect → 四族粗分类区间表（D-75 / D-76）。
-  本表只存在于本脚本内：不进库代码、不进期望清单。
-  口径（Office 15 实测校准，fixture 逐条核对）：
-    - 退场效果与入场效果共用 EffectType 数值（fadeOut 与 fadeIn 同为 10），
-      只能靠 Effect.Exit（msoTrue = -1）区分 ⇒ Exit 非 0 一律归 'out'；
-    - path 族实测 EffectType=137 ⇒ 100..199 归 'path'；
-    - attention 族实测 52/59/63/64/75/80/82 ⇒ 52..99 归 'attention'；
-    - 0..51 归 'in'（含个别参数化效果 PowerPoint 映射出的 0）；
-    - >= 200 未实测 ⇒ 'unknown'（保留原始枚举，绝不猜）。
+  产物 XML 的 presetClass → 四个族名（D5-16 的族判定落点）。
+  这 4 项与 src/animations/registry.ts 的 FAMILY_BY_CLASS 逐项一致：
+    entr → in / emph → attention / exit → out / path → path。
+  这**不是**「第三份族映射表」：仓内已有的两份都是「presetClass + presetID」的
+  103 条组合判定表（registry.ts 的注册表条目、generate-fixture.cjs 的
+  FAMILY_BY_PRESET_CLASS）；这里只是 D5-16 要求的那一步「class 名字 → 族名」。
+  认不出的 class 一律返回 'unknown'（保留原始值，绝不猜）。
 #>
-function Get-EffectFamily {
-  param([int]$EffectType, [int]$ExitFlag)
-  if ($ExitFlag -ne 0) { return 'out' }
-  if ($EffectType -ge 100 -and $EffectType -le 199) { return 'path' }
-  if ($EffectType -ge 52 -and $EffectType -le 99) { return 'attention' }
-  if ($EffectType -ge 0 -and $EffectType -le 51) { return 'in' }
-  return 'unknown'
+function Get-FamilyFromPresetClass {
+  param([string]$PresetClass)
+  switch ($PresetClass) {
+    'entr' { return 'in' }
+    'emph' { return 'attention' }
+    'exit' { return 'out' }
+    'path' { return 'path' }
+    default { return 'unknown' }
+  }
+}
+
+<#
+  读一个 zip 条目的全文（读完即释放流与句柄）。
+#>
+function Read-ZipEntryText {
+  param($Entry)
+  $stream = $Entry.Open()
+  $reader = New-Object System.IO.StreamReader($stream)
+  try {
+    return $reader.ReadToEnd()
+  }
+  finally {
+    $reader.Dispose()
+    $stream.Dispose()
+  }
+}
+
+<#
+  自己解开被测 .pptx，逐页读出 presetClass 序列（D5-16 的落点）。
+
+  口径：
+    - 页序 = ppt/presentation.xml 的 sldIdLst（经 ppt/_rels/presentation.xml.rels
+      解析到 ppt/slides/slideN.xml）⇒ 与 PowerPoint 的 Slides.Item(i) 对齐；
+    - 页内顺序 = slideN.xml 的**文档序**里带 presetClass 的行为节点顺序
+      （MainSequence 的顺序与之逐项一致，2026-12-02 实测 14 页 fixture 14/14）；
+    - zip 句柄在函数返回前 Dispose ⇒ 不与后面 COM 以只读方式打开的文件句柄冲突。
+
+  @param {string} PptxPath 被测 .pptx 路径
+  @returns {object[]} 逐页的 { Index, Classes }；Classes 是该页的 presetClass 序列
+#>
+function Get-PptxSlideTimingClasses {
+  param([string]$PptxPath)
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $pages = @()
+  $zip = [System.IO.Compression.ZipFile]::OpenRead($PptxPath)
+  try {
+    # ── 页序：presentation.xml → rels → slideN.xml ──────────────────────
+    $entryNames = @()
+    $presEntry = $zip.GetEntry('ppt/presentation.xml')
+    $relsEntry = $zip.GetEntry('ppt/_rels/presentation.xml.rels')
+    if (($null -ne $presEntry) -and ($null -ne $relsEntry)) {
+      $targets = @{}
+      $relsXml = Read-ZipEntryText $relsEntry
+      foreach ($relMatch in [regex]::Matches($relsXml, '<Relationship\b[^>]*>')) {
+        $idMatch = [regex]::Match($relMatch.Value, 'Id="([^"]+)"')
+        $targetMatch = [regex]::Match($relMatch.Value, 'Target="([^"]+)"')
+        if ($idMatch.Success -and $targetMatch.Success) {
+          $targets[$idMatch.Groups[1].Value] = $targetMatch.Groups[1].Value
+        }
+      }
+      $presXml = Read-ZipEntryText $presEntry
+      foreach ($sldMatch in [regex]::Matches($presXml, '<p:sldId\b[^>]*>')) {
+        $ridMatch = [regex]::Match($sldMatch.Value, 'r:id="([^"]+)"')
+        if (-not $ridMatch.Success) { continue }
+        $rid = $ridMatch.Groups[1].Value
+        if (-not $targets.ContainsKey($rid)) { continue }
+        $target = $targets[$rid]
+        if ($target.StartsWith('/')) { $target = $target.Substring(1) }
+        $entryNames += ('ppt/' + $target)
+      }
+    }
+    # 兜底：presentation.xml 读不出页序时，按 slideN.xml 的编号升序。
+    if ($entryNames.Count -eq 0) {
+      $numbers = @()
+      foreach ($zipEntry in $zip.Entries) {
+        $numMatch = [regex]::Match($zipEntry.FullName, '^ppt/slides/slide([0-9]+)[.]xml$')
+        if ($numMatch.Success) { $numbers += [int]$numMatch.Groups[1].Value }
+      }
+      foreach ($number in ($numbers | Sort-Object)) {
+        $entryNames += ('ppt/slides/slide' + $number + '.xml')
+      }
+    }
+
+    # ── 逐页读 presetClass 序列（文档序） ────────────────────────────────
+    foreach ($entryName in $entryNames) {
+      $classes = @()
+      $entry = $zip.GetEntry($entryName)
+      if ($null -ne $entry) {
+        $xml = Read-ZipEntryText $entry
+        foreach ($classMatch in [regex]::Matches($xml, 'presetClass="([^"]+)"')) {
+          $classes += $classMatch.Groups[1].Value
+        }
+      }
+      $pages += [pscustomobject]@{ Index = $pages.Count + 1; Classes = $classes }
+    }
+    return $pages
+  }
+  finally {
+    $zip.Dispose()
+  }
 }
 
 <#
@@ -91,6 +184,19 @@ if ([string]::IsNullOrWhiteSpace($PptxPath)) {
   exit 2
 }
 
+# ── D5-16：族判定改读**产物 XML** 的 presetClass ────────────────────────
+# 顺序：先把整份 deck 的逐页 presetClass 序列读完并释放 zip 句柄，**再**开
+# PowerPoint —— 避免与被 COM 以只读方式打开的文件句柄互相干扰。
+$slideClasses = @()
+try {
+  $slideClasses = @(Get-PptxSlideTimingClasses -PptxPath $PptxPath)
+  Write-Diag ('xml read: slides={0}' -f $slideClasses.Count)
+}
+catch {
+  $errors += ('xml-read-failed: ' + $_.Exception.Message)
+  Write-Diag ('ERROR: xml-read-failed: ' + $_.Exception.Message)
+}
+
 try {
   # ── 建立 COM 应用（不可用 ⇒ available=false，供调用方判 SKIPPED） ──────
   $app = New-Object -ComObject PowerPoint.Application
@@ -113,20 +219,41 @@ try {
     $slide = $pres.Slides.Item($i)
     $sequence = $slide.TimeLine.MainSequence
     $effects = @()
+    $pageErrors = @()
+    # 该页的 presetClass 序列（来自产物 XML，按文档序）。
+    $pageClasses = @()
+    if ($i -le $slideClasses.Count) {
+      $pageClasses = @($slideClasses[$i - 1].Classes)
+    }
+    # XML 的行为节点数与 COM 的效果数必须一一对应，否则不按位置硬配（D5-16）。
+    $familyMismatch = ($pageClasses.Count -ne $sequence.Count)
+    if ($familyMismatch) {
+      $message = ('family-count-mismatch: page ' + $i + ' (xml ' + $pageClasses.Count + ' vs com ' + $sequence.Count + ')')
+      $pageErrors += $message
+      $errors += $message
+      Write-Diag ('WARN: ' + $message)
+    }
     for ($j = 1; $j -le $sequence.Count; $j++) {
       $effect = $sequence.Item($j)
       $timing = $effect.Timing
       $effectType = [int]$effect.EffectType
-      $exitFlag = 0
-      try { $exitFlag = [int]$effect.Exit } catch { $exitFlag = 0 }
       $trigger = Get-TriggerName -TriggerType ([int]$timing.TriggerType)
       $targetShape = $false
       try { $targetShape = ($null -ne $effect.Shape) } catch { $targetShape = $false }
 
+      # 族来自产物 XML 的 presetClass（D5-16）：不是 EffectType 数值区间。
+      $presetClass = ''
+      $family = 'unknown'
+      if (-not $familyMismatch) {
+        $presetClass = [string]$pageClasses[$j - 1]
+        $family = Get-FamilyFromPresetClass -PresetClass $presetClass
+      }
+
       $effects += [ordered]@{
-        effectType = $effectType
-        family     = (Get-EffectFamily -EffectType $effectType -ExitFlag $exitFlag)
-        trigger    = $trigger
+        effectType  = $effectType
+        presetClass = $presetClass
+        family      = $family
+        trigger     = $trigger
         timing     = [ordered]@{
           duration         = [double]$timing.Duration          # 秒（XML 毫秒 ÷ 1000）
           triggerDelayTime = [double]$timing.TriggerDelayTime  # 秒
@@ -138,7 +265,7 @@ try {
         targetShape = $targetShape                             # D-62：只判非空
       }
     }
-    $slides += [ordered]@{ index = $i; effects = $effects }
+    $slides += [ordered]@{ index = $i; effects = $effects; errors = $pageErrors }
   }
 
   # ── D-55：被测文件是否被 PowerPoint 改写（长度或 mtime 变了 ⇒ 产物有伤） ──
