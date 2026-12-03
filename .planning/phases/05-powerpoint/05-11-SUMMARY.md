@@ -18,9 +18,11 @@ affects: [05-powerpoint, error-contract, animation-validation, code-review, phas
 # Actuals (#2632) — pairs with the plan's `estimate` to calibrate future estimates.
 # Same estimateTokens scale (chars/4 over the realized diff), never a harness token count.
 actuals:
-  tokens: 89
+  tokens: 6805
   tasks: 3
   commits: 3
+plan_head_before: 0e3725e49fd9fb05ed44f404d170e271a7001d45
+plan_head_after: bee6dd5d0043e0e5b76f8b93f8b3087b5f707f27
 
 # Tech tracking
 tech-stack:
