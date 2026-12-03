@@ -2245,8 +2245,15 @@ export function applyAnimationValidation(
   if (!enabled) {
     const skipMessage = `动画静态校验已跳过：第 ${pageNumber} 页（pptx.options.validateAnimations = false）`;
     pushAnimationValidationWarning(slide, skipMessage);
+    // WR-02（05-11）：关闸门时 `ok` 不再恒为 true —— 渲染失败必须如实判为不通过。
+    // `skipped` 与 `ok` 是**两个独立维度**：
+    //   - `skipped` 回答「有没有执行规则」（关闸门 ⇒ 恒为 true）；
+    //   - `ok` 回答「有没有渲染失败」（渲染失败 ⇒ 恒为 false）。
+    // 关闸门 + 渲染成功 ⇒ ok=true + skipped=true；
+    // 关闸门 + 渲染失败 ⇒ ok=false + skipped=true + errors 非空。
+    const hasRenderError = report.errors.length > 0;
     return {
-      ok: true,
+      ok: !hasRenderError,
       pageNumber,
       skipped: true,
       skipReason: skipMessage,

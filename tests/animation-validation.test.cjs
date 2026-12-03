@@ -1300,6 +1300,82 @@ async function runErrorContractSection() {
       message
     );
   }
+
+  // --- 10. 关闸门 + 渲染失败：页级 ok 恒为 false（05-11 WR-02） ---
+  // `skipped`（没执行规则）与 `ok`（有没有渲染失败）是两个独立维度：
+  // 关闸门 + 渲染失败 ⇒ ok=false + skipped=true + skipReason 有值 + errors 非空。
+  {
+    const { pptx, slide } = buildMissingTargetDeck();
+    pptx.options.validateAnimations = false;
+    const report = slide.validateAnimations();
+    check('关闸门 + 渲染失败时页级 ok 是 false', report.ok, false);
+    check('关闸门 + 渲染失败时页级 skipped 是 true', report.skipped, true);
+    checkTrue(
+      '关闸门 + 渲染失败时 skipReason 写「已跳过」',
+      report.skipReason !== null && report.skipReason.indexOf('已跳过') !== -1,
+      String(report.skipReason)
+    );
+    checkTrue(
+      '关闸门 + 渲染失败时 errors 非空',
+      report.errors.length >= 1,
+      'errors.length=' + report.errors.length
+    );
+  }
+
+  // --- 11. 关闸门 + 渲染成功：ok 仍是 true（不回归既有语义）（05-11 WR-02） ---
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('闸门关闭且渲染成功', { id: 'gate-off-ok-body', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('gate-off-ok-body', { effect: 'entrance_fade', duration: 500 });
+    pptx.options.validateAnimations = false;
+    const report = slide.validateAnimations();
+    check('关闸门 + 渲染成功时页级 ok 是 true', report.ok, true);
+    check('关闸门 + 渲染成功时页级 skipped 是 true', report.skipped, true);
+    checkTrue(
+      '关闸门 + 渲染成功时 skipReason 写「已跳过」',
+      report.skipReason !== null && report.skipReason.indexOf('已跳过') !== -1,
+      String(report.skipReason)
+    );
+  }
+
+  // --- 12. 册级汇总在关闸门 + 渲染失败时报渲染错误计数（05-11 WR-02） ---
+  {
+    const { pptx } = buildMissingTargetDeck();
+    pptx.options.validateAnimations = false;
+    const report = pptx.validateAnimations();
+    checkTrue(
+      '关闸门 + 渲染失败时册级 summary 含「渲染错误」',
+      report.summary.indexOf('渲染错误') !== -1,
+      report.summary
+    );
+    checkTrue(
+      '关闸门 + 渲染失败时册级 summary 带错误计数',
+      report.summary.indexOf('项渲染错误') !== -1,
+      report.summary
+    );
+    check('关闸门 + 渲染失败时册级 ok 是 false', report.ok, false);
+    checkTrue(
+      '关闸门 + 渲染失败时册级 errors 非空',
+      report.errors.length >= 1,
+      'errors.length=' + report.errors.length
+    );
+  }
+
+  // --- 13. 册级汇总在无渲染错误时文案不漂移（05-11 WR-02） ---
+  {
+    const pptx = new PptxGenJS();
+    const slide = pptx.addSlide();
+    slide.addText('闸门关闭且无渲染错误', { id: 'gate-off-clean-body', x: 1, y: 1, w: 2, h: 1 });
+    slide.addAnimation('gate-off-clean-body', { effect: 'entrance_fade', duration: 500 });
+    pptx.options.validateAnimations = false;
+    const report = pptx.validateAnimations();
+    checkTrue(
+      '关闸门 + 无渲染错误时册级 summary 不含「渲染错误」',
+      report.summary.indexOf('渲染错误') === -1,
+      report.summary
+    );
+  }
 }
 runGateSection()
   .catch((error) => {

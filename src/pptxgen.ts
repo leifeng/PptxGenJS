@@ -853,7 +853,11 @@ export default class PptxGenJS implements IPresentationProps {
     if (pages.length === 0) {
       summary = '共 0 页，没有可校验的内容。';
     } else if (skipReason !== null) {
-      summary = `${skipReason}，未执行任何规则，共 ${effectTotal} 个动画效果。`;
+      // WR-02（05-11）：跳过分支也报渲染错误计数（与「正常执行」分支同一口径）——
+      // 关闸门时若某页渲染失败，汇总里必须看得见，否则「已跳过」会被读成「没有问题」。
+      // errors.length 为 0 时不加这一段（保持既有文案不漂移）。
+      const errorNote = errors.length > 0 ? `，${errors.length} 项渲染错误` : '';
+      summary = `${skipReason}，未执行任何规则${errorNote}，共 ${effectTotal} 个动画效果。`;
     } else {
       const skippedNote = skippedPages > 0 ? `（其中 ${skippedPages} 页已跳过校验）` : '';
       const errorNote = errors.length > 0 ? `，${errors.length} 项渲染错误` : '';
