@@ -5,17 +5,17 @@ milestone_name: 库内动画支持
 current_phase: 05
 current_phase_name: 静态校验、PowerPoint 实测与回归测试
 status: executing
-stopped_at: Completed 05-11-PLAN.md
-last_updated: "2026-12-03T03:57:43.509Z"
+stopped_at: Completed 05-12-PLAN.md
+last_updated: "2026-12-03T05:17:05.638Z"
 last_activity: 2026-12-03
 last_activity_desc: Phase 05 plan 05-10 complete — env-var gates retired, corpus + zero-chain assertions now always run
-state_head: bee6dd5d0043e0e5b76f8b93f8b3087b5f707f27
+state_head: bbbd32cb7b782c670581fa082b26db8767a947b0
 progress:
   total_phases: 4
   completed_phases: 4
   total_plans: 29
-  completed_plans: 27
-  percent: 93
+  completed_plans: 28
+  percent: 97
 ---
 
 # 项目状态
@@ -171,17 +171,17 @@ Retrospective: .planning/RETROSPECTIVE.md (v1.0, 2026-11-04)
 ## Current Position
 
 Phase: 05 (静态校验、PowerPoint 实测与回归测试) — EXECUTING
-Plan: 11 of 13 (05-11 done; 05-12 next — Wave 11)
+Plan: 13 of 13 (05-12 done; 05-13 next — Wave 12)
 Total Plans in Phase: 13
 Status: Ready to execute
-Last activity: 2026-12-03 — 05-11 complete (WR-01 / WR-02 / WR-03 closed; deferred-items 收口)
-Last Activity Description: 05-11 delivered — WR-01 非动画渲染失败按来源分流（不再被套「动画时序渲染失败」）；WR-02 关闸门时渲染失败 ok=false + 册级 summary 带错误计数；WR-03 注释与当前口径一致 + 方向面/参数面退役被三条断言钉住；deferred-items 三条 WR closed、两条 eslint 债计数更新为实测值；验证 837 项 0 失败 / 全量 17 文件 0 失败 / tsc 干净 / eslint 仍 exit 1（本轮明确不修）
+Last activity: 2026-12-03 — 05-12 complete (COM 族判定改读产物 XML；accel/decel 期望值按实测重生；--full 基线改读共享常量)
+Last Activity Description: 05-12 delivered — D5-16 族判定改由 harness 自己解被测 pptx 读 slideN.xml 的 presetClass（EffectType 数值区间表整条退役；4 项 class→族名换算与 registry.ts 的 FAMILY_BY_CLASS 逐项一致）；D5-15 accel/decel 期望值按 COM 实测重生（行为级 cBhvr 层读回 0 且标机器不可验证、效果级 path_right 读回 0.5；引擎零改动）；D5-14 --full 的页数/效果数改读共享基线模块、triggerType 分布改由产物 XML 与 COM 两侧统计比对；D5-13 门控语义复核未动；实测 175 条断言 / 10 条失败 ⇒ 186 条 / 0 条失败（--full 192 条 / 0 条失败）；全量 17 文件 0 失败；gen:animations:check exit 0；无残留 POWERPNT.EXE
 
-Progress: [█████████████████████░░] 27/29 plans ([█████████░] 93%)
+Progress: [█████████████████████░░] 28/29 plans ([██████████] 97%)
 
 ## Operator Next Steps
 
-- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 11 的 05-12（COM 族判定改读产物 XML `presetClass` + accel/decel 期望值按实测重生 + `--full` 基线），之后 05-13
+- `/gsd-execute-phase 5` — **当前下一步**：继续 Wave 12 的 05-13（四份活规划文档基线刷新 + Phase 3 九项 UAT 逐条重判定 + 人工 UAT 登记）
 - `/gsd-complete-milestone v1.1` — Phase 2-4 全部完成、Phase 4 UAT 28/28 通过并翻为 passed；Phase 5 第二轮尚余 2 个计划
 - `/gsd-verify-work 5` — Phase 5 阶段 UAT 待签：放映观感、WPS / Impress 兼容性（需真实 PowerPoint）
 - `/gsd-execute-phase 3` — Phase 3 已于 2026-11-30 完成（6/6 计划），无需再跑
@@ -189,8 +189,8 @@ Progress: [█████████████████████░░
 
 ## Session
 
-**Last session:** 2026-12-03T03:57:36.448Z
-**Stopped at:** Completed 05-11-PLAN.md
+**Last session:** 2026-12-03T05:17:00.204Z
+**Stopped at:** Completed 05-12-PLAN.md
 **Resume file:** None
 
 ## Performance Metrics
@@ -226,6 +226,7 @@ Progress: [█████████████████████░░
 | Phase 03 P06 | 8 min | 2 tasks | 6 files |
 | Phase 05 P10 | 22 min | 3 tasks | 3 files |
 | Phase 05 P11 | 52min | 3 tasks | 4 files |
+| Phase 05 P12 | 63min | 4 tasks | 4 files |
 
 ## Decisions
 
@@ -380,3 +381,7 @@ Progress: [█████████████████████░░
 - [Phase 05]: WR-03 的修法是改正注释 + 断言退役，不是恢复方向落地（方向面已在 Phase 4 物理退役）；三条退役断言钉行为不钉注释
 - [Phase 05]: 公开类型双写保持原样（src/core-interfaces.ts 与 types/index.d.ts 逐字一致），本轮不改语义注释
 - [Phase 05]: 两条 eslint 存量债本轮明确不修（属另一个计划；Object.hasOwn 一族与仓库 tsconfig 的 lib 冲突，属架构级决定），计数更新为实测值 58 problems / 17 errors / 41 warnings
+- [Phase 05]: D5-16：族判定改由 harness 自己解被测 pptx 读 slideN.xml 的 presetClass，EffectType 数值区间启发式整条退役（05-12 实测落地）
+- [Phase 05]: D5-15：accel/decel 期望值按 COM 实测重生（行为级 cBhvr 层读回 0、效果级 path_right 读回 0.5），cBhvr 层的项标机器不可验证转人工 UAT，引擎零改动（05-12 实测落地）
+- [Phase 05]: D5-14：--full 的页数/效果数改读 demos/node/demo_animation_baseline.cjs，triggerType 分布改由产物 XML 与 COM 两侧统计比对（05-12 实测落地）
+- [Phase 05]: D5-13：COM 套件的环境门控语义不变 —— 不设 PPTX_TEST_COM_RUN ⇒ SKIPPED + 退出码 0，REQUIRED=1 且 COM 不可用 ⇒ 失败（05-12 已复核，代码未动）

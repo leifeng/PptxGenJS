@@ -214,7 +214,7 @@ Each task was committed atomically:
 2. **Task 2: accel/decel 期望值按实测重生 + caliberNotes 标注机器不可验证** - `2e127ce0` (fix)
 3. **Task 3: --full 基线改读共享常量与产物统计** - `d66f68e5` (fix)
 
-**Plan metadata:** `50547133` (docs: complete plan — SUMMARY.md 提交)
+**Plan metadata:** `d66f68e5` (fix: Task 3 —— 最后一个任务提交；本 SUMMARY.md 另有一笔 docs 提交)
 
 _Note: Task 4 是验证与取证任务，不产生文件改动；其结论已并入上面的「实测取证」表与 Task 3 的最终提交。_
 
