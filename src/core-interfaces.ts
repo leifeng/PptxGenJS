@@ -62,7 +62,7 @@ export interface DataOrPathProps {
    * URL or relative path
    *
    * @example 'https://onedrives.com/myimg.png` // retrieve image via URL
-   * @example '/home/gitbrent/images/myimg.png` // retrieve image via local path
+   * @example '/home/<name>/images/myimg.png` // retrieve image via local path
    */
   path?: string;
   /**
@@ -2028,7 +2028,7 @@ export interface PresSlide extends SlideBaseProps {
    * @example { color: 'FF3399' } - hex color
    * @example { color: 'FF3399', transparency:50 } - hex color with 50% transparency
    * @example { path: 'https://onedrives.com/myimg.png` } - retrieve image via URL
-   * @example { path: '/home/gitbrent/images/myimg.png` } - retrieve image via local path
+   * @example { path: '/home/<name>/images/myimg.png` } - retrieve image via local path
    * @example { data: 'image/png;base64,iVtDaDrF[...]=' } - base64 string
    * @since v3.3.0
    */

@@ -1,4 +1,4 @@
-/* PptxGenJS 3.13.2 @ 2026-11-24T07:44:10.270Z */
+/* PptxGenJS 3.13.3 @ 2026-12-04T08:48:59.013Z */
 import JSZip from 'jszip';
 
 /**
@@ -3118,15 +3118,23 @@ function createHyperlinkRels(target, text) {
  *   __SPID__     每个 `<p:spTgt>` 的 spid
  *   __GRPID__    内层 `<p:cTn>` 的 grpId
  *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType
- *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /
- *                p:animClr / p:animMotion）的时长
+ *   __DUR__      单段模板（只有一段参与缩放）的段时长
+ *   __DUR_n__    多段模板第 n 段（0 起）的段时长
  *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`
+ *   __DELAY_n__  多段模板第 n 段（0 起）的段起始延时
+ *   __HIDEDELAY__ 把形状置为 hidden 的那一条 `<p:set>` 的延时
+ *
+ * 段占位符的编号按文档顺序从 0 起，只给**参与缩放**的段编号；
+ * `<p:set dur="1">` 的显隐节点恒为 1ms，不参与缩放，也没有段占位符。
  *
  * 模板主键是实例键（`entrance_fade` / `exit_zoom_out_bottom` …），不是 preset 三元组；
  * 三元组仍然作为 presetId / presetClass / presetSubtype 属性保留在每条模板上。
  * 分表依据是 `presetClass`，不是键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass 是
  * `emph`，所以它们在本文件里（文档 §7.2）。
- * `defaultDuration` 取语料自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。
+ * `defaultDuration` 取整条链的总长（D3-26）；`chainLength` 是链的**跨度**
+ * （参与缩放的各段里 max(该段 delay + 该段 dur)），两者并存、互不覆盖。
+ * `segments` 记每一段的原始 dur 与原始起始延时 —— 引擎按它缩放整条链，
+ * 不在运行期解析模板 XML（D3-27）。
  */
 const entranceTemplates = {
     'entrance_appear': {
@@ -3137,6 +3145,10 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="1" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 1,
+        chainLength: 0,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+        ],
         hasFormula: false,
     },
     'entrance_fly_top': {
@@ -3144,9 +3156,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 1,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_right': {
@@ -3154,9 +3172,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 2,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_up_right': {
@@ -3164,9 +3188,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 3,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_bottom': {
@@ -3174,9 +3204,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 4,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_down_right': {
@@ -3184,9 +3220,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 6,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="6" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="6" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_left': {
@@ -3194,9 +3236,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 8,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_up_left': {
@@ -3204,9 +3252,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 9,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="9" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="9" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fly_down_left': {
@@ -3214,9 +3268,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 2,
         presetSubtype: 12,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="12" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="entr" presetSubtype="12" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="0-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_blinds_vertical': {
@@ -3227,6 +3287,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="3" presetClass="entr" presetSubtype="5" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="blinds(vertical)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_blinds_horizontal': {
@@ -3237,6 +3302,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="3" presetClass="entr" presetSubtype="10" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="blinds(horizontal)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_box_in': {
@@ -3247,6 +3317,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="4" presetClass="entr" presetSubtype="16" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="box(in)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_box_out': {
@@ -3257,6 +3332,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="4" presetClass="entr" presetSubtype="32" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="box(out)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_checkerboard_down': {
@@ -3267,6 +3347,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="5" presetClass="entr" presetSubtype="5" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="checkerboard(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_checkerboard_across': {
@@ -3277,6 +3362,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="5" presetClass="entr" presetSubtype="10" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="checkerboard(across)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_dissolve': {
@@ -3287,6 +3377,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="9" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="dissolve"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fade': {
@@ -3297,6 +3392,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="10" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 500, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_peek_in_top': {
@@ -3304,9 +3404,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 12,
         presetSubtype: 1,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y-#ppt_h*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y-#ppt_h*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_peek_in_right': {
@@ -3314,9 +3420,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 12,
         presetSubtype: 2,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x+#ppt_w*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(left)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x+#ppt_w*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(left)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_peek_in_bottom': {
@@ -3324,9 +3436,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 12,
         presetSubtype: 4,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y+#ppt_h*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(up)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y+#ppt_h*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(up)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_peek_in_left': {
@@ -3334,9 +3452,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 12,
         presetSubtype: 8,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x-#ppt_w*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(right)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="12" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x-#ppt_w*1.125000"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="wipe(right)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_random_bars_vertical': {
@@ -3347,6 +3471,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="14" presetClass="entr" presetSubtype="5" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="randombar(vertical)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_random_bars_horizontal': {
@@ -3357,6 +3486,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="14" presetClass="entr" presetSubtype="10" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="randombar(horizontal)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_split_horizontal_in': {
@@ -3367,6 +3501,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="16" presetClass="entr" presetSubtype="21" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="barn(inVertical)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_split_vertical_in': {
@@ -3377,6 +3516,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="16" presetClass="entr" presetSubtype="26" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="barn(inHorizontal)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_split_horizontal_out': {
@@ -3387,6 +3531,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="16" presetClass="entr" presetSubtype="37" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="barn(outVertical)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_split_vertical_out': {
@@ -3397,6 +3546,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="16" presetClass="entr" presetSubtype="42" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="barn(outHorizontal)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_stretch_top': {
@@ -3404,9 +3558,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 17,
         presetSubtype: 1,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y-#ppt_h/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: true,
     },
     'entrance_stretch_right': {
@@ -3414,9 +3576,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 17,
         presetSubtype: 2,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x+#ppt_w/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: true,
     },
     'entrance_stretch_bottom': {
@@ -3424,9 +3594,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 17,
         presetSubtype: 4,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y+#ppt_h/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: true,
     },
     'entrance_stretch_left': {
@@ -3434,9 +3612,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 17,
         presetSubtype: 8,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_x-#ppt_w/2"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: true,
     },
     'entrance_stretch_across': {
@@ -3444,9 +3630,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 17,
         presetSubtype: 10,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="10" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="17" presetClass="entr" presetSubtype="10" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_strips_up_right': {
@@ -3457,6 +3649,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="18" presetClass="entr" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="strips(upRight)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_strips_down_right': {
@@ -3467,6 +3664,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="18" presetClass="entr" presetSubtype="6" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="strips(downRight)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_strips_up_left': {
@@ -3477,6 +3679,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="18" presetClass="entr" presetSubtype="9" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="strips(upLeft)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_strips_down_left': {
@@ -3487,6 +3694,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="18" presetClass="entr" presetSubtype="12" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="strips(downLeft)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wheel_1': {
@@ -3497,6 +3709,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wheel(1)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wheel_2': {
@@ -3507,6 +3724,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wheel(2)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wheel_3': {
@@ -3517,6 +3739,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="entr" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wheel(3)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wheel_4': {
@@ -3527,6 +3754,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wheel(4)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wheel_8': {
@@ -3537,6 +3769,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wheel(8)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wipe_top': {
@@ -3547,6 +3784,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="entr" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wipe(up)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wipe_right': {
@@ -3557,6 +3799,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="entr" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wipe(right)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wipe_bottom': {
@@ -3567,6 +3814,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="entr" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_wipe_left': {
@@ -3577,6 +3829,11 @@ const entranceTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="entr" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wipe(left)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_zoom_in': {
@@ -3584,9 +3841,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 23,
         presetSubtype: 16,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="16" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="16" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_zoom_out': {
@@ -3594,9 +3857,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 23,
         presetSubtype: 32,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="32" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="32" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_zoom_out_bottom': {
@@ -3604,9 +3873,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 23,
         presetSubtype: 36,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="36" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="(6*min(max(#ppt_w*#ppt_h,.3),1)-7.4)/-.7*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="(6*min(max(#ppt_w*#ppt_h,.3),1)-7.4)/-.7*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+(6*min(max(#ppt_w*#ppt_h,.3),1)-7.4)/-.7*#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="36" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="(6*min(max(#ppt_w*#ppt_h,.3),1)-7.4)/-.7*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="(6*min(max(#ppt_w*#ppt_h,.3),1)-7.4)/-.7*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="1+(6*min(max(#ppt_w*#ppt_h,.3),1)-7.4)/-.7*#ppt_h/2"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_zoom_in_slightly': {
@@ -3614,9 +3891,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 23,
         presetSubtype: 272,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="272" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="2/3*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="2/3*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="272" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="2/3*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="2/3*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_zoom_out_slightly': {
@@ -3624,9 +3907,15 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 23,
         presetSubtype: 288,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="288" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4/3*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4/3*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="288" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4/3*#ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="4/3*#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_zoom_in_center': {
@@ -3634,9 +3923,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 23,
         presetSubtype: 528,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="528" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="700" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="entr" presetSubtype="528" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_bounce': {
@@ -3644,9 +3941,27 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 26,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="26" presetClass="entr" presetSubtype="0" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" tmFilter="0,0; 0.14,0.36; 0.43,0.73; 0.71,0.91; 1.0,1.0"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x-0.25"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" tmFilter="0.0,0.0; 0.25,0.07; 0.50,0.2; 0.75,0.467; 1.0,1.0"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/3"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" tmFilter="0, 0; 0.125,0.2665; 0.25,0.4; 0.375,0.465; 0.5,0.5;  0.625,0.535; 0.75,0.6; 0.875,0.7335; 1,1"><p:stCondLst><p:cond delay="664"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/9"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" tmFilter="0, 0; 0.125,0.2665; 0.25,0.4; 0.375,0.465; 0.5,0.5;  0.625,0.535; 0.75,0.6; 0.875,0.7335; 1,1"><p:stCondLst><p:cond delay="1324"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/27"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" tmFilter="0, 0; 0.125,0.2665; 0.25,0.4; 0.375,0.465; 0.5,0.5;  0.625,0.535; 0.75,0.6; 0.875,0.7335; 1,1"><p:stCondLst><p:cond delay="1656"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/81"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"><p:stCondLst><p:cond delay="650"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="60000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" decel="50000"><p:stCondLst><p:cond delay="676"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"><p:stCondLst><p:cond delay="1312"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="80000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" decel="50000"><p:stCondLst><p:cond delay="1338"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"><p:stCondLst><p:cond delay="1642"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="90000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" decel="50000"><p:stCondLst><p:cond delay="1668"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"><p:stCondLst><p:cond delay="1808"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="95000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" decel="50000"><p:stCondLst><p:cond delay="1834"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="26" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" tmFilter="0,0; 0.14,0.36; 0.43,0.73; 0.71,0.91; 1.0,1.0"><p:stCondLst><p:cond delay="__DELAY_1__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x-0.25"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" tmFilter="0.0,0.0; 0.25,0.07; 0.50,0.2; 0.75,0.467; 1.0,1.0"><p:stCondLst><p:cond delay="__DELAY_2__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/3"><p:val><p:fltVal val="0.5"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_3__" tmFilter="0, 0; 0.125,0.2665; 0.25,0.4; 0.375,0.465; 0.5,0.5;  0.625,0.535; 0.75,0.6; 0.875,0.7335; 1,1"><p:stCondLst><p:cond delay="__DELAY_3__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/9"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_4__" tmFilter="0, 0; 0.125,0.2665; 0.25,0.4; 0.375,0.465; 0.5,0.5;  0.625,0.535; 0.75,0.6; 0.875,0.7335; 1,1"><p:stCondLst><p:cond delay="__DELAY_4__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/27"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_5__" tmFilter="0, 0; 0.125,0.2665; 0.25,0.4; 0.375,0.465; 0.5,0.5;  0.625,0.535; 0.75,0.6; 0.875,0.7335; 1,1"><p:stCondLst><p:cond delay="__DELAY_5__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_y-sin(pi*$)/81"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_6__"><p:stCondLst><p:cond delay="__DELAY_6__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="60000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_7__" decel="50000"><p:stCondLst><p:cond delay="__DELAY_7__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_8__"><p:stCondLst><p:cond delay="__DELAY_8__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="80000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_9__" decel="50000"><p:stCondLst><p:cond delay="__DELAY_9__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_10__"><p:stCondLst><p:cond delay="__DELAY_10__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="90000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_11__" decel="50000"><p:stCondLst><p:cond delay="__DELAY_11__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_12__"><p:stCondLst><p:cond delay="__DELAY_12__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="95000"/></p:animScale><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR_13__" decel="50000"><p:stCondLst><p:cond delay="__DELAY_13__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:to x="100000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
-        defaultDuration: 580,
+        defaultDuration: 1822,
+        chainLength: 2000,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 580, delay: 0, scales: true },
+            { dur: 1822, delay: 0, scales: true },
+            { dur: 664, delay: 0, scales: true },
+            { dur: 664, delay: 664, scales: true },
+            { dur: 332, delay: 1324, scales: true },
+            { dur: 164, delay: 1656, scales: true },
+            { dur: 26, delay: 650, scales: true },
+            { dur: 166, delay: 676, scales: true },
+            { dur: 26, delay: 1312, scales: true },
+            { dur: 166, delay: 1338, scales: true },
+            { dur: 26, delay: 1642, scales: true },
+            { dur: 166, delay: 1668, scales: true },
+            { dur: 26, delay: 1808, scales: true },
+            { dur: 166, delay: 1834, scales: true },
+        ],
         hasFormula: true,
     },
     'entrance_ascend': {
@@ -3654,9 +3969,16 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 42,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="42" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y+.1"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="42" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y+.1"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 1000,
+        chainLength: 1000,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 1000, delay: 0, scales: true },
+            { dur: 1000, delay: 0, scales: true },
+            { dur: 1000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_fadedswivel': {
@@ -3664,9 +3986,16 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 45,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="45" presetClass="entr" presetSubtype="0" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_w*sin(2.5*pi*$)"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="45" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla="#ppt_w*sin(2.5*pi*$)"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="1"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 2000, delay: 0, scales: true },
+            { dur: 2000, delay: 0, scales: true },
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: true,
     },
     'entrance_descend': {
@@ -3674,9 +4003,16 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 47,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="47" presetClass="entr" presetSubtype="0" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y-.1"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="47" presetClass="entr" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="#ppt_y-.1"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_y"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 1000,
+        chainLength: 1000,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 1000, delay: 0, scales: true },
+            { dur: 1000, delay: 0, scales: true },
+            { dur: 1000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spinner': {
@@ -3684,9 +4020,17 @@ const entranceTemplates = {
         presetClass: 'entr',
         presetId: 49,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="49" presetClass="entr" presetSubtype="0" decel="100000" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.rotation</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="360"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="0"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="49" presetClass="entr" presetSubtype="0" decel="100000" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="visible"/></p:to></p:set><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="0"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="#ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.rotation</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:fltVal val="360"/></p:val></p:tav><p:tav tm="100000"><p:val><p:fltVal val="0"/></p:val></p:tav></p:tavLst></p:anim><p:animEffect transition="in" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_3__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 1, delay: 0, scales: false },
+            { dur: 500, delay: 0, scales: true },
+            { dur: 500, delay: 0, scales: true },
+            { dur: 500, delay: 0, scales: true },
+            { dur: 500, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
 };
@@ -3702,15 +4046,23 @@ const entranceTemplates = {
  *   __SPID__     每个 `<p:spTgt>` 的 spid
  *   __GRPID__    内层 `<p:cTn>` 的 grpId
  *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType
- *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /
- *                p:animClr / p:animMotion）的时长
+ *   __DUR__      单段模板（只有一段参与缩放）的段时长
+ *   __DUR_n__    多段模板第 n 段（0 起）的段时长
  *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`
+ *   __DELAY_n__  多段模板第 n 段（0 起）的段起始延时
+ *   __HIDEDELAY__ 把形状置为 hidden 的那一条 `<p:set>` 的延时
+ *
+ * 段占位符的编号按文档顺序从 0 起，只给**参与缩放**的段编号；
+ * `<p:set dur="1">` 的显隐节点恒为 1ms，不参与缩放，也没有段占位符。
  *
  * 模板主键是实例键（`entrance_fade` / `exit_zoom_out_bottom` …），不是 preset 三元组；
  * 三元组仍然作为 presetId / presetClass / presetSubtype 属性保留在每条模板上。
  * 分表依据是 `presetClass`，不是键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass 是
  * `emph`，所以它们在本文件里（文档 §7.2）。
- * `defaultDuration` 取语料自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。
+ * `defaultDuration` 取整条链的总长（D3-26）；`chainLength` 是链的**跨度**
+ * （参与缩放的各段里 max(该段 delay + 该段 dur)），两者并存、互不覆盖。
+ * `segments` 记每一段的原始 dur 与原始起始延时 —— 引擎按它缩放整条链，
+ * 不在运行期解析模板 XML（D3-27）。
  */
 const emphasisTemplates = {
     'emphasis_grow_shrink_grow_both': {
@@ -3721,6 +4073,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="150000" y="150000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_grow_horizontal': {
@@ -3731,6 +4087,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="150000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_grow_vertical': {
@@ -3741,6 +4101,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="100000" y="150000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_huge_both': {
@@ -3751,6 +4115,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="400000" y="400000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_huge_horizontal': {
@@ -3761,6 +4129,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="400000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_huge_vertical': {
@@ -3771,6 +4143,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="100000" y="400000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_shrink_both': {
@@ -3781,6 +4157,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="50000" y="50000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_shrink_horizontal': {
@@ -3791,6 +4171,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="50000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_shrink_vertical': {
@@ -3801,6 +4185,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="100000" y="50000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_tiny_both': {
@@ -3811,6 +4199,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="25000" y="25000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_tiny_horizontal': {
@@ -3821,6 +4213,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="25000" y="100000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_grow_shrink_tiny_vertical': {
@@ -3831,6 +4227,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="6" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animScale><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr><p:by x="100000" y="25000"/></p:animScale></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_full_ccw': {
@@ -3841,6 +4241,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="-21600000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_full_cw': {
@@ -3851,6 +4255,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="21600000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_half_ccw': {
@@ -3861,6 +4269,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="-10800000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_half_cw': {
@@ -3871,6 +4283,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="10800000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_quarter_ccw': {
@@ -3881,6 +4297,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="-5400000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_quarter_cw': {
@@ -3891,6 +4311,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="5400000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_two_turns_ccw': {
@@ -3901,6 +4325,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="-43200000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'entrance_spin_two_turns_cw': {
@@ -3911,6 +4339,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="8" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="43200000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 2000,
+        chainLength: 2000,
+        segments: [
+            { dur: 2000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_teeter': {
@@ -3918,9 +4350,17 @@ const emphasisTemplates = {
         presetClass: 'emph',
         presetId: 32,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="32" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="120000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="0"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="-240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="140"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="280"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="-240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="420"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="120000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"><p:stCondLst><p:cond delay="560"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="32" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animRot by="120000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_0__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="-240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_1__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_2__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="-240000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_3__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_3__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot><p:animRot by="120000"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_4__" fill="hold"><p:stCondLst><p:cond delay="__DELAY_4__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>r</p:attrName></p:attrNameLst></p:cBhvr></p:animRot></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
-        defaultDuration: 70,
+        defaultDuration: 560,
+        chainLength: 700,
+        segments: [
+            { dur: 70, delay: 0, scales: true },
+            { dur: 140, delay: 140, scales: true },
+            { dur: 140, delay: 280, scales: true },
+            { dur: 140, delay: 420, scales: true },
+            { dur: 140, delay: 560, scales: true },
+        ],
         hasFormula: false,
     },
     'emphasis_blink': {
@@ -3931,6 +4371,10 @@ const emphasisTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="35" presetClass="emph" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="discrete" valueType="str"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="hidden"/></p:val></p:tav><p:tav tm="50000"><p:val><p:strVal val="visible"/></p:val></p:tav></p:tavLst></p:anim></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 1000,
+        chainLength: 1000,
+        segments: [
+            { dur: 1000, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
 };
@@ -3946,15 +4390,23 @@ const emphasisTemplates = {
  *   __SPID__     每个 `<p:spTgt>` 的 spid
  *   __GRPID__    内层 `<p:cTn>` 的 grpId
  *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType
- *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /
- *                p:animClr / p:animMotion）的时长
+ *   __DUR__      单段模板（只有一段参与缩放）的段时长
+ *   __DUR_n__    多段模板第 n 段（0 起）的段时长
  *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`
+ *   __DELAY_n__  多段模板第 n 段（0 起）的段起始延时
+ *   __HIDEDELAY__ 把形状置为 hidden 的那一条 `<p:set>` 的延时
+ *
+ * 段占位符的编号按文档顺序从 0 起，只给**参与缩放**的段编号；
+ * `<p:set dur="1">` 的显隐节点恒为 1ms，不参与缩放，也没有段占位符。
  *
  * 模板主键是实例键（`entrance_fade` / `exit_zoom_out_bottom` …），不是 preset 三元组；
  * 三元组仍然作为 presetId / presetClass / presetSubtype 属性保留在每条模板上。
  * 分表依据是 `presetClass`，不是键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass 是
  * `emph`，所以它们在本文件里（文档 §7.2）。
- * `defaultDuration` 取语料自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。
+ * `defaultDuration` 取整条链的总长（D3-26）；`chainLength` 是链的**跨度**
+ * （参与缩放的各段里 max(该段 delay + 该段 dur)），两者并存、互不覆盖。
+ * `segments` 记每一段的原始 dur 与原始起始延时 —— 引擎按它缩放整条链，
+ * 不在运行期解析模板 XML（D3-27）。
  */
 const exitTemplates = {
     'exit_fly_top': {
@@ -3962,9 +4414,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 1,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_right': {
@@ -3972,9 +4431,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 2,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_up_right': {
@@ -3982,9 +4448,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 3,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_bottom': {
@@ -3992,9 +4465,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 4,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_x"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_down_right': {
@@ -4002,9 +4482,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 6,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="6" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="6" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_left': {
@@ -4012,9 +4499,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 8,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="ppt_y"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_up_left': {
@@ -4022,9 +4516,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 9,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="9" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="9" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fly_down_left': {
@@ -4032,9 +4533,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 2,
         presetSubtype: 12,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="12" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="2" presetClass="exit" presetSubtype="12" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="0-ppt_w/2"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_fade': {
@@ -4042,9 +4550,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 10,
         presetSubtype: 0,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="10" presetClass="exit" presetSubtype="0" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="499"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="10" presetClass="exit" presetSubtype="0" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="fade"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 500, delay: 0, scales: true },
+            { dur: 1, delay: 499, scales: false },
+        ],
+        hiddenDelay: 499,
         hasFormula: false,
     },
     'exit_wheel_1': {
@@ -4052,9 +4566,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 21,
         presetSubtype: 1,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(1)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(1)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_wheel_2': {
@@ -4062,9 +4582,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 21,
         presetSubtype: 2,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(2)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(2)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_wheel_3': {
@@ -4072,9 +4598,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 21,
         presetSubtype: 3,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(3)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="3" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(3)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_wheel_4': {
@@ -4082,9 +4614,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 21,
         presetSubtype: 4,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(4)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(4)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_wheel_8': {
@@ -4092,9 +4630,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 21,
         presetSubtype: 8,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(8)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="21" presetClass="exit" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wheel(8)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_wipe_top': {
@@ -4102,9 +4646,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 22,
         presetSubtype: 1,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="1" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(up)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="499"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="1" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(up)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 500, delay: 0, scales: true },
+            { dur: 1, delay: 499, scales: false },
+        ],
+        hiddenDelay: 499,
         hasFormula: false,
     },
     'exit_wipe_right': {
@@ -4112,9 +4662,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 22,
         presetSubtype: 2,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="2" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(right)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="499"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="2" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(right)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 500, delay: 0, scales: true },
+            { dur: 1, delay: 499, scales: false },
+        ],
+        hiddenDelay: 499,
         hasFormula: false,
     },
     'exit_wipe_bottom': {
@@ -4122,9 +4678,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 22,
         presetSubtype: 4,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="4" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="499"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="4" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(down)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 500, delay: 0, scales: true },
+            { dur: 1, delay: 499, scales: false },
+        ],
+        hiddenDelay: 499,
         hasFormula: false,
     },
     'exit_wipe_left': {
@@ -4132,9 +4694,15 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 22,
         presetSubtype: 8,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="8" fill="hold" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(left)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="499"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="22" presetClass="exit" presetSubtype="8" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animEffect transition="out" filter="wipe(left)"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl></p:cBhvr></p:animEffect><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 500,
+        chainLength: 500,
+        segments: [
+            { dur: 500, delay: 0, scales: true },
+            { dur: 1, delay: 499, scales: false },
+        ],
+        hiddenDelay: 499,
         hasFormula: false,
     },
     'exit_zoom_in': {
@@ -4142,9 +4710,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 23,
         presetSubtype: 16,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="16" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="16" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: true,
     },
     'exit_zoom_out_bottom': {
@@ -4152,9 +4727,17 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 23,
         presetSubtype: 20,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="20" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="(6*min(max(ppt_w*ppt_h,.3),1)-7.4)/-.7*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="(6*min(max(ppt_w*ppt_h,.3),1)-7.4)/-.7*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+(6*min(max(ppt_w*ppt_h,.3),1)-7.4)/-.7*ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="20" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="(6*min(max(ppt_w*ppt_h,.3),1)-7.4)/-.7*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="(6*min(max(ppt_w*ppt_h,.3),1)-7.4)/-.7*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="__ID__" dur="__DUR_2__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="1+(6*min(max(ppt_w*ppt_h,.3),1)-7.4)/-.7*ppt_h/2"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: false,
     },
     'exit_zoom_out': {
@@ -4162,9 +4745,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 23,
         presetSubtype: 32,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="32" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="32" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: true,
     },
     'exit_zoom_in_slightly': {
@@ -4172,9 +4762,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 23,
         presetSubtype: 272,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="272" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4/3*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4/3*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="272" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4/3*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="4/3*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: true,
     },
     'exit_zoom_out_slightly': {
@@ -4182,9 +4779,16 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 23,
         presetSubtype: 288,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="288" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="2/3*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="2/3*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="288" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="2/3*ppt_w"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:strVal val="2/3*ppt_h"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: true,
     },
     'exit_zoom_out_center': {
@@ -4192,9 +4796,18 @@ const exitTemplates = {
         presetClass: 'exit',
         presetId: 23,
         presetSubtype: 544,
-        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="544" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.500000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.500000"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="699"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
+        xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="23" presetClass="exit" presetSubtype="544" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_0__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_w</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_w"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_1__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_h</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_h"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.000000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_2__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_x"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.500000"/></p:val></p:tav></p:tavLst></p:anim><p:anim calcmode="lin" valueType="num"><p:cBhvr additive="base"><p:cTn id="__ID__" dur="__DUR_3__"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0" fmla=""><p:val><p:strVal val="ppt_y"/></p:val></p:tav><p:tav tm="100000" fmla=""><p:val><p:fltVal val="0.500000"/></p:val></p:tav></p:tavLst></p:anim><p:set><p:cBhvr additive="base"><p:cTn id="__ID__" dur="1" fill="hold"><p:stCondLst><p:cond delay="__HIDEDELAY__"/></p:stCondLst></p:cTn><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="hidden"/></p:to></p:set></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 700, delay: 0, scales: true },
+            { dur: 1, delay: 699, scales: false },
+        ],
+        hiddenDelay: 699,
         hasFormula: true,
     },
 };
@@ -4210,15 +4823,23 @@ const exitTemplates = {
  *   __SPID__     每个 `<p:spTgt>` 的 spid
  *   __GRPID__    内层 `<p:cTn>` 的 grpId
  *   __NODETYPE__ 内层 `<p:cTn>` 的 nodeType
- *   __DUR__      行为节点（p:anim / p:animEffect / p:animScale / p:animRot /
- *                p:animClr / p:animMotion）的时长
+ *   __DUR__      单段模板（只有一段参与缩放）的段时长
+ *   __DUR_n__    多段模板第 n 段（0 起）的段时长
  *   __DELAY__    中层与内层的 `<p:cond delay="0"/>`
+ *   __DELAY_n__  多段模板第 n 段（0 起）的段起始延时
+ *   __HIDEDELAY__ 把形状置为 hidden 的那一条 `<p:set>` 的延时
+ *
+ * 段占位符的编号按文档顺序从 0 起，只给**参与缩放**的段编号；
+ * `<p:set dur="1">` 的显隐节点恒为 1ms，不参与缩放，也没有段占位符。
  *
  * 模板主键是实例键（`entrance_fade` / `exit_zoom_out_bottom` …），不是 preset 三元组；
  * 三元组仍然作为 presetId / presetClass / presetSubtype 属性保留在每条模板上。
  * 分表依据是 `presetClass`，不是键名前缀 —— 8 条 `entrance_spin_*` 的 presetClass 是
  * `emph`，所以它们在本文件里（文档 §7.2）。
- * `defaultDuration` 取语料自身的时长（第一个非 `<p:set>` 行为节点的有限 `dur`）。
+ * `defaultDuration` 取整条链的总长（D3-26）；`chainLength` 是链的**跨度**
+ * （参与缩放的各段里 max(该段 delay + 该段 dur)），两者并存、互不覆盖。
+ * `segments` 记每一段的原始 dur 与原始起始延时 —— 引擎按它缩放整条链，
+ * 不在运行期解析模板 XML（D3-27）。
  */
 const pathTemplates = {
     'path_right': {
@@ -4229,6 +4850,10 @@ const pathTemplates = {
         xml: '<p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="indefinite"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" fill="hold"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:par><p:cTn id="__ID__" presetID="63" presetClass="path" presetSubtype="0" accel="50000" decel="50000" fill="hold" grpId="__GRPID__" nodeType="__NODETYPE__"><p:stCondLst><p:cond delay="__DELAY__"/></p:stCondLst><p:childTnLst><p:animMotion origin="layout" path="M 0 0 L 0.25 0 E" pathEditMode="relative" ptsTypes=""><p:cBhvr><p:cTn id="__ID__" dur="__DUR__" fill="hold"/><p:tgtEl><p:spTgt spid="__SPID__"/></p:tgtEl><p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par></p:childTnLst></p:cTn></p:par>',
         source: 'corpus',
         defaultDuration: 700,
+        chainLength: 700,
+        segments: [
+            { dur: 700, delay: 0, scales: true },
+        ],
         hasFormula: false,
     },
 };
@@ -4255,18 +4880,28 @@ const pathTemplates = {
  *     旧的三元组键（`entr:10:0`）不再是键 —— 三元组放在条目的
  *     `presetClass` / `presetId` / `presetSubtype` 字段上，供对照与校验使用。
  *
- * 三道输入守卫继续保留：
+ * 两道输入守卫继续保留：
  *
  *   1. 原型防御 —— 注册表用 `Object.create(null)` 建，查表走
  *      `Object.prototype.hasOwnProperty.call()`，并在查表之前先拒绝
  *      `__proto__` / `constructor` / `prototype`；
- *   2. 家族一致 —— `opts.type` 必须与条目家族一致（文档 §8 第②项）；
- *   3. 参数白名单 —— 本轮白名单为空：任何参数键都报错，值不校验（先过不了键）。
+ *   2. 参数白名单 —— 本轮白名单为空：任何参数键都报错，值不校验（先过不了键）。
+ *
+ * `opts.type` 不读、不验、不采信（D-19 路线 A）：族恒等于条目的 `presetClass`
+ * （`entr`⇒`in`、`emph`⇒`attention`、`exit`⇒`out`、`path`⇒`path`）。上游按 UI
+ * 面板分组给出的 `type` 与 OOXML 家族语义并不对齐 —— 8 条 `entrance_spin_*` 上游
+ * 归 `in`、库内族是 `attention` —— 拿它做校验面只会把上游的分类差异变成渲染前
+ * 的硬失败，而它对渲染结果没有任何影响。
  *
  * 未知名字一律抛错并列出全部可用取值，绝不静默降级到「最接近的」模板（D-15）。
  *
  * 模板正文里带占位符（`__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` /
  * `__DUR__` / `__DELAY__`），引擎回填时必须走 `escapeTemplateValue()`。
+ *
+ * 唯一的非契约兼容符号是转义工具 `escapeTemplateValue`（不属于 6 个契约面，但被
+ * src/slide.ts 与 engine.ts 使用）：它留在**文件末尾**的「非契约兼容层」区块里，
+ * 带一条弃用标注。原先同区块的方向预设表 / 方向参数派生 / 按 presetKey 列参数键 /
+ * 按 presetKey 校验参数四个符号已在本阶段物理删除，调用方已全部迁完（D3-38 / D3-39）。
  */
 /** 家族 ↔ presetClass 的换算（全仓唯一一份；引擎的 `TYPE_TO_PRESET_CLASS` 与之一致）。 */
 const FAMILY_BY_CLASS = {
@@ -4325,151 +4960,80 @@ const VALID_DIRECTIONS = [
     'bottomRight',
 ];
 /**
- * 方向参数的键（旧的写法 B）。
+ * 机器可读的错误码（D-10）。
  *
- * 语料重建后方向不再走参数，这张表只剩报错用途：调用方给的参数里出现这些
- * 键时，错误信息要能指出「方向已折进键名」而不是笼统的「不接受参数」。
+ * 一个码对应一个错误站点：码挂在 `error.code` 上，文案首部带 `[<code>]` 标记，
+ * 两处同时给 —— 下游既能按码分支，也能按文案匹配。
+ *
+ * 本表**不导出**：它是 `registry.ts` 的内部细节；对外契约面仍是 6 个契约符号 +
+ * 5 个非契约兼容符号 = 11 个运行时导出（D-14）。
  */
-const DIRECTION_PARAM_KEYS = [
-    '--ppt-wipe-top',
-    '--ppt-wipe-right',
-    '--ppt-wipe-bottom',
-    '--ppt-wipe-left',
-    '--ppt-peek-x',
-    '--ppt-peek-y',
-    '--ppt-peek-top',
-    '--ppt-peek-right',
-    '--ppt-peek-bottom',
-    '--ppt-peek-left',
-    '--ppt-reveal-pos',
-    '--ppt-strip-angle',
-    '--ppt-motion-x',
-    '--ppt-motion-y',
-];
-/** 参数取值的形状白名单（语料重建后仍保留：presetKey 入口先过键，再过形状）。 */
-const PARAM_VALUE_PATTERNS = [
-    /^-?\d+(\.\d+)?(px|%|deg)?$/,
-    /^var\(--ppt-[a-z0-9-]+\)$/,
-    /^calc\(var\(--ppt-[a-z0-9-]+\) \* -1\)$/,
-    /^-?\d+(\.\d+)?(px|%|deg) -?\d+(\.\d+)?(px|%|deg)$/,
-];
-/** 查看某个参数键是不是方向参数（现在只用于报错措辞）。 */
-function isDirectionParamKey(key) {
-    return DIRECTION_PARAM_KEYS.indexOf(key) !== -1;
-}
-/** 统一错误前缀：`ERROR: <api>() error: <原因>`（D-15）。 */
-function resolverError(api, reason) {
-    return new Error(`ERROR: ${api}() error: ${reason}`);
+const ERROR_CODES = Object.freeze({
+    /** 未知名：效果名不在注册表里。 */
+    UNKNOWN_EFFECT: 'E-ANIM-101',
+    /** 保留名：`__proto__` / `constructor` / `prototype`（原型链防御）。 */
+    RESERVED_NAME: 'E-ANIM-102',
+    /** 家族不符：`opts.type` 与条目家族不一致 —— D-19 路线 A 下定义保留，已无 throw 点。 */
+    TYPE_MISMATCH: 'E-ANIM-103',
+    /** 方向被拒：方向已折进键名，不再单独传。 */
+    DIRECTION_REJECTED: 'E-ANIM-104',
+    /** 参数被拒：白名单为空，任何参数键都不接受。 */
+    PARAMS_REJECTED: 'E-ANIM-105',
+    /** 未知 presetKey：模板键不在四张模板表里。 */
+    UNKNOWN_PRESET_KEY: 'E-ANIM-106',
+    /** 非法 type：不是 in / out / attention / path 四个家族名之一 —— 定义保留，已无 throw 点。 */
+    INVALID_TYPE: 'E-ANIM-107',
+});
+/**
+ * 统一错误出口：`ERROR: <api>() error: [<code>] <原因>`（D-15 + D-10）。
+ *
+ * 给了 `code` 时：文案首部插入 `[<code>]` 标记，并在错误对象上挂 `error.code`；
+ * 没给 `code` 时退回纯文案形态（`ERROR: <api>() error: <原因>`）。
+ *
+ * @param {string} api 出错的 API 名
+ * @param {string} reason 失败原因
+ * @param {string} [code] 机器可读错误码（见 `ERROR_CODES`）
+ * @returns {Error} 构造好的错误对象
+ */
+function resolverError(api, reason, code) {
+    const message = code === undefined
+        ? `ERROR: ${api}() error: ${reason}`
+        : `ERROR: ${api}() error: [${code}] ${reason}`;
+    const error = new Error(message);
+    if (code !== undefined) {
+        error.code = code;
+    }
+    return error;
 }
 /** 把调用方给的取值转义后再放进错误信息，避免回显被当成结构化内容。 */
 function escapeForMessage$2(value) {
     return escapeTemplateValue(typeof value === 'string' ? value : String(value));
 }
-/** 列出全部模板键（= 全部实例键）。 */
-function listPresetKeys() {
-    const keys = [];
-    for (const className of Object.keys(TEMPLATE_TABLES$1)) {
-        for (const key of Object.keys(TEMPLATE_TABLES$1[className])) {
-            keys.push(key);
-        }
-    }
-    return keys.sort();
-}
 /** 未知效果名的错误：必须点名被拒的名字，并列出全部可用效果名（不截断）。 */
 function unknownEffectError(effect) {
     const shown = escapeForMessage$2(effect);
-    const available = listEffects();
     if (typeof effect === 'string' && FORBIDDEN_EFFECT_NAMES.indexOf(effect) !== -1) {
-        return resolverError('resolveEffect', `拒绝保留属性名 "${shown}"：它会顺着原型链伪装成注册表条目（原型防御）。` +
-            `可用效果名（共 ${available.length} 个）：${available.join('、')}`);
+        return resolverError('resolveEffect', `拒绝保留属性名 "${shown}"：它会顺着原型链伪装成注册表条目（原型防御）。\n` +
+            formatAvailableNames('可用效果名'), ERROR_CODES.RESERVED_NAME);
     }
-    return resolverError('resolveEffect', `未知效果名 "${shown}"（效果名大小写敏感；键名形如 entrance_fade、exit_zoom_out_bottom）。` +
-        `可用效果名（共 ${available.length} 个）：${available.join('、')}`);
+    return resolverError('resolveEffect', `未知效果名 "${shown}"（效果名大小写敏感；键名形如 entrance_fade、exit_zoom_out_bottom）。\n` +
+        formatAvailableNames('可用效果名'), ERROR_CODES.UNKNOWN_EFFECT);
 }
 /**
- * 校验并转义参数。
+ * 拒绝参数。
  *
- * 语料重建后每条效果都没有 `paramsRules`（白名单为空），所以这张表只做一件事：
- * 把「该效果不接受参数」说清楚，并区分「方向参数」与普通参数。
+ * D3-38：`params` 面**永久关闭** —— 库内 103 条模板没有参数面，任何参数键都在
+ * 渲染前被拒；错误信息点名调用方传的键，并说明效果参数已折进实例键名。
+ * 空对象视同「未给」，不改变任何输出（PRM-01 的空输入边）。
  */
-function validateParams(effect, entry, params) {
-    const rules = entry.paramsRules || {};
-    const known = Object.keys(rules).sort();
-    return validateParamsCore(rules, params, 'resolveEffect', (key) => isDirectionParamKey(key)
-        ? `效果 "${escapeForMessage$2(effect)}" 的方向已折进动画键名（文档 §5），不再接受方向参数 ` +
-            `"${escapeForMessage$2(key)}"。要换方向请直接换带方向的键名（例：entrance_fly_bottom / exit_zoom_out_right）。`
-        : `效果 "${escapeForMessage$2(effect)}" 不接受参数 "${escapeForMessage$2(key)}"：` +
-            `语料模板把方向、幅度、时长都固化在正文里。该效果支持的参数：${known.length ? known.join('、') : '（无）'}。`);
-}
-/**
- * 参数校验的核心 —— 效果名入口与 presetKey 入口共用同一套取值规则。
- */
-function validateParamsCore(rules, params, api, rejectText) {
-    const escaped = {};
-    for (const key of Object.keys(params)) {
-        if (!Object.prototype.hasOwnProperty.call(rules, key)) {
-            throw resolverError(api, rejectText(key));
-        }
-        const raw = params[key];
-        if (typeof raw !== 'string') {
-            throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 的值必须是字符串，收到 ${typeof raw}（文档 §8：params 的值一律用字符串）。`);
-        }
-        if (/[<>"'\r\n]/.test(raw)) {
-            throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 的值 "${escapeForMessage$2(raw)}" 含非法字符（< > " ' 或换行）。`);
-        }
-        if (!PARAM_VALUE_PATTERNS.some((pattern) => pattern.test(raw))) {
-            throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 的值 "${escapeForMessage$2(raw)}" 形状不合法：` +
-                `只接受裸数字、px、%、deg、var(--ppt-*)、calc(var(--ppt-*) * -1) 或两段坐标（如 "0% 0%"）。`);
-        }
-        const rule = rules[key];
-        if (typeof rule.min === 'number' || typeof rule.max === 'number') {
-            const numeric = /^(-?\d+(?:\.\d+)?)(px|%|deg)?$/.exec(raw);
-            if (!numeric) {
-                throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 需要数值，收到 "${escapeForMessage$2(raw)}"。`);
-            }
-            const value = Number(numeric[1]);
-            if (!Number.isFinite(value)) {
-                throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 的值 "${escapeForMessage$2(raw)}" 不是有限数值。`);
-            }
-            if (typeof rule.min === 'number' && value < rule.min) {
-                throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 的值 ${value} 小于下限 ${rule.min}（文档 §6）。`);
-            }
-            if (typeof rule.max === 'number' && value > rule.max) {
-                throw resolverError(api, `参数 "${escapeForMessage$2(key)}" 的值 ${value} 大于上限 ${rule.max}（文档 §6）。`);
-            }
-        }
-        escaped[key] = escapeTemplateValue(raw);
+function validateParams(effect, params) {
+    const keys = Object.keys(params).sort();
+    if (keys.length === 0) {
+        return {};
     }
-    return escaped;
-}
-/**
- * 取某个 presetKey 上的参数规则。
- *
- * 语料重建后没有参数面：任何 presetKey 都返回空表（错误信息里的「可用参数：无」）。
- */
-function paramsRulesForPresetKey(presetKey) {
-    const rules = {};
-    const entry = getRegistryEntry(presetKey);
-    const entryRules = (entry && entry.paramsRules) || {};
-    for (const key of Object.keys(entryRules)) {
-        rules[key] = entryRules[key];
-    }
-    return rules;
-}
-/**
- * 按 presetKey 校验并转义参数（presetKey 入口的参数面）。
- *
- * 取值规则与效果名入口共用 `validateParamsCore`；键的白名单是该 presetKey 命中的
- * 效果条目的 `paramsRules`（语料重建后为空，因此给任何参数都会报错）。
- */
-function validateParamsForPresetKey(presetKey, params) {
-    const rules = paramsRulesForPresetKey(presetKey);
-    const known = Object.keys(rules).sort();
-    return validateParamsCore(rules, params, 'validateParamsForPresetKey', (key) => isDirectionParamKey(key)
-        ? `presetKey "${escapeForMessage$2(presetKey)}" 的方向已折进键名（文档 §5），不再接受方向参数 ` +
-            `"${escapeForMessage$2(key)}"。`
-        : `presetKey "${escapeForMessage$2(presetKey)}" 不接受参数 "${escapeForMessage$2(key)}"。` +
-            `该 presetKey 可用的参数：${known.length ? known.join('、') : '（无）'}。`);
+    throw resolverError('resolveEffect', `效果 "${escapeForMessage$2(effect)}" 不接受参数 ` +
+        `${keys.map((key) => `"${escapeForMessage$2(key)}"`).join('、')}：` +
+        `库内 103 条模板无参数面；效果参数已折进实例键名（如 entrance_fade_from_bottom）。`, ERROR_CODES.PARAMS_REJECTED);
 }
 /**
  * 查一个效果名的映射条目。
@@ -4490,17 +5054,43 @@ function getRegistryEntry(effect) {
     return ANIMATION_REGISTRY[effect];
 }
 /**
- * 列出效果名。
+ * 渲染「可用名清单」：按名字前缀分族、每族带计数、不截断（D-09 / X-03）。
  *
- * @param {string} [type] 只列某一家族的效果
- * @returns {string[]} 排序后的效果名清单
+ * 分族轴是**名字前缀**（键名第一个下划线之前的片段），不是 presetClass、也不是
+ * type：8 个 `entrance_spin_*` 键的 presetClass 是 emph、type 是 attention，但名字
+ * 前缀是 entrance —— 只有按名字前缀分族，展平后的序列才与 `listEffects()` 的全局
+ * 字典序逐项相同（AC-30）。
+ *
+ * 族序按前缀字典序（emphasis < entrance < exit < path），族内用默认
+ * `Array.prototype.sort()`（禁止 localeCompare，AC-20）。名字集合取自
+ * `ANIMATION_REGISTRY` —— 不另建第二份真相源（D-07）。
+ *
+ * @param {string} label 清单标题（「可用效果名」或「可用 presetKey」）
+ * @returns {string} 多行清单文本
  */
-function listEffects(type) {
+function formatAvailableNames(label) {
     const names = Object.keys(ANIMATION_REGISTRY).sort();
-    if (!type) {
-        return names;
+    const families = new Map();
+    for (const name of names) {
+        const cut = name.indexOf('_');
+        const prefix = cut === -1 ? name : name.slice(0, cut);
+        const bucket = families.get(prefix);
+        if (bucket) {
+            bucket.push(name);
+        }
+        else {
+            families.set(prefix, [name]);
+        }
     }
-    return names.filter((name) => ANIMATION_REGISTRY[name].type === type);
+    const prefixes = Array.from(families.keys()).sort();
+    const lines = [];
+    lines.push(`${label}（共 ${names.length} 个）：`);
+    lines.push(`按名字前缀分族（${prefixes.join(' / ')}），每族一行并标注条数。`);
+    for (const prefix of prefixes) {
+        const bucket = families.get(prefix);
+        lines.push(`  ${prefix}（${bucket.length} 个）：${bucket.join('、')}`);
+    }
+    return lines.join('\n');
 }
 /**
  * 按模板键取模板正文。
@@ -4522,9 +5112,8 @@ function getTemplateByPresetKey(presetKey) {
             }
         }
     }
-    const available = listPresetKeys();
     throw resolverError('getTemplateByPresetKey', `未知 presetKey "${escapeForMessage$2(presetKey)}"（键是实例键，如 entrance_fade；三元组 ` +
-        `entr:10:0 已不再作为键）。可用 presetKey（共 ${available.length} 个）：${available.join('、')}`);
+        `entr:10:0 已不再作为键）。\n` + formatAvailableNames('可用 presetKey'), ERROR_CODES.UNKNOWN_PRESET_KEY);
 }
 /** 把 presetID 归一成一个整数；写法不合法时返回 null（不是 0）。 */
 function normalizePresetID(presetID) {
@@ -4541,40 +5130,15 @@ function normalizePresetID(presetID) {
     return null;
 }
 /**
- * 数模板正文里的行为节点个数。
- *
- * 「行为节点」= 带 `presetID` 的 `<p:cTn>` —— 渲染出来就是一个行为段。
- * 语料里一页一个 clickEffect 节点，因此恒为 1。
- */
-function countBehaviorNodes(xml) {
-    const matches = xml.match(/<p:cTn\b[^>]*\bpresetID=/g);
-    return matches ? matches.length : 0;
-}
-/**
- * 组合体成员模板的键集合。
- *
- * D-13 的旧组合体（backIn* / backOut* / tada）随旧词表退场：注册表里每条都只有
- * 一张模板，所以这张集合恒为空。
- */
-function comboPresetKeys() {
-    const keys = new Set();
-    for (const name of Object.keys(ANIMATION_REGISTRY)) {
-        const entry = ANIMATION_REGISTRY[name];
-        if (entry.presetKeys.length > 1) {
-            for (const presetKey of entry.presetKeys) {
-                keys.add(presetKey);
-            }
-        }
-    }
-    return keys;
-}
-/**
  * 按 (presetClass, presetID) 这一对查模板库。
  *
  * 粒度就是这一对 —— `presetSubtype` **不参与**匹配：同一个 presetID 下的
  * 多个 subtype 全部命中，列在 `presetKeys` 里。
  *
- * `isCombo` 只在模板正文里带 ≥2 个 presetID 节点时为 true（语料是单效果页）。
+ * `isCombo` 的判据是「这一对**命中多于一个注册表实例键**」：语料 1:1 意味着
+ * 每个注册表条目只含一个实例键（所以「组合体成员键集合」恒为空），但一个三元组
+ * 可以命中多个注册表条目（实测 30 个三元组里 18 个如此，如 emph:6 命中 12 个）。
+ * 因此 `isCombo` **不是恒假**，也不是按行为节点计数（并行兄弟段会误报）。
  *
  * 只读查询：不改注册表、不改模板表，也**从不抛错** —— 查不到就是查不到。
  *
@@ -4592,31 +5156,24 @@ function getEffectByPreset(presetClass, presetID) {
     }
     const table = TEMPLATE_TABLES$1[presetClass];
     const presetKeys = [];
-    let isCombo = false;
     for (const key of Object.keys(table)) {
         const template = table[key];
         if (!template || template.presetClass !== presetClass || template.presetId !== wanted) {
             continue;
         }
         presetKeys.push(template.presetKey);
-        if (countBehaviorNodes(template.xml) >= 2) {
-            isCombo = true;
-        }
     }
     if (presetKeys.length === 0) {
         return { found: false, presetKeys: [], isCombo: false, isPath: false, templateCount: 0 };
     }
-    const comboKeys = comboPresetKeys();
-    for (const presetKey of presetKeys) {
-        if (comboKeys.has(presetKey)) {
-            isCombo = true;
-            break;
-        }
-    }
+    // X-01：返回的键清单一律升序（默认 sort()，禁止 localeCompare —— AC-20）。
+    // 只改这里的返回序：生成器的分表顺序一字不动（AC-57）。
+    presetKeys.sort();
     return {
         found: true,
         presetKeys,
-        isCombo,
+        // 三元组命中多于一个实例键 ⇒ 组合体；单一实例键 ⇒ 不是组合体。
+        isCombo: presetKeys.length > 1,
         isPath: presetClass === 'path',
         templateCount: presetKeys.length,
     };
@@ -4624,41 +5181,34 @@ function getEffectByPreset(presetClass, presetID) {
 /**
  * 把效果名解析成模板。
  *
- * 本层只接触 `effect` / `type` / `direction` / `params` 四个输入：
+ * 本层只接触 `effect` / `direction` / `params` 三个输入：
  *
  *   - ① 效果名在注册表里且大小写敏感；
- *   - ② `type` 必须与效果家族一致（文档 §8 第②项）；
+ *   - ② `type` 被**忽略**（D-19 路线 A）：容忍但不生效 —— 不读、不验、不记
+ *     warning，族恒由条目的 `presetClass` 决定（`entr`⇒in、`emph`⇒attention、
+ *     `exit`⇒out、`path`⇒path）；
  *   - ⑧ 方向不再单独写 —— 键名自带方向（文档 §5），传 `direction` 直接报错。
  *
  * 语料重建后没有降级映射、没有组合体、没有参数面：命中就是 1:1。
  *
  * @param {string} effect 效果名（实例键）
- * @param {ResolveOptions} [opts] 选项
+ * @param {ResolveOptions} [opts] 选项；传 `null` 等同于不传（缺省归一，不新增错误码）
  * @returns {ResolveResult} 解析结果
- * @throws {Error} 效果名不存在、type 不匹配、方向或参数不合法时抛错
+ * @throws {Error} 效果名不存在、方向或参数不合法时抛错
  */
-function resolveEffect(effect, opts = {}) {
+function resolveEffect(effect, opts) {
+    const options = opts || {};
     const entry = getRegistryEntry(effect);
     if (!entry) {
         throw unknownEffectError(effect);
     }
-    if (opts.type && opts.type !== entry.type) {
-        throw resolverError('resolveEffect', `效果 "${escapeForMessage$2(effect)}" 属于 "${entry.type}"，却被请求为 "${opts.type}"。` +
-            `type 必须与效果家族一致（文档 §8 第②项；可用 type：in、out、attention、path）。`);
-    }
-    if (opts.direction !== undefined) {
+    if (options.direction !== undefined) {
         throw resolverError('resolveEffect', `效果 "${escapeForMessage$2(effect)}" 的方向已折进动画键名（文档 §5），不再接受 ` +
-            `direction="${escapeForMessage$2(opts.direction)}"。要换方向请直接换带方向的键名` +
-            `（例：entrance_fly_bottom / exit_zoom_out_right）；可用方向取值：${VALID_DIRECTIONS.join('、')}。`);
+            `direction="${escapeForMessage$2(options.direction)}"。要换方向请直接换带方向的键名` +
+            `（例：entrance_fly_bottom / exit_zoom_out_right）；可用方向取值：${VALID_DIRECTIONS.join('、')}。`, ERROR_CODES.DIRECTION_REJECTED);
     }
-    const requested = opts.params || {};
-    const requestedKeys = Object.keys(requested);
-    const requestedDirectionKeys = requestedKeys.filter(isDirectionParamKey);
-    if (requestedDirectionKeys.length > 0) {
-        throw resolverError('resolveEffect', `效果 "${escapeForMessage$2(effect)}" 的方向已折进动画键名（文档 §5），不再接受方向参数 ` +
-            `${requestedDirectionKeys.map((key) => `"${escapeForMessage$2(key)}"`).join('、')}。`);
-    }
-    const validated = validateParams(effect, entry, requested);
+    const requested = options.params || {};
+    const validated = validateParams(effect, requested);
     const result = {
         presetKeys: entry.presetKeys.slice(),
         templates: entry.presetKeys.map((presetKey) => getTemplateByPresetKey(presetKey)),
@@ -4669,11 +5219,23 @@ function resolveEffect(effect, opts = {}) {
     }
     return result;
 }
+/* ==========================================================================
+ * 非契约兼容层（D-13 / D-16 / X-02）
+ *
+ * 本阶段过后，非契约兼容层只剩转义工具 `escapeTemplateValue` 一项（它不属于
+ * 6 个契约面，但被 src/slide.ts 与 engine.ts 使用）。其余四个符号（方向预设表 /
+ * 方向参数派生 / 按 presetKey 列参数键 / 按 presetKey 校验参数）已在本阶段物理
+ * 删除，调用方已全部迁完（D3-38 / D3-39）。
+ * ========================================================================== */
 /**
  * 把调用方给的取值转义成可以安全写进占位符的文本。
  *
  * 回填 `__ID__` / `__SPID__` 等占位符时必须走这里，否则用户数据会被
  * PowerPoint 当成结构解析。
+ *
+ * @deprecated 非契约兼容符号（D-13）：不属于 6 个契约面，只为兼容
+ * src/animations/engine.ts 与 src/slide.ts 的既有导入而保留；物理删除推迟到
+ * Phase 03/04/05（D-16）。
  */
 function escapeTemplateValue(value) {
     return encodeXmlEntities(value === undefined || value === null ? '' : String(value));
@@ -4695,6 +5257,13 @@ function escapeTemplateValue(value) {
  *     前一个触发源。
  *   - D3-09：嵌套效果只保留**含 `presetID=` 的最内层行为 par**；外层
  *     `cond delay="indefinite"` 与中层 `cond delay="0"` 一并丢弃。
+ *   - D3-19 / D3-23 已退役：一个实例键恒定命中**一条**模板（语料里没有
+ *     「一个效果名对应多张模板」的效果）—— 触发层不规划兄弟段，也不给
+ *     同组内的多段效果预留位置。
+ *   - D3-35：`grpId` 按**效果段**递增（从 0 起，页内唯一），不按点击组、
+ *     不按目标形状归并 —— 归组口径与 `grpId` 口径互不相干，本文件只管前者。
+ *   - D3-33 / D3-34：`<p:bldLst>` **默认不输出**，`<p:bldP>` 也就没有 ——
+ *     段落构建表由引擎侧的内部布尔开关控制，触发层不产出它。
  *
  * 本文件只做**结构判断**：谁是组拥有者、模板的三层 par 怎么切、childTnLst 的
  * 内容往哪儿插。它不碰 token 替换（那是 `engine.ts` 的活），也不建索引、不加
@@ -4922,12 +5491,11 @@ function replaceChildTnLstContent(parXml, children, api = 'genXmlAnimation') {
  *     不取第一个、不静默跳过。
  *   - D3-04：引擎自产的错误统一 `ERROR: genXmlAnimation() error: …`；
  *     注册表抛出的错误**原样上抛**，不 catch、不改写前缀。
- *   - D3-05：返回整段完整 `<p:timing>`（tmRoot / mainSeq 骨架 + `<p:tnLst>` +
- *     `<p:bldLst>`），不是片段。
+ *   - D3-05：返回整段完整 `<p:timing>`（tmRoot / mainSeq 骨架 + `<p:tnLst>`），
+ *     不是片段。
  *   - D3-06：id 计数器在每次调用内部完成 —— tmRoot=1、mainSeq=2 固定，
  *     效果相关的 `cTn@id` 从 3 起顺序分配；grpId 从 0 起按**效果段**顺序递增；
  *     计数器不跨调用续接。
- *   - D3-07：`<p:bldLst>` 每**效果段**一条 `<p:bldP spid grpId animBg="1"/>`。
  *   - D3-08：一次调用把整组配置收全 —— 数组按配置顺序拼一棵 `<p:timing>`，
  *     不提供 append 式的增量构建器（拼两棵 `<p:timing>` 是非法的）。
  *   - D3-09：嵌套效果（`meantime` / `auto`）**只保留含 `presetID=` 的最内层
@@ -4941,61 +5509,65 @@ function replaceChildTnLstContent(parXml, children, api = 'genXmlAnimation') {
  *   - D3-14：`delay` 只落最内层行为 par 的 `<p:cond delay="…">`，中层 par 的 cond 固定 0。
  *   - D3-16：`duration` 必填，缺失即报错并给出该模板的 `defaultDuration` 作建议值。
  *   - D3-17：模板的三层 par 骨架原样保留，引擎只做 **token 级**替换 ——
- *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DUR__` /
- *     `__DELAY__` / `__ENDDELAY__`；**不重建任何 `<p:cTn>`**，否则会丢掉模板自带的
- *     accel / decel / nodePh 等属性。
- *   - `__ENDDELAY__` = 动画链**真正结束**前一毫秒 =
- *     `模板内最晚一段的起点 + duration - 1`。真实 PowerPoint 的退场模板把
- *     终态隐藏 `<p:set>` 放在这一刻（9/9 退场样本都是「隐藏时刻 == 链终点 - 1」，
- *     单段样本 dur=500 → delay 499），而不是开头 —— 放在开头会让形状在动画
- *     开始前就消失，肉眼看就是「没效果」；放得太早（多段递进效果只按单段
- *     duration 算）会让形状在动画播到一半时就没了，后半段播在不可见的形状上。
- *   - D3-19 / D3-23：combo 效果（一个效果名对应多张模板，如 `backInDown`
- *     → `entr:2:7` + `entr:54:0`）的各段是**同一个点击组**里的兄弟行为 par
- *     —— 第一段 `nodeType="clickEffect"`，其余段 `nodeType="withEffect"`
- *     （= 同时播放）。每段**各自一个 grpId、各自一条 `<p:bldP>`**：真实
- *     PowerPoint 写出的 clickEffect=grpId 0 / withEffect=grpId 1、
- *     `<p:bldLst>` 里是两条 `<p:bldP spid="2" grpId="0|1"/>`；几段共用一个
- *     grpId 会被 PowerPoint 折叠成**一个**效果（动画窗格只出现一条），
- *     组合体的第二段就永远不播。
+ *     `__ID__` / `__SPID__` / `__GRPID__` / `__NODETYPE__` / `__DELAY__` /
+ *     `__DELAY_n__` / `__DUR__` / `__DUR_n__` / `__HIDEDELAY__`（共 **9** 个）；
+ *     **不重建任何 `<p:cTn>`**，否则会丢掉模板自带的 accel / decel / nodePh 等属性。
+ *   - D3-25 / D3-28：`duration` 是**整条链的总跨度**（SPAN 口径：等于
+ *     `max(该段 delay + 该段 dur)`；在含并行兄弟段的模板上 ≠ 各段时长之和，
+ *     单段模板则相等）。引擎按模板记录里的 `segments` 比例缩放**每一段**
+ *     （连同它的原始起始延时）：逐段四舍五入 → 0ms 抬到 1ms → 差额由决定链
+ *     终点的那一段吸收 ⇒ 渲染后整条链的跨度精确等于用户给的 `duration`。
+ *   - D3-27：缩放用的逐段数据来自**模板记录**（`segments` / `chainLength`），
+ *     引擎**不在运行期解析模板 XML**。
+ *   - D3-29 / D3-30 / D3-31：退场模板把形状置 `hidden` 的那一条 `<p:set>`，
+ *     其延时由引擎按「渲染后链长 - 1ms」**重算**，不再沿用
+ *     语料字面值（499 / 699）；隐藏点靠模板里的 `__HIDEDELAY__` 占位符认出，
+ *     不靠 XML 结构猜测。
+ *     该 `<p:set>` 位于带 `presetID` 的效果 `<p:cTn>` 的 `childTnLst` 内，
+ *     它的 `<p:cond delay>` 是**相对效果起点**的；效果 cTn 自己的 `cond delay`
+ *     已经承担了 `config.delay`，所以这里写的只是相对量。绝对隐藏时刻 =
+ *     效果 cTn 的 delay + 渲染后链长 - 1ms。
+ *   - D3-33 / D3-34：**默认不输出 `<p:bldLst>` / `<p:bldP>`**（真实 PowerPoint
+ *     形状级动画 104/104 页没有 `bldLst`）。`grpId` 仍按效果段分配并写入内层
+ *     `<p:cTn>`，页内唯一；需要 `bldLst` 时由**内部**布尔开关开启（Phase 4
+ *     才对外暴露），开启后与该页 `grpId` 集合双向覆盖。
+ *   - D3-35：`grpId` 按**效果段**递增（从 0 起，页内唯一），不按点击组、
+ *     不按目标形状归并。
+ *   - D3-36：`fill` 保留覆写能力（config 显式给 fill 时按 config 定点覆写），
+ *     **未给时保留模板自带的 `hold`**，不再按家族推导。
  *
- * 三步分工（03-02）：
+ * 库的口径（104 页 WPS 语料重建后的实测值）：
+ *
+ *   - **103** 条模板 / **103** 个实例键；语料里**没有**「一个效果名对应多张模板」
+ *     的效果（一条实例键恒定命中一张模板）⇒ 渲染层不再有多段兄弟分支，
+ *     与它独占的整链结束标记通道全部删除。
+ *   - 链长实测：entrance_bounce = 2000 / emphasis_teeter = 700 /
+ *     entrance_appear = 0（零链模板，只有一段 1ms 的显隐 set）。
+ *   - 隐藏时刻由生成器占位符化（`__HIDEDELAY__`）给出，引擎只负责重算。
+ *
+ * 三步分工：
  *
  *   1. `prepareEffects` —— 只解析、只校验，**不产出任何 XML**；
  *   2. `renderEffectSegments` —— 只回填 token，按「效果顺序 → 段顺序 →
  *      模板内 `__ID__` 出现顺序」出片段；
- *   3. `renderTimingEnvelope` —— 只拼外壳（tmRoot / mainSeq / `<p:bldLst>`）。
+ *   3. `renderTimingEnvelope` —— 只拼外壳（tmRoot / mainSeq / 可选的 `<p:bldLst>`）。
  *
- * 三条不变式（GEN-04 / GEN-05，03-02 T2）：
+ * 三条不变式（GEN-04 / GEN-05）：
  *
  *   1. **id 唯一** —— 同一次调用内所有 `<p:cTn>@id` 两两不同。tmRoot=1、
  *      mainSeq=2 固定占掉，效果相关的 id 从 3 起，按「效果顺序 → 段顺序 →
  *      模板内 `__ID__` 出现顺序」连续分配；一个模板消耗几个号，就看它身上
  *      有几个 `__ID__`。计数器活在调用内部，**不跨调用续接**。
  *   2. **grpId 唯一且递增** —— grpId 从 0 起按**效果段**顺序分配（不是按效果
- *      分配）：一个效果对应多张模板时，每段各拿一个（真实 PowerPoint 的
- *      clickEffect=0 / withEffect=1 就是这么写的）。几段共用一个 grpId 会被
- *      PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
- *   3. **bldP 一一对应** —— 每个**效果段**在 `<p:bldLst>` 里**恰好**一条
- *      `<p:bldP spid grpId animBg="1"/>`，属性顺序固定 spid → grpId → animBg。
- *      模板自己没写 `__GRPID__` 占位符（如 emph:1:2）时，引擎**不注入**
- *      grpId 属性，但 `<p:bldLst>` 里仍有它那一条。
+ *      分配），页内唯一（D3-35）。
+ *   3. **bldLst 默认不输出** —— 默认形态的输出里没有 `<p:bldLst>` 与 `<p:bldP>`；
+ *      内部开关打开时每个**效果段**在 `<p:bldLst>` 里**恰好**一条
+ *      `<p:bldP spid grpId animBg="1"/>`，与该页 `grpId` 集合双向覆盖（D3-34）。
  *
  * 「先校验、后产出」：任何一个配置解析不过，整次调用抛错，
  * 绝不返回半棵 `<p:timing>`（GEN-01）。
  *
- * combo 展开（D3-19 / D3-23）：一个效果名可能对应多个 `presetKey`
- * （如 `backInDown` → `entr:2:7` + `entr:54:0`）。它们是**同一个点击组**
- * 里的兄弟行为 par（顺序与 `presetKeys` 一致），第一段是触发源
- * （`nodeType="clickEffect"`），其余段 `nodeType="withEffect"` = 与前一段
- * 同时播放；几段共用同一个 grpId、id 各自连续取，但 `<p:bldLst>` 里只对应
- * **一条** `<p:bldP>` —— bldP 按效果计数，不按 par 段计数。
- *
- * ⚠️ 不要把 combo 的各段拆成多个顶层 `<p:par>`：那样每段都会变成一个
- * 各自 `cond delay="indefinite"` 的点击组（第二段要再点一次才播；退场
- * combo 还会因为第一段结束时已把形状隐藏而彻底看不见）。
- *
- * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、presetKey 走
+ * 查找逻辑一律留在 `registry.ts`：效果名走 `resolveEffect`、实例键走
  * `getTemplateByPresetKey`；本文件不另建查询入口，也不加索引或缓存 ——
  * 那会让「谁说了算」变成两处。
  */
@@ -5011,8 +5583,9 @@ const TEMPLATE_TABLES = {
  *
  * `type` 是调用方写的家族名（in / out / attention / path），`presetClass` 是模板库
  * 里的分类名（entr / exit / emph / path）；两边不同名，必须显式换算。
- * 效果名入口的家族由注册表给出，presetKey 入口的家族由模板的 `presetClass` 反推
- * （D3-18 的家族一致性校验就靠这两张表）。
+ * 效果名入口的家族由注册表给出，presetKey 入口的家族由模板的 `presetClass` 反推。
+ * 两张表只做 presetClass 与家族名的换算，不再服务任何 type 一致性校验
+ * （D-19 路线 A 已废止该校验）。
  */
 ({
     in: PRESET_CLASS.ENTR,
@@ -5027,30 +5600,6 @@ const PRESET_CLASS_TO_TYPE = {
     emph: 'attention',
     path: 'path',
 };
-/** 合法的 easing 取值（D3-15；Phase 4 起真正进 `<p:timing>`，见 `EASING_CURVES`）。 */
-const EASING_VALUES = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'swing'];
-/**
- * `easing` → `accel` / `decel` 的映射表（D-16，按 04-04「修正 2」定稿）。
- *
- * 值是 OOXML 的万分比（`a:ST_PositiveFixedPercentage`，0–100000；100000 = 100%）：
- *
- *   - `linear`    ⇒ 两端都是 0 = **两端都不写**（并清掉模板自带的那两端 ⇒ 直线）；
- *   - `easeIn`    ⇒ `accel="50000"`（ECMA：accel = 「从 0 加速到常速」占时长的比例 ⇒ CSS ease-in）；
- *   - `easeOut`   ⇒ `decel="50000"`（decel = 「从常速减速到 0」⇒ CSS ease-out）；
- *   - `easeInOut` ⇒ 两端各 25000（推断：真实样本里没有 25000 的先例，但 ECMA 的定义
- *     就是「各占时长百分比」，两端各半是唯一自洽值）；
- *   - `swing`     ⇒ 两端各 50000 —— 唯一实证是真实样本 headShake 的
- *     `<p:cTn id="543" dur="250" accel="50000" decel="50000" autoRev="1" fill="hold">`。
- *     旧 D-16 记的 `decel=30000` 在 547 个真实 cTn 里**一次都没出现**，且与 easeOut 同形，
- *     04-04 已按实证修正。
- */
-const EASING_CURVES = {
-    linear: { accel: 0, decel: 0 },
-    easeIn: { accel: 50000, decel: 0 },
-    easeOut: { accel: 0, decel: 50000 },
-    easeInOut: { accel: 25000, decel: 25000 },
-    swing: { accel: 50000, decel: 50000 },
-};
 /**
  * 扩展属性（`accel` / `decel` / `autoRev`）的落层开关（04-04「修正 1」，对 D-14 的落点细化）。
  *
@@ -5063,6 +5612,41 @@ const EASING_CURVES = {
  * 所以这里没有一个「都写」的取值。
  */
 const BEHAVIOR_ATTR_TARGET = 'behavior';
+/**
+ * `p:ST_TLTime` 的上界 —— `xsd:unsignedInt`（无符号 32 位，4294967295）。
+ *
+ * `dur` / `delay` / `repeatCount` 三类属性都是这个类型：
+ *   - `dur` / `delay` 单位是毫秒；
+ *   - `repeatCount` 单位是千分之一（1000 = 播 1 次）。
+ *
+ * 超界的值写进 `slideN.xml` 会产出 schema 非法的文件，PowerPoint 打开时可能
+ * 进入「修复」流程。校验层必须在上界处拦下（REVIEW WR-12）。
+ */
+const MAX_TL_TIME = 4294967295;
+/**
+ * 把一个时间值写成属性字面量（`p:ST_TLTime`：十进制、无符号 32 位整数）。
+ *
+ * 兜底两件事：
+ *   1. 小数截断（`Math.trunc`）—— 属性值必须是整数；
+ *   2. **指数形式绝不出现在属性值里** —— `String(1e21)` 是 `"1e+21"`，
+ *      那不是合法的 `unsignedInt` 词法；超出安全整数的值改用 `BigInt` 落成
+ *      十进制串（`"1000000000000000000000"`）。
+ *
+ * 正常路径上校验层已经把取值限死在 `[0, MAX_TL_TIME]`，这里是最后一道网。
+ *
+ * @param value 时间值（毫秒 / 千分之一）
+ * @returns {string} 十进制整数串
+ */
+function tlTimeLiteral(value) {
+    if (!Number.isFinite(value)) {
+        return '0';
+    }
+    const truncated = Math.trunc(value);
+    if (Number.isSafeInteger(truncated)) {
+        return String(truncated);
+    }
+    return BigInt(truncated).toString();
+}
 /**
  * spid 与「对象索引 + 2」不同源的目标类型：表格 / 媒体 / 在线 / 表格单元格 / 备注。
  *
@@ -5112,8 +5696,18 @@ const TIMING_HEAD = '<p:timing><p:tnLst><p:par>' +
 const TIMING_BODY_CLOSE = '</p:childTnLst></p:cTn>' +
     '<p:prevCondLst><p:cond evt="onPrev" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:prevCondLst>' +
     '<p:nextCondLst><p:cond evt="onNext" delay="0"><p:tgtEl><p:sldTgt/></p:tgtEl></p:cond></p:nextCondLst>' +
-    '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst><p:bldLst>';
-const TIMING_TAIL = '</p:bldLst></p:timing>';
+    '</p:seq></p:childTnLst></p:cTn></p:par></p:tnLst>';
+const TIMING_TAIL = '</p:timing>';
+/**
+ * `<p:bldLst>` 的开闭标签（D3-33 / D3-34）。
+ *
+ * **默认不输出** —— 真实 PowerPoint 的形状级动画 104/104 页没有 `bldLst`，
+ * Phase 5 实测的 42 页语料同样 0 条。段落构建表由**内部**布尔开关控制
+ * （`buildPageAnimationTiming` 的最后一个参数，默认 `false`），Phase 4
+ * 才对外暴露。
+ */
+const BLD_LST_OPEN = '<p:bldLst>';
+const BLD_LST_CLOSE = '</p:bldLst>';
 /**
  * 引擎自产的错误（契约 `ERROR: <api>() error: <原因>`，D3-04）。
  *
@@ -5137,46 +5731,31 @@ function escapeForMessage$1(value) {
 function isMissing(value) {
     return typeof value === 'undefined' || value === null;
 }
-/** 家族 → 默认 fill 的映射（见 deriveFillForEffect 的证据说明）。 */
-const FILL_BY_FAMILY = {
-    in: 'hold',
-    out: 'hold',
-    attention: 'hold',
-    path: 'hold',
-};
 /**
- * 推导效果的 `fill`（D3-13）。
+ * 推导效果的 `fill`（D3-36）。
  *
  * `fill` 决定行为节点结束后画面留不留：`hold` = 保留行为终态（入场停在显形后、
  * 退场停在隐藏、强调停在强调结束后的状态），`remove` = 行为结束即丢弃终态
  * （形状回到动画前状态）。OOXML `ST_TLTimeFillState` 的默认值就是 `hold`。
  *
- * **四个家族一律推导为 `hold`**，与三处独立证据一致：
- *   - 真实 PowerPoint 样本（`动画示例.xml`）：入场 52/52 = `hold`，强调 23 = `hold`
- *     （另有 2 条 `remove`、5 条无 `fill` 属性，均为样本级特例，不在注册表可达集内）；
- *   - 模板库 × 真实样本逐条交叉制表：119 条可对照的模板 100% 一致，0 条冲突；
- *   - 注册表 `EffectMapping.defaultFill`：117 条效果全部是 `hold`。
+ * **D3-36 的口径**：**不再按家族推导** —— 调用方显式给了 `config.fill` 就用它
+ * （定点覆写，见 `rewriteInnerFill`）；没给就**原样保留模板自带的 `fill`**，
+ * 引擎一个字都不改。语料 479 处 `fill` 全是 `hold`，模板本体自带的就是对的。
  *
- * **极性来源（D3-13 曾判反）**：仓外规范 `animation-format.md` §2.6 的
- * `in/attention ⇒ remove` 是 CSS animation-fill-mode 的语义（结束后清掉动画类与内联
- * 样式），曾被 D3-13 原样搬到 OOXML 的 `<p:cTn fill>` 上；两者在入场/强调上恰好相反 ——
- * 按 CSS 规则写出来的 OOXML 会让 PowerPoint 在行为结束丢弃终态，入场形状不留下终态，
- * 表现为动画窗格有条目但点击不播放（debug 会话 node-demo-animation-noop）。
- *
- * 调用方显式写了 `config.fill` 就用它（D3-13：显式优先），没写才按家族推导。
+ * 旧的「按家族推导」分支（`FILL_BY_FAMILY`）已删除：四个家族一律推 `hold`
+ * 与「保留模板自带的 hold」在库内等价，但后者才是「模板是唯一真相源」的形态。
  *
  * @param {AnimationFamily} family 效果家族（in / out / attention / path）
  * @param {'hold'|'remove'} [explicit] 调用方显式指定的 fill
- * @returns {'hold'|'remove'} 最终采用的 fill
+ * @returns {'hold'|'remove'|undefined} 最终采用的 fill；没显式给时是 undefined
+ *   （= 保留模板自带的）
  */
 function deriveFillForEffect(family, explicit) {
+    // 显式值优先（D3-36：保留覆写能力）；没给就保留模板自带的 fill。
     if (explicit === 'hold' || explicit === 'remove') {
         return explicit;
     }
-    // 家族 → fill 映射：四个家族都取 hold（证据见上方注释）。
-    // 写成一张表而不是三元表达式，是为了让「哪个家族该用什么极性」一眼可见；
-    // 将来若某个家族实测出别的极性，只改这张表即可。
-    return FILL_BY_FAMILY[family];
+    return undefined;
 }
 /**
  * 把片段里「带 presetID= 的那个 `<p:cTn>`」的 `fill` 改成指定值（D3-13）。
@@ -5188,12 +5767,19 @@ function deriveFillForEffect(family, explicit) {
  * 模板没写 `fill=` 时**不注入**一个：返回与输入逐字符相同的字符串。
  * 找不到带 `presetID=` 的 `<p:cTn>` 时抛错 —— 宁可炸，也不要静默改错地方。
  *
+ * `fill` 传 `undefined` 时**整个函数原样返回**（D3-36：调用方没显式给 fill
+ * 就保留模板自带的值，引擎一个字都不改）。
+ *
  * @param {string} xmlSegment 一段效果片段
- * @param {'hold'|'remove'} fill 目标 fill
+ * @param {'hold'|'remove'|undefined} fill 目标 fill；undefined = 不改
  * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
  * @returns {string} 覆写后的片段
  */
 function rewriteInnerFill(xmlSegment, fill, api = 'genXmlAnimation') {
+    if (fill === undefined) {
+        // D3-36：没显式给 fill ⇒ 保留模板自带的，一个字符都不动。
+        return xmlSegment;
+    }
     const presetAt = xmlSegment.indexOf('presetID=');
     const tagStart = presetAt === -1 ? -1 : xmlSegment.lastIndexOf('<p:cTn', presetAt);
     const tagEnd = tagStart === -1 ? -1 : xmlSegment.indexOf('>', tagStart);
@@ -5286,16 +5872,42 @@ function effectCtnStart(xmlSegment) {
     return presetAt === -1 ? -1 : xmlSegment.lastIndexOf('<p:cTn', presetAt);
 }
 /**
+ * 判断某个 `<p:cBhvr>` 是不是落在 `<p:set>`（可见性布尔写入）里。
+ *
+ * 曲线（`accel` / `decel` / `autoRev`）只对**计时行为**有意义；`<p:set>` 是把
+ * 形状置成 `visible` / `hidden` 的布尔写入，不该带曲线。
+ *
+ * 判据：往前找最近的一个 `<p:set>` 与最近的一个 `</p:set>` —— 最近的是开标签
+ * 就说明还在 set 里（`<p:set>` 不嵌套）。
+ *
+ * @param {string} xmlSegment 一段效果片段
+ * @param {number} cBhvrAt `<p:cBhvr` 的起始下标
+ * @returns {boolean} true = 这个 cBhvr 属于某个 `<p:set>`
+ */
+function insideVisibilitySet(xmlSegment, cBhvrAt) {
+    const before = xmlSegment.slice(0, cBhvrAt);
+    const openAt = before.lastIndexOf('<p:set');
+    const closeAt = before.lastIndexOf('</p:set>');
+    return openAt > closeAt;
+}
+/**
  * 找所有「计时行为」的 cTn 下标 —— `<p:cBhvr>` 之后紧跟的那个 `<p:cTn …>`（落层 D-14 修正）。
  *
  * 为什么必须落 `<p:cBhvr>` 层：`accel` / `decel` 是**时长百分比**，而带 `presetID`
  * 的行为 par 层 cTn 没有 `dur`；`<p:cBhvr>` 层才有 `dur="__DUR__"`。真实样本里
- * `accel` / `decel` / `autoRev` 100% 出现在这一层，行为 par 层 0 次（168 张模板同结论）。
+ * `accel` / `decel` / `autoRev` 出现在这一层（103 条模板里 102 条如此）；**唯一
+ * 的例外是 `path_right`** —— 它把 `accel="50000" decel="50000"` 直接写在带
+ * `presetID` 的效果级 cTn 上（语料事实），所以效果级那一层也要参与清写
+ * （见 `applyBehaviorAttributes` 的第③步）。
  *
- * **跳过 `dur="1"` 的瞬时行为**：那是 `<p:set>`（切可见性）的写入，没有曲线可言；
- * 一张模板里往往既有 `<p:set>` 又有真正的 `animEffect`，不跳过就会把 accel
- * 撒到可见性写入上。这也正好让「整段没有计时行为」（如 `entr:1:0` 只有 `<p:set>`）
- * 走到回退分支。
+ * **跳过 `<p:set>`（可见性写入）与 `dur="1"` 的瞬时行为**：前者是切可见性的
+ * 布尔写入，没有曲线可言；后者是 1ms 的瞬时动作。一张模板里往往既有 `<p:set>`
+ * 又有真正的 `animEffect`，不跳过就会把 accel 撒到可见性写入上。这也正好让
+ * 「整段没有计时行为」（如 `entrance_appear` 只有 `<p:set>`）走到回退分支。
+ *
+ * 注意：**不能只靠 `dur="1"` 识别 set** —— 四条 `entrance_stretch_*` 模板的
+ * 可见性 `<p:set>` 写的是 `dur="__DUR_0__"`（语料里是 700，缩放后如 500），
+ * 只看 dur 会把它当成计时行为，把用户只为运动段请求的缓动撒到显隐写入上。
  *
  * @param {string} xmlSegment 一段效果片段
  * @returns {number[]} 起始下标数组（升序）
@@ -5305,6 +5917,9 @@ function behaviorCtnStarts(xmlSegment) {
     const pattern = /<p:cBhvr\b/g;
     let match;
     while ((match = pattern.exec(xmlSegment)) !== null) {
+        if (insideVisibilitySet(xmlSegment, match.index)) {
+            continue;
+        }
         const tagStart = xmlSegment.indexOf('<p:cTn', match.index);
         if (tagStart === -1) {
             continue;
@@ -5359,7 +5974,7 @@ function applyBehaviorAttributes(xmlSegment, spec, api = 'addAnimation', warning
         const repeatStart = effectCtnStart(segment);
         if (repeatStart !== -1) {
             segment = rewriteCtnAttributes(segment, repeatStart, [
-                { name: 'repeatCount', value: String(spec.repeatCount * 1000) },
+                { name: 'repeatCount', value: tlTimeLiteral(spec.repeatCount * 1000) },
             ]);
         }
     }
@@ -5395,12 +6010,28 @@ function applyBehaviorAttributes(xmlSegment, spec, api = 'addAnimation', warning
     for (let i = targetStarts.length - 1; i >= 0; i--) {
         segment = rewriteCtnAttributes(segment, targetStarts[i], edits);
     }
+    // ③ 效果级 cTn 上模板自带的 accel / decel 也要清掉。
+    //    `path_right` 是 103 条模板里唯一一条把 `accel="50000" decel="50000"`
+    //    直接写在带 presetID 的效果级 cTn 上的：行为层的清零够不着它 ⇒ 显式
+    //    清零后模板值原样留下（曲线被叠加，用户的「不要曲线」没兑现）。
+    //    这里只**清**（不写用户的值）：用户的曲线值落在行为层，效果级只需要
+    //    「模板自带的那条曲线不再生效」。没有这两个属性的模板逐字节不变。
+    if (wantsCurve && useBehaviorLayer && !fellBack) {
+        const effectStart = effectCtnStart(segment);
+        if (effectStart !== -1) {
+            segment = rewriteCtnAttributes(segment, effectStart, [
+                { name: 'accel', value: null },
+                { name: 'decel', value: null },
+            ]);
+        }
+    }
     return segment;
 }
 /**
  * 取效果的家族（效果名入口看注册表，presetKey 入口看模板的 presetClass）。
  *
- * D3-18：家族决定 `fill` 的推导，也决定 `type` 校验时该跟谁比。
+ * D3-36：家族只服务 `fill` 推导；`type` 不再参与任何校验（D-19 路线 A：
+ * 调用方给的 type 不读、不验、不透传）。
  *
  * @param {AnimationConfig} config 一条配置
  * @param {string} presetKey 该效果解析出来的模板键
@@ -5528,48 +6159,11 @@ function behaviorOfEffect(effect) {
     return behaviorByEffect.get(effect) || EMPTY_BEHAVIOR;
 }
 /**
- * 取配置里的方向（D-10，04-03 PRM-02 写法 A）。
- *
- * **顶层 `config.direction` 优先**，其次 `config.extensions.effectOptions.direction`
- * （上游 JSON 契约把方向放在 effectOptions 里）；两者都没有 ⇒ `undefined`。
- *
- * 引擎**不做取值合法性判断**：取值合法性、`directionEncoding === 'none'` 的拒绝、
- * `DIRECTION_KEY_FORBIDDEN`（`fxWipeIn` / `fxWipeOut` 不接受方向 key，文档 §5.2 / §8 第⑧项）
- * 全部由注册表的 `assertDirection` / `resolveEffect` 负责，错误原样上抛（D3-04 / D3-08）。
- *
- * @param {AnimationConfig} config 一条配置
- * @returns {string|undefined} 方向取值；没给方向返回 undefined
- */
-function resolveDirectionKey(config) {
-    const top = config.direction;
-    if (typeof top === 'string') {
-        return top.length > 0 ? top : undefined;
-    }
-    if (top !== undefined && top !== null) {
-        // 非字符串的方向值也照样交给注册表报错（不静默忽略）。
-        return top;
-    }
-    const extensions = config.extensions;
-    if (extensions && typeof extensions === 'object') {
-        const effectOptions = extensions.effectOptions;
-        if (effectOptions && typeof effectOptions === 'object') {
-            const nested = effectOptions.direction;
-            if (typeof nested === 'string') {
-                return nested.length > 0 ? nested : undefined;
-            }
-            if (nested !== undefined && nested !== null) {
-                return nested;
-            }
-        }
-    }
-    return undefined;
-}
-/**
  * 取一个扩展参数（D-13 / 04-04「口径决定 5」）：**顶层字段优先**，其次 `config.extensions[key]`。
  *
  * `extensions` 不是普通对象（`null` / 数组 / 字符串）时当作没给。除了本函数被点名
- * 读取的键（`repeatCount` / `autoReverse` / `accelerate` / `decelerate`，以及方向用的
- * `effectOptions.direction`），`extensions` 里的其它键**一律不读** —— D-17 的
+ * 读取的键（`repeatCount` / `autoReverse` / `accelerate` / `decelerate`），
+ * `extensions` 里的其它键**一律不读** —— D-17 的
  * 「未识别字段静默忽略」就是这样实现的：不抛错、不告警、也不影响渲染结果。
  *
  * @param {AnimationConfig} config 一条配置
@@ -5603,7 +6197,7 @@ function describeValue(value) {
  * @param {AnimationConfig} config 一条配置
  * @param {'accelerate'|'decelerate'} key 属性名（同时决定错误文案里的词）
  * @param {string} api 调用方名字（错误前缀用）
- * @returns {number|undefined} 万分比取值；没给返回 undefined
+ * @returns {number|undefined} 千分比取值（0–100000）；没给返回 undefined
  */
 function resolveCurveValue(config, key, api) {
     const value = pickExtension(config, key);
@@ -5629,9 +6223,10 @@ function resolveCurveValue(config, key, api) {
  *   - 取值位置：顶层字段优先，其次 `config.extensions[key]`（D-13）；
  *   - `repeatCount`：≥1 的整数，语义是「**含首次**的总播放次数」（单位换算在写入层：
  *     `p:cTn/@repeatCount` 是 `p:ST_TLTime` 千分之一，1000 = 播 1 次）；
- *   - `accelerate` / `decelerate`：布尔或 0–1 数值 ⇒ 万分比；
- *   - `easing`：按 `EASING_CURVES` 映射，**只填没被显式指定的那一端**；
- *     显式的 `accelerate` / `decelerate` 优先（04-04「口径决定 3」）；
+ *   - `accelerate` / `decelerate`：布尔或 0–1 数值 ⇒ 千分比（0–100000）；
+ *   - `easing`：数值型 `{ accel?: number; decel?: number }`（千分比 0–100000，D3-37），
+ *     **只填没被显式指定的那一端**；显式的 `accelerate` / `decelerate` 优先
+ *     （04-04「口径决定 3」）；
  *   - 给了任何曲线（easing / accelerate / decelerate）就 `hasCurve = true`：
  *     API 值接管该节点的 accel/decel，没给的那一端写 0（= 删掉模板自带的属性）；
  *     一个都没给 ⇒ `hasCurve = false`，模板自带的原生曲线原样保留；
@@ -5652,6 +6247,13 @@ function resolveExtendedBehavior(config, api = 'addAnimation') {
             repeatCount < 1) {
             throw engineError(`repeatCount 必须是大于等于 1 的整数，收到 ${describeValue(repeatCount)}。`, api);
         }
+        // 上界（REVIEW WR-12）：写入层是 `repeatCount × 1000`（千分之一），
+        // 那是 `p:ST_TLTime`（xsd:unsignedInt，4294967295）。API 语义 4294968 次
+        // 就会写出 4294968000 —— 超界，且 PowerPoint 可能进「修复」流程。
+        if (!Number.isSafeInteger(repeatCount) || repeatCount * 1000 > MAX_TL_TIME) {
+            throw engineError(`repeatCount 必须是大于等于 1 的整数，且乘以 1000 后不超过 ${MAX_TL_TIME}` +
+                `（p:ST_TLTime 上界），收到 ${describeValue(repeatCount)}。`, api);
+        }
         spec.repeatCount = repeatCount;
     }
     if (pickExtension(config, 'autoReverse') === true) {
@@ -5659,44 +6261,27 @@ function resolveExtendedBehavior(config, api = 'addAnimation') {
     }
     const accelerate = resolveCurveValue(config, 'accelerate', api);
     const decelerate = resolveCurveValue(config, 'decelerate', api);
-    const easing = typeof config.easing === 'string' ? config.easing : undefined;
-    const curve = easing === undefined ? undefined : EASING_CURVES[easing];
-    if (curve !== undefined || accelerate !== undefined || decelerate !== undefined) {
+    // D3-37：easing 是数值型 { accel?, decel? }（千分比 0–100000），不再有 CSS 字符串面。
+    const easing = config.easing;
+    const easingAccel = easing && typeof easing === 'object' ? easing.accel : undefined;
+    const easingDecel = easing && typeof easing === 'object' ? easing.decel : undefined;
+    if (easingAccel !== undefined ||
+        easingDecel !== undefined ||
+        accelerate !== undefined ||
+        decelerate !== undefined) {
         spec.hasCurve = true;
         // 显式值赢；easing 只填没被显式指定的那一端；只有一端显式时另一端写 0
         // （0 在写入层等于「不写该属性」⇒ 顺手把模板自带的那一端清掉）。
-        spec.accelerate = accelerate !== undefined ? accelerate : curve === undefined ? 0 : curve.accel;
-        spec.decelerate = decelerate !== undefined ? decelerate : curve === undefined ? 0 : curve.decel;
+        spec.accelerate = accelerate !== undefined ? accelerate : easingAccel !== undefined ? easingAccel : 0;
+        spec.decelerate = decelerate !== undefined ? decelerate : easingDecel !== undefined ? easingDecel : 0;
     }
     return spec;
-}
-/**
- * 写法 B（04-03 PRM-02）：fx 家族的方向参数 ⇒ 换 presetKey。
- *
- * 注册表只负责「方向参数 ⇒ 方向」，落地到 OOXML 是引擎的事：
- * 方向能从参数里反推出来时，按 `DIRECTION_PRESET_MAP` 换成对应的预设模板；
- * 换不到模板时**按默认预设渲染并给出 warning**（不抛错、不静默丢弃）。
- *
- * 反推不出方向（参数缺失 / 取值不在已知形状里）⇒ 什么都不做：
- * 既不换模板，也不告警（04-03 PLAN「方向反推规则」）。
- *
- * @param {string} effect 效果名
- * @param {DirectionPresetTarget} resolved 解析结果（就地改写 presetKeys / templates / warnings）
- */
-function applyDirectionPreset(effect, resolved) {
-    resolved.params || {};
-    {
-        return;
-    }
 }
 /**
  * 幅度参数（D-12）：只做取值校验，尚未落到 OOXML。
  *
  * 这些参数表达「幅度 / 尺寸」，OOXML 的预设模板里没有对应的属性可写，
  * 因此只能校验取值并告警，**不得静默丢弃**（D-12）。
- *
- * 注意：`--ppt-motion-x` / `--ppt-motion-y` 不在此列 —— 它们是**方向载体**，
- * 方向真的落到了 `<p:animMotion>` 的 `path` 属性里（见 `rewriteMotionPath`）。
  */
 const AMPLITUDE_PARAM_KEYS = [
     '--ppt-slat',
@@ -5711,87 +6296,6 @@ const AMPLITUDE_PARAM_KEYS = [
     '--ppt-motion-distance',
     '--ppt-motion-distance-y',
 ];
-/**
- * 把运动轴的取值换算成路径里的位移量。
- *
- * `var(--ppt-motion-distance*)` 是正号、`calc(var(--ppt-motion-distance*) * -1)` 是负号，
- * `0` / `0px` 表示该轴不动；取值形状不认识时返回 undefined（该轴按 0 处理）。
- *
- * @param {string} [raw] 轴参数的取值
- * @returns {number|undefined} 位移量
- */
-function motionAxisValue(raw) {
-    const value = (raw || '').trim();
-    if (!value) {
-        return undefined;
-    }
-    if (value === '0' || value === '0px') {
-        return 0;
-    }
-    if (value.indexOf('calc(var(--ppt-') === 0) {
-        return -0.25;
-    }
-    if (value.indexOf('var(--ppt-') === 0) {
-        return 0.25;
-    }
-    return undefined;
-}
-/** 配置里有没有运动方向参数。 */
-function hasMotionParams(params) {
-    if (!params) {
-        return false;
-    }
-    return (Object.prototype.hasOwnProperty.call(params, '--ppt-motion-x') ||
-        Object.prototype.hasOwnProperty.call(params, '--ppt-motion-y'));
-}
-/**
- * 改写 `<p:animMotion>` 的 `path` 属性（D-11 ②：唯一允许的模板正文改写）。
- *
- * 动作路径模板自带一条曲线；方向参数（`--ppt-motion-x` / `--ppt-motion-y`）
- * 表达的是「往哪个方向走多远」，因此把曲线换成一条直线 `M 0 0 L dx dy`：
- * 正方向 0.25、负方向 -0.25（模板默认幅度的 25%），没给的轴按 0 处理。
- *
- * 除了 `path` 属性，模板正文里的 `origin` / `pathEditMode` / `ptsTypes` 一律原样保留。
- *
- * REVIEW WR-04：一条轴的取值形状解析不出来时，**不能**把这条轴静默归零 ——
- * D-11/D-12 要求「不得静默丢弃」。此时该轴按 0 处理，但必须留下 warning。
- *
- * @param {string} xmlSegment 模板正文
- * @param {Record<string,string>} [params] 已通过校验的参数
- * @param {string[]} [warnings] 告警数组（就地追加，REVIEW WR-04）
- * @returns {{xml: string, changed: boolean}} 改写结果（没改时 xml 原样返回）
- */
-function rewriteMotionPath(xmlSegment, params, warnings) {
-    if (!xmlSegment || typeof xmlSegment !== 'string' || !hasMotionParams(params)) {
-        return { xml: xmlSegment, changed: false };
-    }
-    const source = params;
-    const dxRaw = source['--ppt-motion-x'];
-    const dyRaw = source['--ppt-motion-y'];
-    const dx = motionAxisValue(dxRaw);
-    const dy = motionAxisValue(dyRaw);
-    if (dx === undefined && dy === undefined) {
-        return { xml: xmlSegment, changed: false };
-    }
-    // 一条轴可解析、另一条不可解析 ⇒ 可解析的照常生效，不可解析的按 0 处理并告警。
-    const lost = [];
-    if (dxRaw !== undefined && dx === undefined)
-        lost.push('"--ppt-motion-x"');
-    if (dyRaw !== undefined && dy === undefined)
-        lost.push('"--ppt-motion-y"');
-    if (lost.length > 0 && warnings) {
-        const note = `参数 ${lost.join(' / ')} 的取值形状无法换算成方向` +
-            '（只认 0、0px、var(--ppt-*)、calc(var(--ppt-*) * -1)），该轴已按 0 处理。';
-        if (warnings.indexOf(note) === -1)
-            warnings.push(note);
-    }
-    const path = `M 0 0 L ${dx === undefined ? 0 : dx} ${dy === undefined ? 0 : dy}`;
-    const rewritten = xmlSegment.replace(/(<p:animMotion\b[^>]*?\bpath=")[^"]*(")/, `$1${path}$2`);
-    if (rewritten === xmlSegment) {
-        return { xml: xmlSegment, changed: false };
-    }
-    return { xml: rewritten, changed: true };
-}
 /**
  * 幅度参数只做取值校验 ⇒ 逐条告警（D-12，不得静默丢弃）。
  *
@@ -5832,64 +6336,42 @@ function resolveEffectConfig(config, api = 'genXmlAnimation') {
     }
     if (hasPresetKey) {
         const key = presetKey;
-        const template = getTemplateByPresetKey(key);
-        templateMetaFor(key, api);
-        // presetKey 入口没有效果名可查方向落地表 ⇒ 方向静默忽略（D-17）。
-        return { templates: [template], presetKeys: [key], warnings: [], params: {} };
+        // 模板正文与模板**记录**必须来自同一个键：记录查不到就报错并点名该键。
+        const record = templateMetaFor(key, api);
+        return { templates: [record.xml], presetKeys: [key], templateRecords: [record], warnings: [], params: {} };
     }
-    const direction = resolveDirectionKey(config);
+    // 方向面已退役（D3-38）：方向折进实例键名，注册表自己拒绝 `direction` 与
+    // 方向参数，错误原样上抛（D3-04 / T-03-08）。
+    // D-19 路线 A：type 不读、不验、不透传 —— 未识别的扩展字段一律忽略：不抛错、
+    // 不记 warning、不影响输出（SC4）；族恒由注册表的 presetClass 决定。
     const resolved = resolveEffect(effect, {
-        type: config.type,
         params: config.params,
-        direction: direction,
     });
-    // 写法 B：方向参数 ⇒ 换 presetKey（换不到就按默认预设渲染 + warning）。
-    applyDirectionPreset(effect, resolved);
-    // 动作路径：方向落在模板正文的 path 属性里（D-11 ②）。
-    if (effect === 'fxMotionPathLine') {
-        const rewritten = rewriteMotionPath(resolved.templates[0], resolved.params, resolved.warnings);
-        if (rewritten.changed) {
-            resolved.templates[0] = rewritten.xml;
-        }
-        else if (hasMotionParams(resolved.params)) {
-            // 没改写有两种成因，文案不能混（REVIEW IN-02）：
-            //   ① 取值形状全都换算不出来 —— 参数本身的问题；
-            //   ② 模板里压根没有 <p:animMotion path> —— 模板的问题。
-            const hasNode = /<p:animMotion\b[^>]*\bpath="/.test(resolved.templates[0]);
-            if (hasNode) {
-                const lost = ['--ppt-motion-x', '--ppt-motion-y'].filter((key) => Object.prototype.hasOwnProperty.call(resolved.params || {}, key));
-                const note = `参数 ${lost.map((key) => `"${key}"`).join(' / ')} 的取值形状无法换算成方向` +
-                    '（只认 0、0px、var(--ppt-*)、calc(var(--ppt-*) * -1)），已按模板原样渲染。';
-                if (resolved.warnings.indexOf(note) === -1)
-                    resolved.warnings.push(note);
-            }
-            else {
-                resolved.warnings.push('参数 "--ppt-motion-x" / "--ppt-motion-y" 无法落到 <p:animMotion> 的 path 属性（模板里找不到该节点），已按模板原样渲染。');
-            }
-        }
-    }
     // 幅度参数：只做取值校验（D-12）⇒ 告警。
     appendAmplitudeWarnings(resolved.params || {}, resolved.warnings);
+    // 模板记录：逐条按实例键查出来（正文与记录同源，D3-27）。
+    const records = resolved.presetKeys.map((key) => templateMetaFor(key, api));
     return {
-        templates: resolved.templates,
-        presetKeys: resolved.presetKeys,
+        templates: records.map((record) => record.xml),
+        presetKeys: resolved.presetKeys.slice(),
+        templateRecords: records,
         warnings: resolved.warnings || [],
         params: resolved.params || {},
     };
 }
 /**
- * 把注册表错误里的**原因**取出来（去掉注册表自己的 api 前缀）。
+ * 拼出 D3-38 的参数拒绝原因（引擎与注册表共用同一句定稿口径）。
  *
- * 只换契约前缀、不改原因文本：对外的错误是 `ERROR: genXmlAnimation() error: …`，
- * 原因（哪把键不合法、可用的键有哪些）一个字都不动。
+ * `params` 面永久关闭：库内 103 条模板没有参数面，效果参数已折进实例键名。
  *
- * @param {unknown} error 注册表抛出的错误
+ * @param {string} label 效果名 / presetKey（错误信息里的主语）
+ * @param {string[]} keys 调用方传的参数键
  * @returns {string} 原因文本
  */
-function registryReason(error) {
-    const message = error instanceof Error ? error.message : String(error);
-    const marker = 'ERROR: validateParamsForPresetKey() error: ';
-    return message.indexOf(marker) === 0 ? message.slice(marker.length) : message;
+function paramsRejectionReason(label, keys) {
+    return (`效果 "${escapeForMessage$1(label)}" 不接受参数 ` +
+        `${keys.map((key) => `"${escapeForMessage$1(key)}"`).join('、')}：` +
+        `库内 103 条模板无参数面；效果参数已折进实例键名（如 entrance_fade_from_bottom）。`);
 }
 /**
  * 这个配置走的是哪条入口（效果名 / presetKey）。
@@ -5904,14 +6386,15 @@ function configSource(config) {
 /**
  * 校验一条效果的配置（D3-16 / D3-18 / D3-15）。
  *
- * 五项一次校验完，顺序固定：**duration → delay → type → easing → params**。
+ * 先拒绝已退役的 `direction`（D3-38：方向折进实例键名），再按固定顺序校验四项：
+ * **duration → delay → easing → params**。
  * 任何一项不合法都抛 `ERROR: genXmlAnimation() error: <原因>`（D3-04 的错误契约）。
  *
  * 两条入口的分工：
- *   - **效果名入口**：`type` 与 `params` 由注册表在 `resolveEffect` 里校验过
- *     （家族不符、键不在 D-20 清单里），这里不重复校验；
- *   - **presetKey 入口**：注册表没有这条路径 —— 家族由模板的 `presetClass` 反推，
- *     参数白名单由注册表的 `validateParamsForPresetKey` 给出（D3-18 / D3-15）。
+ *   - **效果名入口**：`params` 由注册表在 `resolveEffect` 里校验过；`type` 不被读
+ *     也不被校验（D-19 路线 A：族恒由 `presetClass` 决定）；
+ *   - **presetKey 入口**：注册表没有这条路径 —— `params` 没有白名单（D3-38：任何键
+ *     都被拒，不存在透传路径）。
  *
  * 未知的顶层键一律放过（D3-11：容忍 `id` / `groupId` / `extensions` 之类），
  * 而且它们不会被透传进 `<p:timing>`。
@@ -5922,6 +6405,13 @@ function configSource(config) {
  */
 function validateAnimationConfig(config, resolved, api = 'genXmlAnimation') {
     const label = config.effect || config.presetKey || '（未命名效果）';
+    // 0. direction：面已退役（D3-38）—— 方向折进实例键名，任何一条入口都在
+    //    渲染前拒绝，绝不静默忽略、绝不让它落到 XML 上。
+    if (!isMissing(config.direction)) {
+        throw engineError(`方向已折进动画键名（D3-38）：效果 "${escapeForMessage$1(label)}" 不再接受 ` +
+            `direction="${escapeForMessage$1(config.direction)}"。要换方向请直接换带方向的键名` +
+            `（例：entrance_fly_bottom / exit_zoom_out_right）。`, api);
+    }
     // 1. duration：必填，且是 ≥ 1 的整数毫秒（D3-16）。
     if (isMissing(config.duration)) {
         throw engineError(`duration 必填；${label} 默认可用 ${resolved.defaultDuration}ms。`, api);
@@ -5935,6 +6425,13 @@ function validateAnimationConfig(config, resolved, api = 'genXmlAnimation') {
         throw engineError(`duration 必须是 ≥ 1 的整数毫秒值，收到 ${escapeForMessage$1(duration)}；` +
             `${label} 默认可用 ${resolved.defaultDuration}ms。`, api);
     }
+    // 上界（REVIEW WR-12）：`dur` / `delay` 是 `p:ST_TLTime`（xsd:unsignedInt）。
+    // `Number.isInteger(1e21)` 为真、`String(1e21)` 是 `"1e+21"` —— 不在这里拦下，
+    // 就会产出 schema 非法、PowerPoint 可能进「修复」流程的 slideN.xml。
+    if (!Number.isSafeInteger(duration) || duration > MAX_TL_TIME) {
+        throw engineError(`duration 必须是 ≥ 1 的整数毫秒值且 ≤ ${MAX_TL_TIME}（p:ST_TLTime 上界），` +
+            `收到 ${describeValue(duration)}；${label} 默认可用 ${resolved.defaultDuration}ms。`, api);
+    }
     // 2. delay：缺省 0；给了就必须是 ≥ 0 的整数毫秒（D3-14）。
     if (!isMissing(config.delay)) {
         const delay = config.delay;
@@ -5944,35 +6441,51 @@ function validateAnimationConfig(config, resolved, api = 'genXmlAnimation') {
         if (!Number.isInteger(delay) || delay < 0) {
             throw engineError(`delay 必须是 ≥ 0 的整数毫秒值，收到 ${escapeForMessage$1(delay)}。`, api);
         }
-    }
-    // 3. type：效果名入口由注册表校验；presetKey 入口用模板的 presetClass 反推家族（D3-18）。
-    if (resolved.source === 'presetKey' && !isMissing(config.type)) {
-        const family = PRESET_CLASS_TO_TYPE[resolved.presetClass];
-        if (family && family !== config.type) {
-            throw engineError(`type 与 presetKey 的家族不符：presetKey "${escapeForMessage$1(config.presetKey)}" 属于 "${family}"，` +
-                `却写成了 "${escapeForMessage$1(config.type)}"（文档 §8 第②项；可用 type：in、out、attention、path）。`, api);
+        if (!Number.isSafeInteger(delay) || delay > MAX_TL_TIME) {
+            throw engineError(`delay 必须是 ≥ 0 的整数毫秒值且 ≤ ${MAX_TL_TIME}（p:ST_TLTime 上界），` +
+                `收到 ${describeValue(delay)}。`, api);
         }
     }
-    // 4. easing：取值域校验；真正进 `<p:timing>` 是在渲染期按 EASING_CURVES
-    //    映射成 accel / decel（D3-15 → 04-04「修正 2」）。
+    // 3. easing：只接受数值型 { accel?, decel? }（千分比 0–100000，D3-37）。
+    //    不再有 CSS 字符串面；缺省或空对象视同「不给」，不动模板自带的 accel / decel。
     if (!isMissing(config.easing)) {
         const easing = config.easing;
-        if (typeof easing !== 'string' || EASING_VALUES.indexOf(easing) === -1) {
-            throw engineError(`easing 只接受 ${EASING_VALUES.join('、')}，收到 ${escapeForMessage$1(easing)}。`, api);
+        const easingError = (detail) => engineError(`easing 只接受数值型 accel / decel（千分比，0–100000），${detail}`, api);
+        if (typeof easing !== 'object' || easing === null || Array.isArray(easing)) {
+            throw easingError(`收到 ${describeValue(easing)}。`);
+        }
+        const curve = easing;
+        const badKeys = Object.keys(curve)
+            .filter((key) => key !== 'accel' && key !== 'decel')
+            .sort();
+        if (badKeys.length > 0) {
+            throw easingError(`收到未知键 ${badKeys.map((key) => `"${escapeForMessage$1(key)}"`).join('、')}。`);
+        }
+        for (const key of ['accel', 'decel']) {
+            const value = curve[key];
+            if (value === undefined) {
+                continue;
+            }
+            if (typeof value !== 'number' ||
+                !Number.isFinite(value) ||
+                !Number.isInteger(value) ||
+                value < 0 ||
+                value > 100000) {
+                throw easingError(`收到 easing.${key}=${describeValue(value)}（须为 0–100000 的整数）。`);
+            }
         }
     }
-    // 5. params：效果名入口由注册表校验；presetKey 入口走注册表的 presetKey 参数面（D3-15）。
-    if (resolved.source === 'presetKey' && !isMissing(config.params)) {
+    // 4. params：D3-38 —— 面永久关闭。效果名入口已由注册表在解析阶段拒绝；
+    //    presetKey 入口在这里拒绝。空对象视同「未给」，零字节影响（PRM-01）。
+    if (!isMissing(config.params)) {
         const params = config.params;
         if (typeof params !== 'object' || params === null || Array.isArray(params)) {
-            throw engineError(`params 必须是一个对象（键 → 字符串值），收到 ${escapeForMessage$1(params)}。`, api);
+            throw engineError(`params 只接受空对象（键 → 字符串值）：库内 103 条模板无参数面；` +
+                `效果参数已折进实例键名（如 entrance_fade_from_bottom）。收到 ${escapeForMessage$1(params)}。`, api);
         }
-        try {
-            validateParamsForPresetKey(String(config.presetKey), params);
-        }
-        catch (error) {
-            // 注册表的原因文本原样保留，只把错误契约的前缀换成引擎的（D3-04）。
-            throw engineError(registryReason(error), api);
+        const keys = Object.keys(params).sort();
+        if (keys.length > 0) {
+            throw engineError(paramsRejectionReason(String(label), keys), api);
         }
     }
 }
@@ -6032,33 +6545,235 @@ function valuesFor(effect) {
         nodeType: NODE_TYPE_BY_TRIGGER[effect.trigger],
         duration: effect.duration,
         delay: effect.delay,
+        scale: scaleOfEffect(effect),
     };
 }
 /**
- * 模板里**最晚一段**动画的起点（毫秒）。
+ * 取一条效果参与缩放的各段（`scales === true`）。
  *
- * 模板的各段动画把「这一段从第几毫秒开始」写成**字面数字**（例如
- * bounce 模板的 664 / 1324 / 1656 / 1834），而每一段的**时长**都被
- * 占位符化成 `__DUR__`（= 配置的 `duration`）。所以渲染之后整条动画链
- * 的结束时刻 = 最大字面延时 + duration。
+ * `<p:set dur="1">` 的显隐节点恒为 1ms、**不参与缩放**（D3-27）；它也正是
+ * 退场模板里那条「把形状置 hidden」的 `<p:set>`。
  *
- * 只认**数字**：占位符（`__DELAY__` / `__ENDDELAY__`）与 `indefinite`
- * 都不是数字，直接被忽略 —— 外层 / 中层的延时对链终点没有影响。
- *
- * @param {string} xml 模板正文
- * @returns {number} 最晚一段的起点（毫秒）；没有字面延时就是 0
+ * @param {AnimationTemplate} template 模板记录
+ * @returns {AnimationSegment[]} 参与缩放的各段（顺序 = 记录里的顺序）
  */
-function maxLiteralDelay(xml) {
-    const re = /<p:cond\s+delay="(\d+)"/g;
-    let max = 0;
-    let match = re.exec(xml);
-    while (match !== null) {
-        const value = Number(match[1]);
-        if (Number.isFinite(value) && value > max)
-            max = value;
-        match = re.exec(xml);
+function scalingSegmentsOf(template) {
+    const segments = template && template.segments ? template.segments : [];
+    return segments.filter((segment) => segment && segment.scales);
+}
+/**
+ * 逐段取「结束时刻」= 该段的起始延时 + 该段的时长。
+ *
+ * @param {ScaledSegment[]} segments 逐段结果
+ * @param {number} index 段下标
+ * @returns {number} 结束时刻（毫秒）
+ */
+function segmentEnd(segments, index) {
+    return segments[index].delay + segments[index].dur;
+}
+/**
+ * 找出**决定链终点的那一段**：`newDelay + newDur` 最大者，并列时取文档顺序
+ * **靠后**的那一段（后写覆盖先写）。
+ *
+ * 语料里存在多段同刻收束的情形（`entrance_bounce` 的尾部若干段落在同一个
+ * 刻度上），判据不写死就会出现两种都「看起来成立」的实现。
+ *
+ * @param {ScaledSegment[]} segments 逐段结果
+ * @returns {number} 段下标；segments 为空时返回 -1
+ */
+function chainEndIndexOf(segments) {
+    let best = -1;
+    for (let index = 0; index < segments.length; index++) {
+        if (best === -1 || segmentEnd(segments, index) >= segmentEnd(segments, best)) {
+            best = index;
+        }
     }
-    return max;
+    return best;
+}
+/**
+ * 一个时长是否**可满足**：按比例取整后，决定链终点的那一段的时长 ≥ 1ms。
+ *
+ * 这是 D_min 的判定口径 —— 链终点段装不下 1ms 时，差额既无处可加也无从可扣，
+ * 「渲染后链跨度精确等于用户 duration」在数学上无解。
+ *
+ * @param {AnimationSegment[]} scaling 参与缩放的各段
+ * @param {number} chainLength 链长（跨度口径，毫秒）
+ * @param {number} userDuration 用户给的时长（毫秒）
+ * @returns {boolean} 是否可满足
+ */
+function isSatisfiableDuration(scaling, chainLength, userDuration) {
+    const ratio = userDuration / chainLength;
+    const raw = scaling.map((segment) => ({
+        dur: Math.round((segment.dur || 0) * ratio),
+        delay: Math.round((segment.delay || 0) * ratio),
+    }));
+    const end = chainEndIndexOf(raw);
+    return end === -1 ? false : raw[end].dur >= 1;
+}
+/**
+ * 该模板的**最小可满足时长** D_min（毫秒）。
+ *
+ * 定义：使「决定链终点的那一段」按比例取整后的时长 ≥ 1ms 的最小用户时长。
+ *
+ * 解析估计：`rawDur ≥ 1 ⟺ dur × u ÷ chainLength ≥ 0.5 ⟺ u ≥ 0.5 × chainLength ÷ dur`，
+ * 于是 `u₀ = ceil(0.5 × chainLength ÷ dur_chainEnd)`。估计值再按真实的判定
+ * 收敛（先往下试、再往上试），保证 D_min 就是**实测**的下界。
+ *
+ * 实测（104 页语料逐条扫描）：103 条模板里只有 2 条的 D_min 大于 1 ——
+ * `emphasis_teeter` = 3（链长 700）、`entrance_bounce` = 7（链长 2000）；
+ * 其余 101 条 = 1。
+ *
+ * @param {AnimationSegment[]} scaling 参与缩放的各段
+ * @param {number} chainLength 链长（跨度口径，毫秒）
+ * @returns {number} 最小可满足时长（毫秒）
+ */
+function computeMinDuration(scaling, chainLength) {
+    let chainEndDur = 0;
+    let bestEnd = -1;
+    for (const segment of scaling) {
+        const end = (segment.delay || 0) + (segment.dur || 0);
+        if (end >= bestEnd) {
+            bestEnd = end;
+            chainEndDur = segment.dur || 0;
+        }
+    }
+    let guess = chainEndDur > 0 ? Math.ceil((0.5 * chainLength) / chainEndDur) : 1;
+    if (!(guess >= 1)) {
+        guess = 1;
+    }
+    // 往下试：估计值可能偏大（取整边界）。
+    while (guess > 1 && isSatisfiableDuration(scaling, chainLength, guess - 1)) {
+        guess -= 1;
+    }
+    // 往上试：估计值可能偏小（链终点段换了人）。
+    let guard = chainLength + 1;
+    while (!isSatisfiableDuration(scaling, chainLength, guess) && guard > 0) {
+        guess += 1;
+        guard -= 1;
+    }
+    return guess;
+}
+/**
+ * 按用户给的 `duration` 缩放整条链（D3-25 / D3-28）。
+ *
+ * 四步优先级（写死，不许换顺序）：
+ *
+ *   ① **按比例取整** —— 每段 `newDur = round(原始 dur × 比例)`、
+ *      `newDelay = round(原始起始延时 × 比例)`，比例 = 用户 duration ÷ chainLength；
+ *      chainLength 是**跨度口径**（= `max(该段 delay + 该段 dur)`）——
+ *      在含并行兄弟段的模板上它小于各段时长之和，单段模板则相等；
+ *   ② **0ms 抬到 1ms** —— 任何一段都不因取整变成 0ms（`newDelay` 可以是 0）；
+ *   ③ **差额吸收** —— 渲染后链跨度 = `max(各段 newDelay + newDur)`，它与用户
+ *      duration 的差额（正或负）由**决定链终点的那一段**承担：正差额加到它的
+ *      newDur 上，负差额从它的 newDur 里扣（下限 1ms），扣到 1ms 仍不够时，
+ *      再由**结束时刻最大**的段依次承担；
+ *   ④ **精确等于** —— 最终渲染后链跨度精确等于用户给的 duration。
+ *
+ * **断言落在链跨度上，不落在各段时长之和上**：含并行兄弟段的模板上两者不等
+ * （`entrance_bounce` 跨度 2000 / 时长之和 4994），单段模板才相等。
+ *
+ * 零链分支（`chainLength === 0`，当前只有 `entrance_appear`）：没有可缩放的
+ * 段落，只接受**原生 1ms**；缺省 duration 由校验层先拒掉（`duration 必填`）。
+ *
+ * @param {AnimationTemplate} template 模板记录（含 segments / chainLength）
+ * @param {number} userDuration 用户给的 duration（毫秒）
+ * @param {string} label 效果键（错误文案点名用）
+ * @param {string} [api] 调用方的 API 名（错误前缀，默认 `genXmlAnimation`）
+ * @returns {ChainScale} 缩放结果
+ */
+function scaleChain(template, userDuration, label, api = 'genXmlAnimation') {
+    const scaling = scalingSegmentsOf(template);
+    const chainLength = template && typeof template.chainLength === 'number' ? template.chainLength : 0;
+    // 零链分支（D3-25 / PRM-01）：没有可缩放的段落。
+    if (!scaling.length || chainLength <= 0) {
+        if (userDuration !== 1) {
+            throw engineError(`${label} 没有可缩放的段落（只有一段 1ms 的显隐 set），只接受原生 1ms 时长。`, api);
+        }
+        // 原生 1ms：整条链的跨度就是那一段 1ms 的显隐节点。
+        let nativeSpan = 0;
+        const allSegments = template && template.segments ? template.segments : [];
+        for (const segment of allSegments) {
+            const end = (segment.delay || 0) + (segment.dur || 0);
+            if (end > nativeSpan) {
+                nativeSpan = end;
+            }
+        }
+        return { segments: [], chainLength: nativeSpan, chainEndIndex: -1, minDuration: 1 };
+    }
+    const minDuration = computeMinDuration(scaling, chainLength);
+    // D_min 判定在任何除法结果落到输出之前（链终点段装不下 1ms ⇒ 无解）。
+    if (!isSatisfiableDuration(scaling, chainLength, userDuration)) {
+        throw engineError(`${label} 的 duration 小于最小可满足时长 ${minDuration}ms（链长 ${chainLength}ms），` +
+            `请给出 ≥ ${minDuration}ms 的 duration。`, api);
+    }
+    // ① 按比例取整
+    const ratio = userDuration / chainLength;
+    const raw = scaling.map((segment) => ({
+        dur: Math.round((segment.dur || 0) * ratio),
+        delay: Math.round((segment.delay || 0) * ratio),
+    }));
+    // ② 结果为 0 的 dur 抬到 1ms
+    const scaled = raw.map((segment) => ({
+        dur: segment.dur === 0 ? 1 : segment.dur,
+        delay: segment.delay < 0 ? 0 : segment.delay,
+    }));
+    // ③ 差额吸收
+    let chainEndIndex = chainEndIndexOf(scaled);
+    let span = chainEndIndex === -1 ? 0 : segmentEnd(scaled, chainEndIndex);
+    const diff = userDuration - span;
+    if (diff > 0) {
+        // 正差额：加到决定链终点的那一段上。
+        scaled[chainEndIndex].dur += diff;
+        chainEndIndex = chainEndIndexOf(scaled);
+        span = segmentEnd(scaled, chainEndIndex);
+    }
+    else if (diff < 0) {
+        // 负差额：从结束时刻最大、且还能缩短（dur > 1ms）的段依次扣 1ms。
+        // 先扣的必然是决定链终点的那一段（它的结束时刻最大）。
+        while (span > userDuration) {
+            let target = -1;
+            for (let index = 0; index < scaled.length; index++) {
+                if (scaled[index].dur <= 1) {
+                    continue;
+                }
+                if (target === -1 || segmentEnd(scaled, index) >= segmentEnd(scaled, target)) {
+                    target = index;
+                }
+            }
+            if (target === -1) {
+                // 所有段都到 1ms 下限：链跨度已经压不下去了。
+                break;
+            }
+            scaled[target].dur -= 1;
+            chainEndIndex = chainEndIndexOf(scaled);
+            span = segmentEnd(scaled, chainEndIndex);
+        }
+    }
+    // ④ 渲染后链跨度精确等于用户给的 duration。
+    if (span !== userDuration) {
+        throw engineError(`${label} 的 duration ${userDuration}ms 无法整除成精确的链跨度（实得 ${span}ms）。`, api);
+    }
+    return { segments: scaled, chainLength: span, chainEndIndex, minDuration };
+}
+/**
+ * 一条效果的缩放结果（**不进 `PreparedEffect`**）。
+ *
+ * `PreparedEffect` 的序列化形态被 04-01 的黄金指纹钉死（多一个字段就破约），
+ * 所以缩放结果挂在 WeakMap 上：效果对象被回收时条目自动消失。
+ */
+const scaleByEffect = new WeakMap();
+/**
+ * 取一条效果的缩放结果。没登记过 ⇒ 抛错（内部状态坏了，绝不静默编一个）。
+ *
+ * @param {PreparedEffect} effect 准备好的效果
+ * @returns {ChainScale} 缩放结果
+ */
+function scaleOfEffect(effect) {
+    const scale = scaleByEffect.get(effect);
+    if (!scale) {
+        throw engineError('内部错误：这条效果没有登记缩放结果。');
+    }
+    return scale;
 }
 /**
  * 把一个模板回填成可用的 XML 片段。
@@ -6073,22 +6788,11 @@ function maxLiteralDelay(xml) {
  */
 function renderTemplate(template, values, counter) {
     let xml = template;
-    // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒 = 最晚一段的起点
-    // + 每段的时长。真实 PowerPoint 的退场模板把终态隐藏 `<p:set>` 放在
-    // 这一刻（9/9 退场样本都是「隐藏时刻 == 链终点 - 1」，单段样本
-    // dur=500 → delay 499），而不是开头 —— 放在开头会让形状在动画开始前
-    // 就消失，肉眼看就是「没效果」；只按单段 duration 算则会让形状在
-    // 动画播到一半时就没了，后半段播在不可见的形状上。先于 `__DELAY__`
-    // 替换更稳。
-    const chainEnd = values.endDelay !== undefined
-        ? values.endDelay
-        : maxLiteralDelay(template) + values.duration;
-    xml = xml.replace(/__ENDDELAY__/g, () => escapeTemplateValue(String(Math.max(0, chainEnd - 1))));
     // `__DELAY__` 按位置替换：以 `presetID=` 出现位置为界，
     // 之前的（中层 par）固定 0，之后的（最内层行为 par）才是配置值（D3-14）。
     const presetPos = xml.indexOf('presetID=');
     xml = xml.replace(/__DELAY__/g, (match, offset) => {
-        const value = presetPos === -1 || offset < presetPos ? '0' : String(values.delay);
+        const value = presetPos === -1 || offset < presetPos ? '0' : tlTimeLiteral(values.delay);
         return escapeTemplateValue(value);
     });
     // `__ID__` 按出现先后顺序取同一个计数器的下一个值（D3-06）。
@@ -6100,12 +6804,61 @@ function renderTemplate(template, values, counter) {
     xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
     // `__GRPID__` 只在模板自己写了占位符时才替换：模板没有这个占位符
     // 就**不注入** grpId 属性 —— 引擎不改写模板结构。
-    // 库内 168 条模板现在都带这个占位符（emph:1:2 / emph:7:2 由生成器按
-    // D-35 补齐），所以每个行为节点都有 grpId，与 <p:bldP> 双向对应（R2）。
+    // 库内 103 条模板都带这个占位符（其中 8 条由生成器按 D-35 补齐），
+    // 所以每个行为节点都有 grpId，页内唯一（D3-35）。
     xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
     xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
-    xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));
+    // 逐段占位符（D3-25 / D3-27 / D3-28）：`__DUR_n__` / `__DELAY_n__` 的 n 是
+    // **参与缩放的段**的下标，值取自缩放结果 —— 引擎不解析模板 XML。
+    xml = replaceSegmentPlaceholders(xml, values.scale);
+    // 标量 `__DUR__`：只有一段参与缩放时用它，值 = 那一段缩放后的时长。
+    xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(tlTimeLiteral(singleScaledDuration(values.scale))));
+    // `__HIDEDELAY__`（D3-29 / D3-30 / D3-31）：隐藏 `<p:set>` 位于带 presetID 的
+    // 效果 cTn 的 `childTnLst` 内，它的 `<p:cond delay>` 是**相对效果起点**的；
+    // 效果 cTn 自己的 `cond delay` 已经承担了 `values.delay`，所以这里只写相对量
+    // —— 渲染后链长 - 1ms（语料里的 499 / 699 就是这种相对值）。
+    // 绝对隐藏时刻 = 效果 cTn 的 delay + 渲染后链长 - 1ms。
+    xml = xml.replace(/__HIDEDELAY__/g, () => escapeTemplateValue(tlTimeLiteral(Math.max(0, values.scale.chainLength - 1))));
     return xml;
+}
+/**
+ * 把逐段占位符换成缩放后的值（`__DUR_n__` / `__DELAY_n__`）。
+ *
+ * @param {string} xml 模板正文（token 已回填其它占位符）
+ * @param {ChainScale} scale 缩放结果
+ * @returns {string} 换过逐段占位符的正文
+ */
+function replaceSegmentPlaceholders(xml, scale) {
+    let out = xml.replace(/__DUR_(\d+)__/g, (match, indexText) => {
+        const segment = scale.segments[Number(indexText)];
+        if (!segment) {
+            return match;
+        }
+        return escapeTemplateValue(tlTimeLiteral(segment.dur));
+    });
+    out = out.replace(/__DELAY_(\d+)__/g, (match, indexText) => {
+        const segment = scale.segments[Number(indexText)];
+        if (!segment) {
+            return match;
+        }
+        return escapeTemplateValue(tlTimeLiteral(segment.delay));
+    });
+    return out;
+}
+/**
+ * 标量 `__DUR__` 的取值：唯一那一段参与缩放的段的时长。
+ *
+ * 零链模板（`entrance_appear`）没有参与缩放的段，模板正文里也没有 `__DUR__` ——
+ * 这时返回 0（占位符不会出现，值不会被用到）。
+ *
+ * @param {ChainScale} scale 缩放结果
+ * @returns {number} 毫秒
+ */
+function singleScaledDuration(scale) {
+    if (scale.segments.length === 1) {
+        return scale.segments[0].dur;
+    }
+    return 0;
 }
 /**
  * 只渲染模板的**最内层行为 par**（嵌套效果用，D3-09）。
@@ -6125,15 +6878,8 @@ function renderTemplate(template, values, counter) {
  */
 function renderInnerLayer(template, presetKey, values, counter, api = 'genXmlAnimation') {
     const layers = splitParLayers(template, presetKey, api);
-    // `__ENDDELAY__` = 整条动画链**真正结束**前一毫秒（与 `renderTemplate`
-    // 同义）。链终点要按**渲染后**的口径算：模板里最晚一段的起点
-    // （字面延时）+ 每段的时长（= duration）。
-    const chainEnd = values.endDelay !== undefined
-        ? values.endDelay
-        : maxLiteralDelay(layers.inner) + values.duration;
-    let xml = layers.inner.replace(/__ENDDELAY__/g, () => escapeTemplateValue(String(Math.max(0, chainEnd - 1))));
     // 最内层行为 par 自己的 cond delay 就是配置值（D3-14）。
-    xml = xml.replace(/__DELAY__/g, () => escapeTemplateValue(String(values.delay)));
+    let xml = layers.inner.replace(/__DELAY__/g, () => escapeTemplateValue(tlTimeLiteral(values.delay)));
     // `__ID__` 按出现先后顺序取号（D3-06）：嵌套效果只消耗**内层**那几个 id，
     // 它被丢掉的外层 / 中层不留号。
     xml = xml.replace(/__ID__/g, () => {
@@ -6144,7 +6890,12 @@ function renderInnerLayer(template, presetKey, values, counter, api = 'genXmlAni
     xml = xml.replace(/__SPID__/g, () => escapeTemplateValue(String(values.spid)));
     xml = xml.replace(/__GRPID__/g, () => escapeTemplateValue(String(values.grpId)));
     xml = xml.replace(/__NODETYPE__/g, () => escapeTemplateValue(values.nodeType));
-    xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(String(values.duration)));
+    // 逐段占位符 + 标量 `__DUR__` + 隐藏时刻占位符（与 `renderTemplate` 同口径：
+    // 隐藏延时是**相对效果起点**的相对量，不含 `values.delay` —— 内层行为 par 的
+    // `__DELAY__` 已经承担了 `values.delay`）。
+    xml = replaceSegmentPlaceholders(xml, values.scale);
+    xml = xml.replace(/__DUR__/g, () => escapeTemplateValue(tlTimeLiteral(singleScaledDuration(values.scale))));
+    xml = xml.replace(/__HIDEDELAY__/g, () => escapeTemplateValue(tlTimeLiteral(Math.max(0, values.scale.chainLength - 1))));
     return xml;
 }
 /**
@@ -6256,9 +7007,7 @@ function preparePageEffects(host, entries, api = 'addAnimation') {
         spids.push(spid);
     }
     const prepared = [];
-    // grpId 从 0 起按**效果段**顺序递增：一个效果对应多张模板时，每段各拿一个
-    // （真实 PowerPoint：clickEffect=0 / withEffect=1）。共用一个 grpId 会被
-    // PowerPoint 折叠成一个效果（COM 实测：组合体页只解析出 1 条效果）。
+    // grpId 从 0 起按**效果段**顺序递增（D3-35），页内唯一。
     let grpCounter = 0;
     for (let index = 0; index < items.length; index++) {
         const item = items[index];
@@ -6269,9 +7018,9 @@ function preparePageEffects(host, entries, api = 'addAnimation') {
         }
         // 注册表抛出的错误原样上抛，引擎不 catch、不改写前缀（D3-04 / T-03-08）。
         const resolved = resolveEffectConfig(config, api);
-        const meta = templateMetaFor(resolved.presetKeys[0], api);
+        const meta = resolved.templateRecords[0];
         // 效果解析成功之后、token 替换之前，先把这条配置校验一遍
-        // （duration / delay / type / easing / params）。配置是数组时，
+        // （duration / delay / easing / params）。配置是数组时，
         // 任何一条不合法都让整次调用抛错。
         validateAnimationConfig(config, {
             presetClass: meta.presetClass,
@@ -6280,15 +7029,17 @@ function preparePageEffects(host, entries, api = 'addAnimation') {
         }, api);
         const duration = resolveDuration(config);
         const delay = resolveDelay(config);
-        // fill 按 D3-13 推导：显式 config.fill 优先，否则按家族推导 —— 四个家族都推
-        // `hold`（真实样本 / 模板库 / 注册表三处证据一致，见 deriveFillForEffect 注释）。
+        // fill（D3-36）：显式 config.fill 优先；没给就保留模板自带的 hold。
         const family = familyOfEffect(config, resolved.presetKeys[0], api);
         const fill = deriveFillForEffect(family, config.fill);
         // 扩展参数（04-04 PRM-03 / PRM-04）：顶层优先，其次 extensions.*（D-13），
         // 并与 duration / easing 同序 —— 非法的值在这里抛错，一个片段都还没产出。
         const behavior = resolveExtendedBehavior(config, api);
-        // 每个效果段一个 grpId（D3-06 / D3-23；真实 PowerPoint 的 clickEffect 与
-        // withEffect 各拿一个，`<p:bldLst>` 里也各有一条 `<p:bldP>`）。
+        // 整链缩放（D3-25 / D3-28）：在**解析阶段**就算好 —— 不可满足的时长
+        // （低于 D_min）与零链模板的非原生时长都在这里抛错，一个片段都还没产出。
+        const label = (config.effect || config.presetKey || '（未命名效果）');
+        const scale = scaleChain(meta, duration, label, api);
+        // 每个效果段一个 grpId（D3-35）：从 0 起按段递增，页内唯一。
         const segmentGrpIds = resolved.templates.map(() => grpCounter++);
         prepared.push({
             index,
@@ -6306,11 +7057,13 @@ function preparePageEffects(host, entries, api = 'addAnimation') {
             duration,
             warnings: resolved.warnings.slice(),
             params: Object.assign({}, resolved.params),
-            easing: typeof config.easing === 'string' ? config.easing : undefined,
+            easing: config.easing,
             fill,
         });
         // 扩展参数不进对象（见 `behaviorByEffect` 的注释）：登记在旁边，渲染时再取。
         behaviorByEffect.set(prepared[prepared.length - 1], behavior);
+        // 缩放结果同理不进对象（04-01 的黄金指纹钉死了序列化形态）。
+        scaleByEffect.set(prepared[prepared.length - 1], scale);
     }
     return prepared;
 }
@@ -6326,15 +7079,12 @@ function preparePageEffects(host, entries, api = 'addAnimation') {
  *    （D3-09），插进组拥有者那一段的中层 `<p:childTnLst>`，
  *    与组拥有者的内层行为 par 平级、排在其后。
  *
- * D3-19 / D3-23（组合体）：一个效果名对应多张模板时（例如 backInDown =
- * 飞入 + 放大），**两段必须同时播放** —— 它们是**同一个点击组**里的
- * 兄弟行为 par（第二段 `nodeType="withEffect"`），不是两个各自
- * `delay="indefinite"` 的顶层点击组。后者会让第二段要再点一次才播，
- * 退场组合体还会因为第一段结束时已把形状隐藏而彻底看不见。
- * 组合体的各段与嵌套效果一样，共用组拥有者的 grpId 与那一条 `<p:bldP>`。
+ * D3-19 / D3-23 **已退役**：语料里没有「一个效果名对应多张模板」的效果 ——
+ * 一个实例键恒定命中一条模板，所以这里既没有兄弟段分支，也没有它独占的
+ * 整链结束标记通道。
  *
- * 取号顺序也跟着文档顺序走：组拥有者先取号（组合体段紧随其后），
- * 嵌套片段再取号，下一个组最后取号 —— 因此 `cTn@id` 在文档顺序上单调递增。
+ * 取号顺序也跟着文档顺序走：组拥有者先取号，嵌套片段再取号，下一个组最后取号
+ * —— 因此 `cTn@id` 在文档顺序上单调递增。
  *
  * @param {PreparedEffect[]} prepared 第一步的产物
  * @param {IdCounter} [counter] id 计数器（缺省新建一个，调用内有效）
@@ -6351,111 +7101,62 @@ function renderEffectSegments(prepared, counter = { next: 3 }, api = 'genXmlAnim
         const children = owner.node.children
             .map((child) => prepared[child.index])
             .filter((child) => child !== undefined);
-        // 组拥有者自己的模板：
-        //
-        // - 单模板效果：第一张模板撑起整个三层骨架（外层 `cond delay="indefinite"`
-        //   = 这一组等一次点击）。
-        // - 组合体（D3-19 / D3-23 / 03-03-PLAN 口径 5）：第一张模板撑起骨架，
-        //   第二张起的模板作为**同一个点击组里**的 `withEffect` 兄弟行为 par
-        //   （只留最内层行为 par，插进中层 `<p:childTnLst>`，与内层行为 par 平级）。
-        //
-        //   组合体的两段必须**同时**播放 —— 注册表自己的注记就是这么写的
-        //   （「两张模板同时播放是 Phase 3 组装的职责」/「放大模板与钟摆模板
-        //   同时播放」）。若把每张模板都当成独立的顶层段，它们会变成两个各自
-        //   `delay="indefinite"` 的点击组：第二段要再点一次才播；退场组合体
-        //   还会因为第一段结束时已经把形状隐藏而彻底看不见（症状：动画窗格
-        //   有条目、点了没反应或只动一半）。
-        const ownerValues = valuesFor(owner);
-        const ownerSegments = [];
-        const comboSegments = [];
-        // 组合体各段**同时**播放 ⇒ 终态隐藏必须落在**整组**的链终点，不能各按
-        // 自己那段算：退场组合体（backOut* = 位移 + 弹跳）的第一段链终点只有
-        // 500ms、第二段到 2334ms —— 各算各的会让第一段在 499ms 就把形状隐藏，
-        // 第二段之后全播在看不见的形状上（症状：「backOut 只剩飞出、没有弹跳」）。
-        // 整组链终点 = 各段（最晚起点 + duration）的最大值。
-        const comboChainEnd = owner.templates.reduce((maxEnd, template, i) => {
-            const segmentEnd = maxLiteralDelay(template) + owner.duration;
-            return segmentEnd > maxEnd ? segmentEnd : maxEnd;
-        }, 0);
-        const ownerValuesWithEnd = owner.templates.length > 1 ? { ...ownerValues, endDelay: comboChainEnd } : ownerValues;
-        for (let i = 0; i < owner.templates.length; i++) {
-            const template = owner.templates[i];
-            if (i === 0) {
-                // token 替换之后立刻定点覆写 fill（D3-13）：只动带 presetID= 的那个 cTn。
-                ownerSegments.push(rewriteInnerFill(renderTemplate(template, ownerValuesWithEnd, counter), owner.fill, api));
-            }
-            else {
-                // 组合体的后续段与嵌套效果同口径：只保留最内层行为 par（D3-09），
-                // nodeType 固定 `withEffect`（= 与前一段同时播放）。
-                // grpId **每段一个**（D3-23）：真实 PowerPoint 的 withEffect 是
-                // grpId 1（clickEffect 是 0），`<p:bldLst>` 里也各有一条 `<p:bldP>`。
-                // 共用一个 grpId 会被 PowerPoint 折叠成一个效果（COM 实测：只解析出 1 条）。
-                comboSegments.push(rewriteInnerFill(renderInnerLayer(template, owner.presetKeys[i], {
-                    ...ownerValuesWithEnd,
-                    nodeType: 'withEffect',
-                    grpId: owner.segmentGrpIds[i],
-                }, counter, api), owner.fill, api));
-            }
-        }
+        // 组拥有者自己的模板：一个实例键恒定命中一条模板（D3-19 / D3-23 已退役）。
+        // 这一张模板撑起整个三层骨架（外层 `cond delay="indefinite"`
+        // = 这一组等一次点击）。
+        const ownerSegment = rewriteInnerFill(renderTemplate(owner.templates[0], valuesFor(owner), counter), owner.fill, api);
         // 扩展参数（04-04 PRM-03）：必须在 token 回填**之后**落属性 —— `__DUR__`
         // 得先变成真数字，「这一段有没有带 dur 的行为节点」这个判断才成立。
         // 落层与取值见 `applyBehaviorAttributes`。
-        const behavior = behaviorOfEffect(owner);
-        for (let i = 0; i < ownerSegments.length; i++) {
-            ownerSegments[i] = applyBehaviorAttributes(ownerSegments[i], behavior, api, owner.warnings);
-        }
-        for (let i = 0; i < comboSegments.length; i++) {
-            comboSegments[i] = applyBehaviorAttributes(comboSegments[i], behavior, api, owner.warnings);
-        }
+        let ownerRendered = applyBehaviorAttributes(ownerSegment, behaviorOfEffect(owner), api, owner.warnings);
         // 组拥有者这一个点击组里要插入的「同层兄弟行为 par」：
-        //   ① 组合体的后续段（withEffect，与第一段同时播放）；
-        //   ② 嵌套效果的最内层行为 par（D3-09 / D3-11）。
-        // 两者都是**同一个点击组**里的兄弟 —— 顺序：组合体段在前（它是组拥有者
-        // 自身的一部分），嵌套段在后（它们依附于组拥有者）。
-        const innerSiblings = comboSegments.slice();
-        if (children.length > 0 && ownerSegments.length > 0) {
-            // 嵌套效果只渲染最内层行为 par（D3-09）：它自己的外层
-            // （`cond delay="indefinite"`）与中层（`cond delay="0"`）都丢弃，
-            // id 也不给它们留（D3-06）—— 只有内层那几个 id 被消耗掉。
-            for (const child of children) {
-                for (let i = 0; i < child.templates.length; i++) {
-                    // 嵌套效果各自覆写自己那一段的 fill（D3-13），并各用各段的 grpId
-                    // （D3-23：每段一个 grpId + 一条 bldP）。
-                    innerSiblings.push(applyBehaviorAttributes(rewriteInnerFill(renderInnerLayer(child.templates[i], child.presetKeys[i], {
-                        ...valuesFor(child),
-                        grpId: child.segmentGrpIds[i],
-                    }, counter, api), child.fill, api), behaviorOfEffect(child), api, child.warnings));
-                }
-            }
+        // 嵌套效果的最内层行为 par（D3-09 / D3-11）—— 它们与组拥有者自己的
+        // 内层行为 par 平级、同属一个点击组，排在它后面。
+        const innerSiblings = [];
+        for (const child of children) {
+            // 嵌套效果各自覆写自己那一段的 fill（D3-13），并各用各段的 grpId
+            // （D3-35：页内唯一，按效果段递增）。
+            innerSiblings.push(applyBehaviorAttributes(rewriteInnerFill(renderInnerLayer(child.templates[0], child.presetKeys[0], valuesFor(child), counter, api), child.fill, api), behaviorOfEffect(child), api, child.warnings));
         }
-        if (innerSiblings.length > 0 && ownerSegments.length > 0) {
+        if (innerSiblings.length > 0) {
             // 插进组拥有者那一段的**中层** `<p:childTnLst>`（D3-11）：与内层行为 par 平级。
-            ownerSegments[0] = insertNestedSegments(ownerSegments[0], owner.presetKeys[0], innerSiblings, api);
+            ownerRendered = insertNestedSegments(ownerRendered, owner.presetKeys[0], innerSiblings, api);
         }
-        segments.push(...ownerSegments);
+        segments.push(ownerRendered);
     }
     return segments;
 }
 /**
  * 第三步：把片段拼进 `<p:timing>` 外壳。
  *
- * D3-05：返回**整段** timing（tmRoot / mainSeq / `<p:tnLst>` / `<p:bldLst>`），
- * 不是片段。
+ * D3-05：返回**整段** timing（tmRoot / mainSeq / `<p:tnLst>`），不是片段。
+ *
+ * D3-33 / D3-34：**默认不输出** `<p:bldLst>` / `<p:bldP>` —— 段落构建表由
+ * 内部布尔开关控制（`buildPageAnimationTiming` 的最后一个参数，默认 `false`），
+ * Phase 4 才对外暴露。开关为真时，`<p:bldLst>` 里每个**效果段**恰好一条
+ * `<p:bldP spid grpId animBg="1"/>`，与该页 `grpId` 集合双向覆盖。
  *
  * @param {string[]} segments 效果片段（第二步的产物）
- * @param {string[]} bldPs `<p:bldP>` 条目（每效果一条）
+ * @param {string[]} bldPs `<p:bldP>` 条目（每效果段一条；开关关着时不用）
+ * @param {boolean} [emitBuildList] 是否输出 `<p:bldLst>`（默认 `false`）
  * @returns {string} 整段 `<p:timing>` XML
  */
-function renderTimingEnvelope(segments, bldPs) {
-    return TIMING_HEAD + segments.join('') + TIMING_BODY_CLOSE + bldPs.join('') + TIMING_TAIL;
+function renderTimingEnvelope(segments, bldPs, emitBuildList = false) {
+    const body = TIMING_HEAD + segments.join('') + TIMING_BODY_CLOSE;
+    if (!emitBuildList) {
+        return body + TIMING_TAIL;
+    }
+    return body + BLD_LST_OPEN + bldPs.join('') + BLD_LST_CLOSE + TIMING_TAIL;
 }
 /**
- * 拼一条或多条 `<p:bldP>`（D3-07）。
+ * 拼一条或多条 `<p:bldP>`（D3-34）。
  *
- * **按效果段计数**：一个效果对应多张模板（combo）时，每段各一条
- * `<p:bldP spid grpId animBg="1"/>` —— 真实 PowerPoint 的 clickEffect 与
- * withEffect 各有一个 grpId、各有一条 `<p:bldP>`（D3-23）。
- * 共用一条 `<p:bldP>` 会让 PowerPoint 把组合体折叠成一个效果（COM 实测）。
+ * **按效果段计数**：每个效果段一条 `<p:bldP spid grpId animBg="1"/>` ——
+ * 该段自己的 `grpId` 写进 `grpId` 属性，于是 `<p:bldLst>` 里的条目与页内
+ * `grpId` 集合**双向覆盖**（每个 `grpId` 恰一条、每条的 `grpId` 都在集合内）。
+ *
+ * 默认形态下这些条目**不会**出现在输出里（D3-33：`<p:bldLst>` 缺省）——
+ * 本函数只在内部开关打开时被调用。
  *
  * @param {PreparedEffect} effect 一个准备好的效果
  * @returns {string} 该效果的 `<p:bldP …/>` 片段（每段一条，顺序 = 段顺序）
@@ -6479,16 +7180,19 @@ function renderBuildParagraph(effect) {
  * @param {AnimationHost} host 宿主（只读 `_slideObjects`）
  * @param {AnimationEntry[]} entries 整页条目（按调用顺序）
  * @param {string} [api] 调用方的 API 名（错误前缀，默认 `addAnimation`）
+ * @param {boolean} [emitBuildList] 是否输出 `<p:bldLst>` / `<p:bldP>`
+ *   （D3-33 / D3-34：**内部**开关，默认 `false`；Phase 4 才对外暴露）
  * @returns {AnimationBuildResult} 整段 `<p:timing>` XML + 警告 + 透传参数
  */
-function buildPageAnimationTiming(host, entries, api = 'addAnimation') {
+function buildPageAnimationTiming(host, entries, api = 'addAnimation', emitBuildList = false) {
     // 第一步：解析 + 校验（失败即抛错，不产出任何 XML）。
     const prepared = preparePageEffects(host, entries, api);
     // 第二步：回填 token（计数器活在这一次调用内部，跨条目连续，不跨调用续接）。
     const segments = renderEffectSegments(prepared, { next: 3 }, api);
-    // 第三步：拼外壳（每效果一条 `<p:bldP>`）。
-    const bldPs = prepared.map(renderBuildParagraph);
-    const xml = renderTimingEnvelope(segments, bldPs);
+    // 第三步：拼外壳。`<p:bldLst>` 默认**不输出**（D3-33）：开关打开时每个效果段
+    // 恰好一条 `<p:bldP>`，与该页 grpId 集合双向覆盖（D3-34）。
+    const bldPs = emitBuildList ? prepared.map(renderBuildParagraph) : [];
+    const xml = renderTimingEnvelope(segments, bldPs, emitBuildList);
     const warnings = [];
     const params = {};
     let easing;
@@ -6525,7 +7229,8 @@ function buildPageAnimationTiming(host, entries, api = 'addAnimation') {
  * ── 七条规则（对应 05-CONTEXT.md 的 D-19..D-25）────────────────────
  *
  *   R1  cTn-id-unique            同一页里 `<p:cTn>` 的 id 不能重复（D-19）
- *   R2  grpId<->bldLst           grpId 与 `<p:bldLst>` 双向覆盖（D-20）
+ *   R2  grpId<->bldLst           grpId 页内唯一；`<p:bldLst>` 缺省不校验，
+ *                                输出时与 `<p:bldP>` 双向覆盖（D-20 / D3-34）
  *   R3  spid-exists              spid 必须指向页内真实存在的元素（D-21）
  *   R4  nodeType-valid           nodeType 取值合法（D-22）
  *   R5  first-effect-not-afterEffect  首个效果不能是 afterEffect（D-23）
@@ -6538,7 +7243,8 @@ function buildPageAnimationTiming(host, entries, api = 'addAnimation') {
  * `<p:bldP>` 子元素」是**两件完全不同的事**：
  *
  *   - 前者是**没有适用数据** —— 这一页本来就不是按段落渐显做的
- *     （42 页真实导出里 `<p:bldLst>` 一个都没有）；
+ *     （42 页真实导出里 `<p:bldLst>` 一个都没有）；D3-33 之后引擎默认也
+ *     **不输出** `<p:bldLst>`，缺省即不校验；
  *   - 后者是**有数据但数据自相矛盾** —— 声明了段落构建表却没填内容。
  *
  * D-27 规定规则只有 pass / fail 两档、没有 warn，所以「不适用」只能落在
@@ -6568,8 +7274,8 @@ const VALIDATION_RULES = [
     {
         rule: 'R2',
         slug: 'grpId<->bldLst',
-        title: 'R2 · grpId<->bldLst：grpId 与 <p:bldLst> 双向覆盖',
-        fixHint: '每个带 grpId 的行为节点都要有一条同 grpId 的 <p:bldP>，每条 <p:bldP> 也要有一个同 grpId 的行为节点。',
+        title: 'R2 · grpId<->bldLst：grpId 页内唯一；<p:bldLst> 缺省不校验，输出时与 <p:bldP> 双向覆盖',
+        fixHint: 'grpId 必须页内唯一；需要段落构建表时，每个 grpId 恰有一条同 grpId 的 <p:bldP>，每条 <p:bldP> 也有一个同 grpId 的行为节点。',
     },
     {
         rule: 'R3',
@@ -6599,7 +7305,7 @@ const VALIDATION_RULES = [
         rule: 'R7',
         slug: 'effect-count-matches',
         title: 'R7 · effect-count-matches：配置效果数与渲染行为段数一致',
-        fixHint: '让配置里的效果条数与页面上带 presetID 的行为节点数对上（组合体一个效果占两段）。',
+        fixHint: '让配置里的效果条数与页面上带 presetID 的行为节点数对上（一个实例键恒定渲染成 1 个行为段）。',
     },
 ];
 /** 合法的 nodeType 取值（ECMA-376 ST_TLTimeNodeType，D-22）。 */
@@ -6978,24 +7684,92 @@ function evaluateR1(scopeCTns) {
     };
 }
 /**
- * R2：grpId 与 `<p:bldLst>` 双向覆盖。
+ * R2：grpId 页内唯一；`<p:bldLst>` 缺省不校验，输出时与 `<p:bldP>` 双向覆盖。
  *
- * 三种口径必须分清：
- *   - 没有 `<p:bldLst>` 元素 ⇒ **na**（没有适用数据）；
- *   - 有 `<p:bldLst>` 但没有 `<p:bldP>` 子元素 ⇒ **fail**；
- *   - 否则做双向覆盖比较。
+ * 四种口径必须分清：
+ *   - **grpId 页内唯一**（行为节点之间、`<p:bldP>` 之间）—— 与 `<p:bldLst>`
+ *     在不在**无关**：重复的 grpId 会被 PowerPoint 当成同一组，这是硬违规，
+ *     任何时候都判 fail；
+ *   - 没有 `<p:bldLst>` 元素 ⇒ 覆盖比较那一段是 **na**（没有适用数据；
+ *     D3-33：段落构建表默认**不输出**，缺省即不校验，绝不判违规）；
+ *   - 有 `<p:bldLst>` 但页面上一个 `<p:bldP>` 都没有 ⇒ **fail**；
+ *   - 否则做双向覆盖比较（每个 grpId 恰一条 bldP、每条 bldP 的 grpId 都在
+ *     页内 grpId 集合里）。
  *
- * 比较只发生在「两边都带 grpId」的节点之间 —— 行为节点没带 grpId 时
+ * 覆盖比较发生在「两边都带 grpId」的节点之间 —— 行为节点没带 grpId 时
  * 不参与比较（D-27 没有 warn 档，不能记成违反）。
+ *
+ * 扫描范围与 R3 / `buildEffects` 一致：**整页**所有 `<p:bldP>`（不是只看
+ * `<p:bldLst>` 的直接子元素）—— 同一页出现多个 `<p:bldLst>` 时覆盖范围无法
+ * 确定，记一条结构性违规。
  */
 function evaluateR2(root, effectNodes) {
     const definition = VALIDATION_RULES[1];
     const bldLists = collectByName(root, 'p:bldLst');
-    if (bldLists.length === 0) {
-        return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
+    const bldPs = collectByName(root, 'p:bldP');
+    const violations = [];
+    // ── grpId 页内唯一：行为节点之间 ─────────────────────────────────
+    const behaviorGrpIds = new Set();
+    const firstBehaviorOf = new Map();
+    for (const node of effectNodes) {
+        const grpId = attrOf(node, 'grpId');
+        if (grpId === null) {
+            continue;
+        }
+        behaviorGrpIds.add(grpId);
+        const first = firstBehaviorOf.get(grpId);
+        if (first === undefined) {
+            firstBehaviorOf.set(grpId, node);
+            continue;
+        }
+        violations.push({
+            message: `grpId="${escapeForMessage(grpId)}" 被 ${locator(effectNodes, first, 'p:cTn')} 与 ${locator(effectNodes, node, 'p:cTn')} 两个行为节点复用（grpId 必须页内唯一）。`,
+            fixHint: definition.fixHint,
+        });
     }
-    const bldList = bldLists[0];
-    const bldPs = bldList.children.filter((child) => child.name === 'p:bldP');
+    // ── grpId 页内唯一：`<p:bldP>` 之间 ─────────────────────────────
+    const bldGrpIds = new Set();
+    const firstBldPOf = new Map();
+    for (const bldP of bldPs) {
+        const grpId = attrOf(bldP, 'grpId');
+        if (grpId === null) {
+            continue;
+        }
+        bldGrpIds.add(grpId);
+        const first = firstBldPOf.get(grpId);
+        if (first === undefined) {
+            firstBldPOf.set(grpId, bldP);
+            continue;
+        }
+        violations.push({
+            message: `grpId="${escapeForMessage(grpId)}" 被 ${locator(bldPs, first, 'p:bldP')} 与 ${locator(bldPs, bldP, 'p:bldP')} 两条 <p:bldP> 复用（每个 grpId 恰有一条同 grpId 的 <p:bldP>）。`,
+            fixHint: definition.fixHint,
+        });
+    }
+    // ── 多个 <p:bldLst>：覆盖范围无法确定 ⇒ 结构性违规 ──────────────
+    if (bldLists.length > 1) {
+        violations.push({
+            message: `这一页有 ${bldLists.length} 个 <p:bldLst> 元素（段落构建表必须唯一，否则 grpId 的覆盖范围无法确定）。`,
+            fixHint: definition.fixHint,
+        });
+    }
+    if (violations.length > 0) {
+        return {
+            rule: definition.rule,
+            title: definition.title,
+            status: 'fail',
+            violations,
+        };
+    }
+    if (bldLists.length === 0) {
+        return {
+            rule: definition.rule,
+            title: definition.title,
+            status: 'na',
+            violations: [],
+            note: '这一页没有 <p:bldLst> 元素：段落构建表缺省即不输出（D3-33），没有可校验的覆盖数据 —— 缺省即不校验，判为不适用而不是违规。',
+        };
+    }
     if (bldPs.length === 0) {
         return {
             rule: definition.rule,
@@ -7003,26 +7777,11 @@ function evaluateR2(root, effectNodes) {
             status: 'fail',
             violations: [
                 {
-                    message: '这一页有 <p:bldLst> 元素，但里面一个 <p:bldP> 子元素都没有（段落构建表是空的）。',
+                    message: '这一页有 <p:bldLst> 元素，但整页一个 <p:bldP> 子元素都没有（段落构建表是空的）。',
                     fixHint: definition.fixHint,
                 },
             ],
         };
-    }
-    const violations = [];
-    const behaviorGrpIds = new Set();
-    for (const node of effectNodes) {
-        const grpId = attrOf(node, 'grpId');
-        if (grpId !== null) {
-            behaviorGrpIds.add(grpId);
-        }
-    }
-    const bldGrpIds = new Set();
-    for (const bldP of bldPs) {
-        const grpId = attrOf(bldP, 'grpId');
-        if (grpId !== null) {
-            bldGrpIds.add(grpId);
-        }
     }
     for (const bldP of bldPs) {
         if (attrOf(bldP, 'grpId') === null) {
@@ -7075,18 +7834,22 @@ function evaluateR3(root) {
     }
     const spTgts = collectByName(root, 'p:spTgt');
     const bldPs = collectByName(root, 'p:bldP');
-    if (shapeIds.size === 0) {
-        return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
-    }
     if (spTgts.length === 0 && bldPs.length === 0) {
         return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
     }
+    // 行为片段（没有页内形状集合可比）⇒ 没有适用数据，判 na（D-32：片段不该被误判失败）；
+    // **整页**有 `<p:spTgt>` 却没有一个 `<p:cNvPr>` ⇒ 引用存在、目标集合为空 ⇒ fail。
+    const isFullPage = collectByName(root, 'p:spTree').length > 0;
+    if (shapeIds.size === 0 && !isFullPage) {
+        return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
+    }
+    const available = Array.from(shapeIds).sort().join('、');
     const violations = [];
     for (const node of spTgts) {
         const spid = attrOf(node, 'spid');
         if (spid === null || !shapeIds.has(spid.trim())) {
             violations.push({
-                message: `${locator(spTgts, node, 'p:spTgt')} 的 spid="${escapeForMessage(spid === null ? '' : spid)}" 在本页的 <p:cNvPr id="…"> 里找不到（本页可用的 id：${Array.from(shapeIds).sort().join('、')}）。`,
+                message: `${locator(spTgts, node, 'p:spTgt')} 的 spid="${escapeForMessage(spid === null ? '' : spid)}" 在本页的 <p:cNvPr id="…"> 里找不到（${available.length > 0 ? '本页可用的 id：' + available : '本页一个 <p:cNvPr id="…"> 都没有'}）。`,
                 fixHint: definition.fixHint,
             });
         }
@@ -7107,9 +7870,25 @@ function evaluateR3(root) {
         violations,
     };
 }
-/** R4：nodeType 取值合法；带 presetID 的节点只能是三种效果类型。 */
+/**
+ * R4：nodeType 取值合法；带 presetID 的节点只能是三种效果类型。
+ *
+ * 「效果节点漏写 nodeType」是 R4 的核心义务：**不能**因为整页一个 nodeType
+ * 都没有就被 `na` 吞掉 —— 那正是 R4 存在的理由。所以先查效果节点的缺失，
+ * 再用 `hasNodeType` 决定值域检查要不要执行。
+ */
 function evaluateR4(scopeCTns, effectNodes) {
     const definition = VALIDATION_RULES[3];
+    const violations = [];
+    // 效果节点的 nodeType 是 R4 的核心义务：带 presetID 却没写 nodeType 必须 fail。
+    for (const node of effectNodes) {
+        if (attrOf(node, 'nodeType') === null) {
+            violations.push({
+                message: `${locator(effectNodes, node, 'p:cTn')} 带 presetID 却没有 nodeType（效果节点必须写明自己的类型）。`,
+                fixHint: definition.fixHint,
+            });
+        }
+    }
     let hasNodeType = false;
     for (const node of scopeCTns) {
         if (attrOf(node, 'nodeType') !== null) {
@@ -7117,10 +7896,10 @@ function evaluateR4(scopeCTns, effectNodes) {
             break;
         }
     }
-    if (!hasNodeType) {
+    // 整页一个 nodeType 都没有**且**没有「效果节点缺 nodeType」⇒ 没有适用数据。
+    if (!hasNodeType && violations.length === 0) {
         return { rule: definition.rule, title: definition.title, status: 'na', violations: [] };
     }
-    const violations = [];
     for (const node of scopeCTns) {
         const nodeType = attrOf(node, 'nodeType');
         if (nodeType === null) {
@@ -7136,10 +7915,6 @@ function evaluateR4(scopeCTns, effectNodes) {
     for (const node of effectNodes) {
         const nodeType = attrOf(node, 'nodeType');
         if (nodeType === null) {
-            violations.push({
-                message: `${locator(effectNodes, node, 'p:cTn')} 带 presetID 却没有 nodeType（效果节点必须写明自己的类型）。`,
-                fixHint: definition.fixHint,
-            });
             continue;
         }
         if (!EFFECT_NODE_TYPES.includes(nodeType)) {
@@ -7207,9 +7982,9 @@ function evaluateR6(ctx) {
 /**
  * R7：配置里的效果段数必须等于页面上渲染出来的行为段数。
  *
- * 期望值 = 配置里各条 `segmentCount` 之和（缺省算 1，组合体算 2）；
+ * 期望值 = 配置里各条 `segmentCount` 之和（缺省算 1）；
  * 实测值 = 页面上带 presetID 的行为节点个数（D-26：与 COM MainSequence
- * 的口径一致，实测 134 = 134）。
+ * 的口径一致 —— 两侧数的是同一批行为段）。
  */
 function evaluateR7(ctx, effectNodes) {
     const definition = VALIDATION_RULES[6];
@@ -7372,9 +8147,13 @@ function validateAnimationTiming(slideXml, ctx) {
         evaluateR7(ctx, effectNodes),
     ];
     const ok = rules.every((rule) => rule.status !== 'fail');
-    const skipped = !hasTiming;
+    // 「跳过」的语义是**没有可校验的数据**：既没有 <p:timing>，也没有配置效果。
+    // 「配置了效果但页面上没有时序」不是「没数据」，而是明确的失败（R6/R7 会红），
+    // 那时 skipped 必须是 false —— 否则写盘路径会把失败吞掉。
+    const hasEffects = (ctx?.effects?.length ?? 0) > 0;
+    const skipped = !hasTiming && !hasEffects;
     const skipReason = skipped
-        ? '这一页没有 <p:timing> 元素：没有可校验的动画时序，各条规则按「无适用数据」处理。'
+        ? '这一页没有 <p:timing> 元素，也没有配置任何动画效果：没有可校验的动画时序，各条规则按「无适用数据」处理。'
         : null;
     return {
         ok,
@@ -9067,7 +9846,17 @@ function buildSlideTimingXml(slide) {
     const entries = slide._animationEntries;
     if (!entries || entries.length === 0)
         return '';
-    const result = buildPageAnimationTiming({ _slideObjects: slide._slideObjects || [] }, entries, 'addAnimation');
+    let result;
+    try {
+        result = buildPageAnimationTiming({ _slideObjects: slide._slideObjects || [] }, entries, 'addAnimation');
+    }
+    catch (error) {
+        // WR-01（05-11）：给**动画渲染路径**抛出的错误打一个可判别的标记 ——
+        // 让写盘 catch 按**来源**分流，而不是按 catch 的位置分流
+        // （catch 仍然包住整页渲染 renderSlideXml()，非动画部分的失败也会落进来）。
+        // 原 message 逐字保留，标记只挂在错误对象上。
+        throw markAnimationRenderFailure(error);
+    }
     if (slide._animationWarnings) {
         // 同一条警告只记一次：`write()` / `writeFile()` / `stream()` 各自都会重新
         // 渲染本页，写盘两次不能让 `getAnimationWarnings()` 翻倍。
@@ -9136,6 +9925,33 @@ function animationRenderCause(error) {
     return message.replace(/^ERROR: \w+\(\) error: /u, '');
 }
 /**
+ * 动画渲染失败标记（挂在错误对象上，供写盘 catch 按**来源**分流）。
+ *
+ * 分流依据是「这个错误是不是动画渲染路径抛出来的」，**不是** catch 放在哪里：
+ * catch 仍然包住整页渲染（`renderSlideXml()`），形状 / 超链接 / 图表 / 媒体等
+ * 非动画部分的失败同样会落进来，不能一律说成「动画时序渲染失败」。
+ *
+ * 标记只挂在错误对象上，**不改动原 message** —— 原始原因逐字保留。
+ */
+const ANIMATION_RENDER_FAILURE_FLAG = '__pptxgenAnimationRenderFailure';
+/**
+ * 给动画渲染路径抛出的错误打标记（原 message 逐字保留），返回同一个错误对象。
+ */
+function markAnimationRenderFailure(error) {
+    // 非 Error 的抛出物走 animationRenderCause() 取原因文本（Error → message，
+    // 字符串 → 本身，其它 → 「未知错误」），避免对 unknown 直接 String() 触发
+    // @typescript-eslint/no-base-to-string。
+    const target = error instanceof Error ? error : new Error(animationRenderCause(error));
+    target[ANIMATION_RENDER_FAILURE_FLAG] = true;
+    return target;
+}
+/** 这个错误是不是动画渲染路径抛出来的？ */
+function isAnimationRenderFailure(error) {
+    return (typeof error === 'object' &&
+        error !== null &&
+        error[ANIMATION_RENDER_FAILURE_FLAG] === true);
+}
+/**
  * 渲染失败时的页级报告（**不抛错**，WR-01）。
  *
  * 渲染根本没跑起来时 7 条规则都**没有适用数据**（一律 `na`，不编造违规），
@@ -9183,30 +9999,16 @@ function readAnimationValidationSwitch(slide) {
         return true;
     }
 }
-/** 读一条配置里的方向键（顶层优先，其次 `extensions.effectOptions.direction`）。 */
-function readAnimationDirection(config) {
-    const top = config.direction;
-    if (typeof top === 'string') {
-        return top.length > 0 ? top : undefined;
-    }
-    const extensions = config.extensions;
-    if (extensions && typeof extensions === 'object') {
-        const effectOptions = extensions.effectOptions;
-        if (effectOptions && typeof effectOptions === 'object') {
-            const nested = effectOptions.direction;
-            if (typeof nested === 'string' && nested.length > 0) {
-                return nested;
-            }
-        }
-    }
-    return undefined;
-}
 /**
  * 把一条动画配置解析成校验上下文里的一项。
  *
- * 查表口径与引擎一致（`src/animations/engine.ts` 的 `resolveEffectConfig()`）：
- *   - **效果名入口** → 注册表 `resolveEffect()`；命中多张模板的组合体按 **2 段**算；
- *   - **presetKey 入口** → 注册表 `getTemplateByPresetKey()`；恒为 **1 段**。
+ * **当前口径**（05-11 WR-03 更正；旧注释声称「与引擎的方向落下一致」并按
+ * 「组合体按 2 段算」计数，两条都已随 Phase 4 退役）：
+ *   - **效果名入口** → 注册表 `resolveEffect()`；**无方向落地** —— 方向面已在
+ *     Phase 4 物理退役，方向折进效果名本身（`entrance_fly_bottom` 等），
+ *     这里不做也不需要任何方向换算；
+ *   - **presetKey 入口** → 注册表 `getTemplateByPresetKey()`；
+ *   - **段数**：组合体（命中多张模板）已退役 ⇒ 一条实例键恒落 **1 段**。
  *
  * 解析不出来（未知效果名 / 未知 presetKey）时返回 `null` —— **不抛错**。
  */
@@ -9230,10 +10032,13 @@ function resolveAnimationContextEffect(entry) {
             };
         }
         if (typeof config.effect === 'string' && config.effect.length > 0) {
+            // D-19 路线 A：type 不读、不验、不透传（族恒由注册表的 presetClass 决定）；
+            // D-13 / D-17：`extensions` 的未知键在写盘期同样不被读取，方向面已退役（D-11）；
+            // 顶层 `direction` 由调用期 validateAnimationConfig() 拒绝（文案不带 error.code）；
+            // 嵌套的 `extensions.effectOptions.direction` 已无读取路径，按未知扩展键静默忽略
+            // （D-13 / D-17，tests/animation-extended.test.cjs:388-393 已把它固定为预期行为）。
             const resolved = resolveEffect(config.effect, {
-                type: config.type,
                 params: config.params,
-                direction: readAnimationDirection(config),
             });
             const presetKey = resolved.presetKeys[0];
             if (!presetKey) {
@@ -9303,8 +10108,15 @@ function applyAnimationValidation(slide, report, enabled) {
     if (!enabled) {
         const skipMessage = `动画静态校验已跳过：第 ${pageNumber} 页（pptx.options.validateAnimations = false）`;
         pushAnimationValidationWarning(slide, skipMessage);
+        // WR-02（05-11）：关闸门时 `ok` 不再恒为 true —— 渲染失败必须如实判为不通过。
+        // `skipped` 与 `ok` 是**两个独立维度**：
+        //   - `skipped` 回答「有没有执行规则」（关闸门 ⇒ 恒为 true）；
+        //   - `ok` 回答「有没有渲染失败」（渲染失败 ⇒ 恒为 false）。
+        // 关闸门 + 渲染成功 ⇒ ok=true + skipped=true；
+        // 关闸门 + 渲染失败 ⇒ ok=false + skipped=true + errors 非空。
+        const hasRenderError = report.errors.length > 0;
         return {
-            ok: true,
+            ok: !hasRenderError,
             pageNumber,
             skipped: true,
             skipReason: skipMessage,
@@ -9317,21 +10129,23 @@ function applyAnimationValidation(slide, report, enabled) {
             errors: report.errors,
         };
     }
+    // 先处理失败，再处理跳过：一份「既失败又标了 skipped」的报告**不能**被跳过分支
+    // 静默吞掉 —— 失败必须变成用户看得见的警告。
+    if (!report.ok) {
+        for (const rule of report.rules) {
+            if (rule.status !== 'fail') {
+                continue;
+            }
+            for (const violation of rule.violations) {
+                pushAnimationValidationWarning(slide, `动画静态校验失败：第 ${pageNumber} 页 ${rule.rule} ${violation.message}（修复建议：${violation.fixHint}）`);
+            }
+        }
+        return report;
+    }
     if (report.skipped) {
         return report;
     }
-    if (report.ok) {
-        pushAnimationValidationWarning(slide, `动画静态校验通过：第 ${pageNumber} 页 ${report.rules.length} 条规则全绿（效果 ${report.effects.length} 个）`);
-        return report;
-    }
-    for (const rule of report.rules) {
-        if (rule.status !== 'fail') {
-            continue;
-        }
-        for (const violation of rule.violations) {
-            pushAnimationValidationWarning(slide, `动画静态校验失败：第 ${pageNumber} 页 ${rule.rule} ${violation.message}（修复建议：${violation.fixHint}）`);
-        }
-    }
+    pushAnimationValidationWarning(slide, `动画静态校验通过：第 ${pageNumber} 页 ${report.rules.length} 条规则全绿（效果 ${report.effects.length} 个）`);
     return report;
 }
 /** 拼写盘阶段的错误消息（**所有**违规项都列出来，不截断）。 */
@@ -9360,11 +10174,18 @@ function makeXmlSlide(slide) {
         slideXml = renderSlideXml(slide);
     }
     catch (error) {
-        // WR-02：写盘路径上抛出的异常一律以 `ERROR: write() error: ` 开头，
-        // 引擎内部的 `ERROR: addAnimation() error: ` 前缀只留在 addAnimation() 本身。
+        // WR-01（05-11）：整页渲染的 catch **保留原位**，按错误的**来源**分流 ——
+        //   - 动画渲染路径（buildSlideTimingXml 打过标记）⇒ 四层全留：
+        //     写盘前缀 + 页码 + 「动画时序渲染失败」+ 原始原因；
+        //   - 其它来源（超链接 / 形状 / 图表 / 媒体等非动画渲染失败）⇒ 三层：
+        //     写盘前缀 + 页码 + 原始原因，**不带**「动画时序渲染失败」那半句。
+        // 写盘前缀契约不变（`ERROR: write() error: `），引擎内部的
+        // `ERROR: addAnimation() error: ` 前缀只留在 addAnimation() 自身。
         // 原始原因已经写进 message，`ErrorOptions.cause` 需要 ES2022 lib（本仓库 lib 不含）。
         // eslint-disable-next-line preserve-caught-error
-        throw new Error(`ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`);
+        throw new Error(isAnimationRenderFailure(error)
+            ? `ERROR: write() error: 第 ${pageNumber} 页动画时序渲染失败：${animationRenderCause(error)}`
+            : `ERROR: write() error: 第 ${pageNumber} 页：${animationRenderCause(error)}`);
     }
     // 静态校验闸门：本页 `<p:timing>` 拼好之后校验（理由见上面的注释块）。
     const report = buildSlideValidationReport(slide, slideXml);
@@ -9845,9 +10666,12 @@ class Slide {
     /**
      * 给目标对象添加动画效果（Phase 4 / GEN-03，D-01 / D-02）。
      *
-     * **调用即校验**（D-05）：效果名、type 与家族是否一致、参数键与取值、
-     * duration、delay、trigger、easing、fill —— 任何一条不合法当场抛错，
+     * **调用即校验**（D-05）：效果名、参数键与取值、duration、delay、trigger、
+     * easing、fill —— 任何一条不合法当场抛错，
      * 错误前缀是 `ERROR: addAnimation() error: <原因>`。
+     *
+     * `type` 不在校验项之列：它被容忍但不生效，族恒由注册表条目的
+     * `presetClass` 决定（D-19 路线 A）—— 传错既不抛错也不告警。
      *
      * **不**在调用时解析 elId → 数字 spid：调用时目标对象可能还没被加进来
      * （D-05），真正的解析推迟到写盘（D-06）。
@@ -12311,7 +13135,7 @@ async function createSvgPngPreview(rel) {
  *  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  *  SOFTWARE.
  */
-const VERSION = '3.13.2-20260105';
+const VERSION = '3.13.3-20260105';
 class PptxGenJS {
     set layout(value) {
         const newLayout = this.LAYOUTS[value];
@@ -12908,7 +13732,11 @@ class PptxGenJS {
             summary = '共 0 页，没有可校验的内容。';
         }
         else if (skipReason !== null) {
-            summary = `${skipReason}，未执行任何规则，共 ${effectTotal} 个动画效果。`;
+            // WR-02（05-11）：跳过分支也报渲染错误计数（与「正常执行」分支同一口径）——
+            // 关闸门时若某页渲染失败，汇总里必须看得见，否则「已跳过」会被读成「没有问题」。
+            // errors.length 为 0 时不加这一段（保持既有文案不漂移）。
+            const errorNote = errors.length > 0 ? `，${errors.length} 项渲染错误` : '';
+            summary = `${skipReason}，未执行任何规则${errorNote}，共 ${effectTotal} 个动画效果。`;
         }
         else {
             const skippedNote = skippedPages > 0 ? `（其中 ${skippedPages} 页已跳过校验）` : '';

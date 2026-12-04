@@ -34,3 +34,6 @@ build
 docs
 static
 dist
+
+### npm cache (transient)
+.npm-cache/

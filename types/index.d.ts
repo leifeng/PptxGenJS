@@ -1,4 +1,4 @@
-// Type definitions for pptxgenjs 3.13.2-20260105
+// Type definitions for pptxgenjs 3.13.3-20260105
 // Project: https://gitbrent.github.io/PptxGenJS/
 // Definitions by: Brent Ely <https://github.com/gitbrent/>
 //                 Michael Beaumont <https://github.com/michaelbeaumont>
@@ -912,7 +912,7 @@ declare namespace PptxGenJS {
      * URL or relative path
      *
      * @example 'https://onedrives.com/myimg.png` // retrieve image via URL
-     * @example '/home/gitbrent/images/myimg.png` // retrieve image via local path
+     * @example '/home/<name>/images/myimg.png` // retrieve image via local path
      */
     path?: string;
     /**
@@ -2702,7 +2702,7 @@ declare namespace PptxGenJS {
      * @example { color: 'FF3399' } - hex color
      * @example { color: 'FF3399', transparency:50 } - hex color with 50% transparency
      * @example { path: 'https://onedrives.com/myimg.png` } - retrieve image via URL
-     * @example { path: '/home/gitbrent/images/myimg.png` } - retrieve image via local path
+     * @example { path: '/home/<name>/images/myimg.png` } - retrieve image via local path
      * @example { data: 'image/png;base64,iVtDaDrF[...]=' } - base64 string
      * @since v3.3.0
      */
@@ -2764,7 +2764,7 @@ declare namespace PptxGenJS {
      * @example { color: 'FF3399' } - hex color
      * @example { color: 'FF3399', transparency:50 } - hex color with 50% transparency
      * @example { path: 'https://onedrives.com/myimg.png` } - retrieve image via URL
-     * @example { path: '/home/gitbrent/images/myimg.png` } - retrieve image via local path
+     * @example { path: '/home/<name>/images/myimg.png` } - retrieve image via local path
      * @example { data: 'image/png;base64,iVtDaDrF[...]=' } - base64 string
      * @since 3.3.0
      */

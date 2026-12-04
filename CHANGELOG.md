@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Notes
 
+## 3.13.3-20260105
+
+- bump version to 3.13.3
+- fix leaked posix home path in type definitions
+
 ## 3.13.2-20260105
 
 - remove console.log
