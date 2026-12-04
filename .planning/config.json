@@ -2,7 +2,10 @@
   "version": "1.0",
   "project_name": "pptxgenjs-animation-support",
   "created": "2026-06-10T17:26:00+08:00",
-  "workflow": "gsd-new-project",
+  "workflow": {
+    "_auto_chain_active": false,
+    "use_worktrees": false
+  },
   "team_size": "个人开发",
   "auto_mode": false,
   "phases": [
@@ -11,39 +14,77 @@
       "name": "用户自定义 ID 支持",
       "status": "completed",
       "shipped_in": "v1.0",
-      "tasks": ["T1.1-类型接口定义", "T1.2-运行时透传", "T1.3-XML落点(@title)", "T1.4-回归测试与产物验证"]
+      "tasks": [
+        "T1.1-类型接口定义",
+        "T1.2-运行时透传",
+        "T1.3-XML落点(@title)",
+        "T1.4-回归测试与产物验证"
+      ]
     },
     {
       "phase": 2,
       "name": "动画模板库与效果命名映射",
       "status": "not_started",
       "milestone": "v1.1",
-      "requirements": ["TPL-01", "TPL-02", "TPL-03", "TPL-04", "TPL-05"],
-      "depends_on": [1]
+      "requirements": [
+        "TPL-01",
+        "TPL-02",
+        "TPL-03",
+        "TPL-04",
+        "TPL-05"
+      ],
+      "depends_on": [
+        1
+      ]
     },
     {
       "phase": 3,
       "name": "XML 拼接引擎与触发时序",
       "status": "not_started",
       "milestone": "v1.1",
-      "requirements": ["TPL-06", "GEN-01", "GEN-02", "GEN-04", "GEN-05", "TRG-01", "TRG-02", "TRG-03", "PRM-01"],
-      "depends_on": [2]
+      "requirements": [
+        "TPL-06",
+        "GEN-01",
+        "GEN-02",
+        "GEN-04",
+        "GEN-05",
+        "TRG-01",
+        "TRG-02",
+        "TRG-03",
+        "PRM-01"
+      ],
+      "depends_on": [
+        2
+      ]
     },
     {
       "phase": 4,
       "name": "幻灯片动画 API、写盘注入与扩展参数",
       "status": "not_started",
       "milestone": "v1.1",
-      "requirements": ["GEN-03", "PRM-02", "PRM-03", "PRM-04"],
-      "depends_on": [3]
+      "requirements": [
+        "GEN-03",
+        "PRM-02",
+        "PRM-03",
+        "PRM-04"
+      ],
+      "depends_on": [
+        3
+      ]
     },
     {
       "phase": 5,
       "name": "静态校验、PowerPoint 实测与回归测试",
       "status": "not_started",
       "milestone": "v1.1",
-      "requirements": ["VLD-01", "VLD-02", "VLD-03"],
-      "depends_on": [4]
+      "requirements": [
+        "VLD-01",
+        "VLD-02",
+        "VLD-03"
+      ],
+      "depends_on": [
+        4
+      ]
     }
   ],
   "requirements_doc": ".planning/REQUIREMENTS.md",
