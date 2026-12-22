@@ -1,4 +1,4 @@
-/* PptxGenJS 3.13.3 @ 2026-12-04T08:48:59.013Z */
+/* PptxGenJS 3.13.3 @ 2026-12-14T01:42:07.170Z */
 import JSZip from 'jszip';
 
 /**
@@ -668,6 +668,35 @@ function getUuid(uuidFormat) {
     });
 }
 /**
+ * OMML 数学元素的**良构切片**模式（不带标志位，便于复用）。
+ *
+ * OMML 有两个顶层元素名，而且**前缀相同**：
+ *   - `<m:oMathPara>` —— 整行（display）公式，内部才包住 `<m:oMath>`；
+ *   - `<m:oMath>`     —— 行内（inline）公式。
+ *
+ * 所以**绝不能**写成 `<m:oMath[^>]*>`：那样 `<m:oMathPara …>` 会被当成
+ * `<m:oMath>`（`[^>]*` 把 "Para …" 一并吃掉），切片在内层的 `</m:oMath>`
+ * 就停下，得到一段「开头有 `<m:oMathPara>`、结尾没有 `</m:oMathPara>`」的
+ * **不闭合**片段 —— 再塞进 `<a14:m>`，整页幻灯片 XML 就不是良构的了。
+ *
+ * 这里靠两点保证切片平衡：
+ *   1. 分支按名字从长到短排列，先试 `oMathPara`；
+ *   2. 元素名后必须紧跟空白 / `/` / `>`（名字边界），`oMath` 分支再也不会
+ *      把 `oMathPara` 吞掉。
+ */
+const MATH_ELEMENT_PATTERN = '<m:oMathPara(?=[\\s/>])[^>]*>[\\s\\S]*?<\\/m:oMathPara>|<m:oMath(?=[\\s/>])[^>]*>[\\s\\S]*?<\\/m:oMath>';
+/**
+ * 判断一段文本是不是**开闭配平**的数学元素。
+ *
+ * @param {string} fragment 待判定的片段
+ * @returns {boolean} 是完整的 `<m:oMathPara>` 或 `<m:oMath>` 时为 true
+ */
+function isBalancedMathElement(fragment) {
+    if (fragment.startsWith('<m:oMathPara') && fragment.endsWith('</m:oMathPara>'))
+        return true;
+    return fragment.startsWith('<m:oMath') && fragment.endsWith('</m:oMath>');
+}
+/**
  * Replace special XML characters with HTML-encoded strings
  * @param {string} xml - XML string to encode
  * @returns {string} escaped XML
@@ -676,13 +705,13 @@ function encodeXmlEntities(xml) {
     // NOTE: Dont use short-circuit eval here as value c/b "0" (zero) etc.!
     if (typeof xml === 'undefined' || xml === null)
         return '';
-    // Split the string by <m:oMath> elements to preserve math content
-    const parts = xml.toString().split(/(<m:oMath[^>]*>[\s\S]*?<\/m:oMath>)/g);
-    // Process only the parts that are not inside <m:oMath> tags
+    // Split the string by math elements (<m:oMath> / <m:oMathPara>) to preserve math content
+    const parts = xml.toString().split(new RegExp('(' + MATH_ELEMENT_PATTERN + ')', 'g'));
+    // Process only the parts that are not inside math tags
     const str = parts
         .map((part, index) => {
         // Odd indices are the math content that should not be encoded
-        if (index % 2 === 1 && part.startsWith('<m:oMath') && part.includes('</m:oMath>')) {
+        if (index % 2 === 1 && isBalancedMathElement(part)) {
             return part;
         }
         // Even indices are outside math tags and should be encoded
@@ -891,7 +920,7 @@ function correctShadowOptions(ShadowProps) {
 // STEP 6: 新增函数 - 解析包含数学公式的文本
 function parseMixedText(text) {
     const result = [];
-    const mathRegex = /(<m:oMath[^>]*>.*?<\/m:oMath>)/g;
+    const mathRegex = new RegExp('(' + MATH_ELEMENT_PATTERN + ')', 'g');
     let lastIndex = 0;
     let match;
     while ((match = mathRegex.exec(text)) !== null) {
@@ -9567,12 +9596,16 @@ function genXmlTextBody(slideObj) {
                     }
                     else if (item.type === 'math') {
                         // 处理数学公式，块级
-                        if (textObj.options.mathBlock) {
-                            strSlideXml += `<a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathParaPr><m:jc m:val="center" /></m:oMathParaPr>${encodeXmlEntities(item.content)}</m:oMathPara></a14:m>`;
+                        const isDisplayMath = item.content.startsWith('<m:oMathPara');
+                        // NOTE: A caller may hand us a complete <m:oMathPara> — it already *is* the
+                        // display equation, so wrapping it again would leave the closing </a14:m>
+                        // unmatched against the outer <m:oMathPara> and break the slide XML.
+                        if (textObj.options.mathBlock && !isDisplayMath) {
+                            strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathPara><m:oMathParaPr><m:jc m:val="center" /></m:oMathParaPr>${encodeXmlEntities(item.content)}</m:oMathPara></a14:m>`;
                         }
                         else {
                             // 处理数学公式，行内
-                            strSlideXml += `<a14:m>${encodeXmlEntities(item.content)}</a14:m>`;
+                            strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">${encodeXmlEntities(item.content)}</a14:m>`;
                         }
                     }
                 });
@@ -9682,8 +9715,12 @@ function makeXmlContTypes(slides, slideLayouts, masterSlide) {
         '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>';
     strXml +=
         '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>';
+    // NOTE: 包里只有 slideMaster1.xml（presentation.xml.rels 也只引用 rId1）。
+    // 曾经按「页数」生成 slideMaster1..N 的 Override —— 那些部件并不存在，
+    // OPC 清单里就会出现「声明了但包里没有」的部件（PowerPoint 会提示修复）。
+    strXml +=
+        '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>';
     slides.forEach((slide, idx) => {
-        strXml += `<Override PartName="/ppt/slideMasters/slideMaster${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`;
         strXml += `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
         // Add charts if any
         slide._relsChart.forEach((rel) => {

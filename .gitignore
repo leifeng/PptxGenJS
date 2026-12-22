@@ -14,6 +14,7 @@ demo
 *.stackdump
 gui-sock-*
 *.log
+*.tgz
 
 ### Generated demo output (demo 产物；每次运行都会重写)
 demos/node/*.pptx

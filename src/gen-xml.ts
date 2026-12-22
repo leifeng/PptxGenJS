@@ -1635,11 +1635,15 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
             }
           } else if (item.type === 'math') {
             // 处理数学公式，块级
-            if (textObj.options.mathBlock) {
-              strSlideXml += `<a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathParaPr><m:jc m:val="center" /></m:oMathParaPr>${encodeXmlEntities(item.content)}</m:oMathPara></a14:m>`;
+            const isDisplayMath = item.content.startsWith('<m:oMathPara');
+            // NOTE: A caller may hand us a complete <m:oMathPara> — it already *is* the
+            // display equation, so wrapping it again would leave the closing </a14:m>
+            // unmatched against the outer <m:oMathPara> and break the slide XML.
+            if (textObj.options.mathBlock && !isDisplayMath) {
+              strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathPara><m:oMathParaPr><m:jc m:val="center" /></m:oMathParaPr>${encodeXmlEntities(item.content)}</m:oMathPara></a14:m>`;
             } else {
               // 处理数学公式，行内
-              strSlideXml += `<a14:m>${encodeXmlEntities(item.content)}</a14:m>`;
+              strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">${encodeXmlEntities(item.content)}</a14:m>`;
             }
           }
         });
@@ -1767,8 +1771,12 @@ export function makeXmlContTypes(
     '<Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/>';
   strXml +=
     '<Override PartName="/ppt/notesMasters/notesMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml"/>';
+  // NOTE: 包里只有 slideMaster1.xml（presentation.xml.rels 也只引用 rId1）。
+  // 曾经按「页数」生成 slideMaster1..N 的 Override —— 那些部件并不存在，
+  // OPC 清单里就会出现「声明了但包里没有」的部件（PowerPoint 会提示修复）。
+  strXml +=
+    '<Override PartName="/ppt/slideMasters/slideMaster1.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>';
   slides.forEach((slide, idx) => {
-    strXml += `<Override PartName="/ppt/slideMasters/slideMaster${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml"/>`;
     strXml += `<Override PartName="/ppt/slides/slide${idx + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.slide+xml"/>`;
     // Add charts if any
     slide._relsChart.forEach((rel) => {

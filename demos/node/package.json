@@ -12,7 +12,8 @@
 		"demo": "node demo.js",
 		"demo-all": "node demo.js All",
 		"demo-text": "node demo.js Text",
-		"demo-stream": "node demo_stream.js"
+		"demo-stream": "node demo_stream.js",
+		"demo-math": "node demo_math_omml.js"
 	},
 	"repository": {
 		"type": "git",
