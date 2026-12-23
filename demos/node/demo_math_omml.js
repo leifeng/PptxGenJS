@@ -1,31 +1,59 @@
 /*
  * NAME: demo_math_omml.js
- * DESC: 用 OMML（Office Math Markup Language）渲染公式，包含整行公式 <m:oMathPara>。
+ * DESC: 用 katex2omml 把 MathML 转成 OMML 后交给 PptxGenJS 渲染公式（行内 <m:oMath> 与整行 <m:oMathPara>）。
  *
  * USAGE: 在 demos/node 目录下运行
  *          node demo_math_omml.js
- *        依赖 `demos/node/node_modules/hcpptxgenjs`（由仓库根的 `gulp node` 拷入最新构建）。
+ *        依赖 `demos/node/node_modules/hcpptxgenjs`（由仓库根的 `gulp node` 拷入最新构建）
+ *        与仓库根安装的 `katex2omml`。
  *
  * 要点：
- *   - `isMath: true` 才会走公式分支（普通文本里的尖括号会被转义）。
- *   - 两种形态都支持：
- *       <m:oMath>…</m:oMath>          —— 行内公式
- *       <m:oMathPara>…</m:oMathPara>  —— 整行（display）公式
- *   - 整行公式本身已经在 <m:oMathPara> 里了，就**不需要**再开 `mathBlock`；
- *     库里不会再套一层 <m:oMathPara>（重复包装会让 </a14:m> 与外层标签对不上）。
+ *   - `isMath: true` 必须保留：否则 OMML 片段会被当成普通文本转义成可见尖括号。
+ *   - 行内还是整行由传给 katex2omml 的 `display` 决定：
+ *       convert(mathml)                        -> <m:oMath>…</m:oMath>            行内
+ *       convert(mathml, { display: 'block' })  -> <m:oMathPara>…</m:oMathPara>  整行
+ *   - PptxGenJS 不再提供 `mathBlock`：OMML 原样放进 <a14:m>，不再替调用方包裹 <m:oMathPara>。
  */
 
 import pptxgen from "hcpptxgenjs";
+import { convert } from "katex2omml";
 
 const exportName = "PptxGenJS_Math_OMML_Demo";
 
 // ============================================================================
-// 用户提供的整行公式（原样保留）：∑_{1≤i≤j≤n} x_ij
+// 公式的 MathML 输入（实际项目里可由 KaTeX `renderToString(latex, { output: 'mathml' })` 产出）
 // ============================================================================
-const OMML_SUM_PARA =`<m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/><m:limLoc m:val="undOvr"/><m:grow m:val="on"/><m:subHide m:val="off"/><m:supHide m:val="on"/></m:naryPr><m:sub><m:r><m:t xml:space="preserve">1≤i≤j≤n</m:t></m:r></m:sub><m:sup/><m:e/></m:nary><m:sSub><m:sSubPr><m:ctrlPr/></m:sSubPr><m:e><m:r><m:t xml:space="preserve">x</m:t></m:r></m:e><m:sub><m:r><m:t xml:space="preserve">ij</m:t></m:r></m:sub></m:sSub></m:oMath></m:oMathPara>`
+// ∑_{1≤i≤j≤n} x_ij
+const MATHML_SUM = `<math xmlns="http://www.w3.org/1998/Math/MathML">
+  <mrow>
+    <munderover>
+      <mo>∑</mo>
+      <mrow><mn>1</mn><mo>≤</mo><mi>i</mi><mo>≤</mo><mi>j</mi><mo>≤</mo><mi>n</mi></mrow>
+      <mi></mi>
+    </munderover>
+    <msub><mi>x</mi><mrow><mi>i</mi><mi>j</mi></mrow></msub>
+  </mrow>
+</math>`;
 
-// 同一条公式去掉外层 <m:oMathPara>，用于演示「行内公式」写法
-const OMML_SUM_INLINE = OMML_SUM_PARA.replace(/^<m:oMathPara[^>]*>/, "").replace("</m:oMathPara>", "");
+// 二次方程求根公式：(-b ± √(b² - 4ac)) / 2a
+const MATHML_QUADRATIC = `<math xmlns="http://www.w3.org/1998/Math/MathML">
+  <mfrac>
+    <mrow>
+      <mo>−</mo><mi>b</mi><mo>±</mo>
+      <msqrt>
+        <mrow><msup><mi>b</mi><mn>2</mn></msup><mo>−</mo><mn>4</mn><mi>a</mi><mi>c</mi></mrow>
+      </msqrt>
+    </mrow>
+    <mrow><mn>2</mn><mi>a</mi></mrow>
+  </mfrac>
+</math>`;
+
+// 整行公式：display: 'block' -> 完整 <m:oMathPara>…</m:oMathPara>
+const OMML_SUM_PARA = convert(MATHML_SUM, { display: "block" });
+// 行内公式：display: 'inline' -> 裸 <m:oMath>…</m:oMath>
+const OMML_SUM_INLINE = convert(MATHML_SUM, { display: "inline" });
+// 二次方程求根公式，整行
+const OMML_QUADRATIC_PARA = convert(MATHML_QUADRATIC, { display: "block" });
 
 // ============================================================================
 
@@ -35,11 +63,11 @@ pptx.author = "PptxGenJS OMML demo";
 pptx.title = "OMML math demo";
 
 // ----------------------------------------------------------------------------
-// SLIDE 1: 整行公式 —— 直接传用户给的 <m:oMathPara>
+// SLIDE 1: 整行公式 —— katex2omml 直接产出完整的 <m:oMathPara>
 // ----------------------------------------------------------------------------
 {
 	const slide = pptx.addSlide();
-	slide.addText("整行公式（<m:oMathPara> 原样传入）", {
+	slide.addText("整行公式（katex2omml 由 MathML 生成）", {
 		x: 0.5, y: 0.4, w: 9, h: 0.6,
 		fontSize: 20, bold: true, color: "1F3864",
 	});
@@ -48,28 +76,27 @@ pptx.title = "OMML math demo";
 		fontSize: 24, color: "000000",
 		isMath: true,
 	});
-	slide.addText("这是最初报错的那种写法：库不再重复包装，控制符仍然居中在 ∑ 下方。", {
+	slide.addText("katex2omml 直接给出 <m:oMathPara>，PptxGenJS 原样放进 <a14:m>，不会再套一层。", {
 		x: 0.5, y: 4.2, w: 9, h: 0.8,
 		fontSize: 12, color: "595959",
 	});
 }
 
 // ----------------------------------------------------------------------------
-// SLIDE 2: 整行公式 + mathBlock（等价写法，也不会重复包装）
+// SLIDE 2: 整行公式 —— katex2omml 的 display: 'block' 产出完整 <m:oMathPara>
 // ----------------------------------------------------------------------------
 {
 	const slide = pptx.addSlide();
-	slide.addText("整行公式（另外开 mathBlock: true）", {
+	slide.addText('整行公式（katex2omml display: "block"）', {
 		x: 0.5, y: 0.4, w: 9, h: 0.6,
 		fontSize: 20, bold: true, color: "1F3864",
 	});
-	slide.addText(OMML_SUM_PARA, {
+	slide.addText(OMML_QUADRATIC_PARA, {
 		x: 0.5, y: 1.8, w: 9, h: 1.4,
 		fontSize: 24, color: "000000",
 		isMath: true,
-		mathBlock: true,
 	});
-	slide.addText("传进来的已经是完整 <m:oMathPara> 时，mathBlock 不再生效（不会套两层）。", {
+	slide.addText("整行还是行内由 display 选项决定；PPTX 端只需 isMath: true，不再需要 mathBlock。", {
 		x: 0.5, y: 4.2, w: 9, h: 0.8,
 		fontSize: 12, color: "595959",
 	});

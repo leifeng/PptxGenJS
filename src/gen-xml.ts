@@ -1634,17 +1634,12 @@ export function genXmlTextBody(slideObj: ISlideObject | TableCell): string {
               strSlideXml += genXmlTextRun(tempTextObj);
             }
           } else if (item.type === 'math') {
-            // 处理数学公式，块级
-            const isDisplayMath = item.content.startsWith('<m:oMathPara');
-            // NOTE: A caller may hand us a complete <m:oMathPara> — it already *is* the
-            // display equation, so wrapping it again would leave the closing </a14:m>
-            // unmatched against the outer <m:oMathPara> and break the slide XML.
-            if (textObj.options.mathBlock && !isDisplayMath) {
-              strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathPara><m:oMathParaPr><m:jc m:val="center" /></m:oMathParaPr>${encodeXmlEntities(item.content)}</m:oMathPara></a14:m>`;
-            } else {
-              // 处理数学公式，行内
-              strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">${encodeXmlEntities(item.content)}</a14:m>`;
-            }
+            // 处理数学公式：片段原样放进 <a14:m>。
+            // NOTE: 行内（<m:oMath>）与整行（<m:oMathPara>）的区分由**调用方**决定 ——
+            // 用 katex2omml 生成时传 `display: 'block'`（或 KaTeX `displayMode: true`）
+            // 就会得到完整的 <m:oMathPara>。库不再自行包裹：重复包裹会让 </a14:m>
+            // 与外层 <m:oMathPara> 对不上，写盘时报 XML 无法解析。
+            strSlideXml += `<a14:m xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">${encodeXmlEntities(item.content)}</a14:m>`;
           }
         });
       } else {

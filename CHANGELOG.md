@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Notes
 
+## Unreleased
+
+- Removed `mathBlock` property for text: OMML fragments are now inserted into `<a14:m>` as-is. For a display equation, generate a complete `<m:oMathPara>` in the OMML itself (e.g. `convert(mathml, { display: 'block' })` from `katex2omml`) and keep `isMath: true`.
+
 ## 3.13.3-20260105
 
 - bump version to 3.13.3

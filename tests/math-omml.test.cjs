@@ -20,7 +20,7 @@
  *   1. `parseMixedText` 对 `oMathPara` / `oMath` 两种元素都返回**平衡**的片段，
  *      且不吞掉任何尾巴（不能把 `</m:oMathPara>` 留成可见文本）。
  *   2. `encodeXmlEntities` 不能把数学元素内部的标签转义掉（含 `oMathPara`）。
- *   3. 端到端：两种 OMML 形态 + `mathBlock` 开/关，`write()` 都不抛错，
+ *   3. 端到端：两种 OMML 形态（`<m:oMath>` 行内 / `<m:oMathPara>` 整行），`write()` 都不抛错，
  *      且写出的 slide XML 良构。
  *
  * 跑法：`npm test`（需要先 `npm run build`，端到端部分用 dist 产物）。
@@ -226,6 +226,9 @@ async function e2e(PptxGenJS, label, text, opts) {
   const opens = (xml.match(/<m:oMathPara[\s>]/g) || []).length;
   const closes = (xml.match(/<\/m:oMathPara>/g) || []).length;
   check(`e2e ${label}：oMathPara 开闭配平`, opens, closes);
+  if (text.startsWith('<m:oMathPara')) {
+    check(`e2e ${label}：库不重复包裹 oMathPara`, opens, 1);
+  }
   checkTrue(`e2e ${label}：a14:m 承载公式`, /<a14:m[ >]/.test(xml), '');
 
   // 命名空间：m: 前缀必须在 slide 里被绑定。缺了它，PowerPoint 打不开整份文件（不是“修复”）。
@@ -294,9 +297,21 @@ async function packageChecks(PptxGenJS) {
   console.log('\n--- 端到端（dist 构建产物）---');
   const PptxGenJS = require(BUILD);
   await e2e(PptxGenJS, 'oMath 行内', OMML_INNER, {});
-  await e2e(PptxGenJS, 'oMath 块级', OMML_INNER, { mathBlock: true });
-  await e2e(PptxGenJS, 'oMathPara 行内', OMML_PARAPARA, {});
-  await e2e(PptxGenJS, 'oMathPara 块级', OMML_PARAPARA, { mathBlock: true });
+  await e2e(PptxGenJS, 'oMathPara 整行', OMML_PARAPARA, {});
+
+  // 真实链路：katex2omml 把 MathML 转成 OMML。整行公式由 display: 'block' 产出
+  // 完整的 <m:oMathPara>，行内公式是裸 <m:oMath>；两者都只需要 isMath: true。
+  const { convert } = await import('katex2omml');
+  const mathml =
+    '<math xmlns="http://www.w3.org/1998/Math/MathML">' +
+    '<mfrac><mrow><mn>1</mn></mrow><mrow><mn>2</mn></mrow></mfrac>' +
+    '</math>';
+  const ommlBlock = convert(mathml, { display: 'block' });
+  const ommlInline = convert(mathml, { display: 'inline' });
+  checkTrue('katex2omml display:block 产出 <m:oMathPara>', ommlBlock.startsWith('<m:oMathPara'), ommlBlock.slice(0, 40));
+  checkTrue('katex2omml display:inline 产出裸 <m:oMath>', ommlInline.startsWith('<m:oMath ') || ommlInline.startsWith('<m:oMath>'), ommlInline.slice(0, 40));
+  await e2e(PptxGenJS, 'katex2omml 整行', ommlBlock, {});
+  await e2e(PptxGenJS, 'katex2omml 行内', ommlInline, {});
 
   console.log('\n--- 多页包完整性（OPC）---');
   await packageChecks(PptxGenJS);

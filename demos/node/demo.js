@@ -72,7 +72,6 @@ if (process.argv.length > 2) {
 				id:"test",
 				text: "你好var a=1",
 				options: {
-					mathBlock: false,
 					color: "#02216c",
 					objectName: "Text 0",
 					line: {},
